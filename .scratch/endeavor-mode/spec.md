@@ -1,0 +1,145 @@
+# Endeavor campaign mode — first playable vertical slice
+
+Status: ready-for-agent
+
+## Problem Statement
+
+Players who want to run the fan-made _Marvel Champions: Endeavor_ campaign currently have to track a second, long-lived campaign outside the digital game. The existing Endeavor companion can record setup, Assets, Loot and progression, but encounters are played separately and the player must manually count minion defeats, side schemes, XP, rewards and dice rolls. This splits a campaign across tools and makes errors and lost state likely.
+
+The digital game already runs and records Marvel Champions encounters, including their outcome and per-seat minion defeats. It does not yet provide Endeavor's persistent two-Agent campaign, its economy and progression, or a connection between an Encounter and Endeavor settlement.
+
+## Solution
+
+Introduce Endeavor as a first-class campaign mode in this fork. A player creates a persistent run for two Agents, prepares each Agent's deck, uses the Helicarrier and Asset Pool, chooses an available Drop Zone (DZ), and plays both Agents in one local game session. The finished Encounter is settled automatically from the game's result. A provenance view explains the XP, Loot and progression awarded, and the run can be resumed later with its history intact.
+
+The first playable slice covers Suit-Up, the Helicarrier's restock and purchase loop, Loot, Reality 01 DZ-1 through DZ-3, automatic victory/loss settlement, and the Tier-C-to-Tier-B Recruit step. The content package contains all 60 Reality × DZ records from the Endeavor rulebook, but later Realities are not playable in this slice.
+
+## User Stories
+
+### Create and resume an Endeavor run
+
+1. As a solo player, I want one Endeavor run to contain exactly two Agents, so that I can pilot both sides of the campaign at one table.
+2. As a player creating a run, I want to choose two different Tier-C heroes, so that the run starts with legal, distinct identities.
+3. As a player creating a run, I want one Agent to start with Aggression and the other with Protection, so that the initial Aspects follow Suit-Up rules.
+4. As a player creating a run, I want both starting choices to be required before the run is created, so that I cannot leave a half-configured campaign as an active run.
+5. As a player, I want each Agent's initial deck to combine that hero's signature cards with the chosen Endeavor starter package, so that both start with the intended 40-card deck.
+6. As a player, I want to edit each Agent's deck using only their signature cards, starter cards and owned Assets, so that the deck cannot contain cards the Agent does not own.
+7. As a player, I want the two Agents' decks to be stored as part of the Endeavor run, so that editing a saved deck elsewhere cannot silently change a campaign in progress.
+8. As a player, I want to see separate XP, unlocked Aspects, General Assets and progression for each Agent, so that I can make decisions for the correct Agent.
+9. As a player, I want the Asset Pool, shop, Influence Deck and Candidate Pool shared by the two Agents, so that campaign resources are not accidentally duplicated per Agent.
+10. As a player, I want to resume a run after leaving or reloading the game, so that the full campaign can be played across multiple sessions.
+11. As a player, I want multiple Endeavor runs to remain separate, so that starting another campaign does not overwrite the one I already have.
+12. As a player, I want a run whose stored mode data version is no longer compatible to remain readable and identified as incompatible, so that an update never silently changes its rules or progress. _(Deferred by the owner, 2026-12-08 — see Further Notes.)_
+
+### Asset Pool and Helicarrier
+
+13. As a player, I want the shared Asset Pool to start with Endeavor's 322-entry catalog and its specified quantities, so that the campaign economy matches the mode's intended supply.
+14. As a player, I want each pool quantity to be tracked by both Card Tier and card identity, so that copies of the same card in different tiers remain distinct.
+15. As a player, I want to see the three Helicarrier shop spaces (Tier B, Tier A and Tier S) and their costs, so that I know what can be bought and by whom.
+16. As a player, I want the shop's current offers to be saved in the run and not regenerated when I open the Helicarrier, so that merely viewing the screen does not change the campaign.
+17. As a player, I want Restock to roll an Aspect for each shop space and choose a card from the matching pool bucket, so that the shop follows Endeavor's D6 rule.
+18. As a player, I want a roll of 6 to leave the offer's Aspect unresolved until I choose one, so that the Agent's Choice result is explicit rather than guessed.
+19. As a player, I want to confirm before restocking, so that an accidental click does not replace existing offers.
+20. As a player, I want buying an offer to charge the selected Agent 250 XP for Tier B, 500 XP for Tier A or 1,000 XP for Tier S, so that shop purchases use the correct price.
+21. As a player, I want a purchase to be refused when the Agent lacks XP or has not unlocked the offer's Aspect, so that purchase eligibility is enforced by the mode.
+22. As a player, I want a purchased Asset to move from the shared pool into that Agent's General Assets, so that ownership and future deck building stay consistent.
+23. As a player, I want an offer not to reserve a pool copy until it is bought, so that Restock itself does not consume shared supply.
+24. As a player, I want every Restock roll and purchase recorded in the run history, so that I can inspect how the current shop and inventory came about.
+
+### Loot and Encounter selection
+
+25. As a player, I want a Loot Drop to use its Loot Tier and a D6 against Endeavor's Reward Table, so that its reward type is resolved consistently.
+26. As a player, I want a Tier B, A or S reward to resolve an Aspect Roll and then let me select an eligible card from the matching pool, so that the reward is both random and actionable.
+27. As a player, I want an empty reward bucket to fall back to eligible lower Card Tiers before receiving XP Compensation, so that available lower-tier Assets are not skipped.
+28. As a player, I want an empty Tier-C Basic reward to compensate 50 XP and other exhausted card rewards to compensate 100 XP, so that pool exhaustion follows Endeavor's rule.
+29. As a player, I want the finite Shawarma supply tracked across the run, so that an exhausted Shawarma result uses the specified compensation instead of creating an extra card.
+30. As a player, I want to choose from the current Reality's available DZs, so that the next Encounter is tied to H.E.R.O. progression rather than an unrelated scenario picker.
+31. As a player, I want the DZ record to provide its encounter choices, difficulty and reward row, so that launching an Encounter does not require re-entering those rules.
+32. As a player, I want to add eligible modular encounter sets to a DZ Encounter, so that I can use Endeavor's additional challenge and reward rules.
+33. As a player, I want the modular-set reward tier to be determined from the sets selected for that game, counting only the two highest-tier sets where the rulebook says to, so that extra difficulty is settled correctly.
+34. As a player, I want both Agent decks to be seated in one standard local game session, so that the campaign can be played without online co-op or a separate rules engine.
+35. As a player, I want the Encounter's campaign context, selected DZ, difficulty, decks and seed saved with the game, so that its result can be replayed and attributed to the correct run.
+
+### Automatic settlement and run history
+
+36. As a player, I want a victory to award each Agent the DZ's XP and three Loot Drops, so that the main mission reward is applied without manual entry.
+37. As a player, I want both Agents to receive the selected modular-set rewards in the Encounter settlement, so that additional challenge is reflected in their XP and Loot.
+38. As an Agent, I want a credited minion defeat to grant that Agent a Loot Drop based on the minion's printed health (2–4: L-1; 5–7: L-2; 8 or more: L-3), so that the game settles the per-Agent reward automatically.
+39. As a player, I want a completed side scheme to grant 50 XP to both Agents, so that the implemented house rule is applied consistently and visibly.
+40. As a player, I want both Agents to receive the loss XP and Loot Drop for the Encounter's difficulty (Standard I: 150 XP/L-2; Standard II: 200 XP/L-3; Expert I: 250 XP/L-4; Expert II and above: 300 XP/L-5), so that a loss still advances the campaign as specified.
+41. As a player, I want a lost Encounter not to mark its DZ complete or mark an Influence Slot, so that only a win advances H.E.R.O. progression.
+42. As a player, I want an Aftermath view to itemize each settlement line by its source, so that I can understand the XP, drops and progression awarded.
+43. As a player, I want settlement to commit when I leave the Aftermath view, so that reviewing the result does not award it repeatedly.
+44. As a player, I want to undo a mistaken settlement from the run history, so that an attribution or result error can be corrected without editing stored campaign internals.
+45. As a player, I want each Encounter result, roll and purchase retained in run history, so that the long campaign remains inspectable and auditable.
+46. As a player, I want all Endeavor mode rolls to use the run's seeded random stream and record their purpose and result, so that the same run state can reproduce the same decisions.
+
+### H.E.R.O. progression and Recruit
+
+47. As an Agent, I want a victory in a Tier-C DZ to mark one of my Tier-C Influence Slots, so that Encounter progress advances my H.E.R.O. document.
+48. As an Agent, I want a newly earned Influence Slot to reveal a hero from the next Hero Tier into the shared Candidate Pool, and, once that tier has a revealed hero, to offer the rulebook's alternative of a tier-appropriate Loot Drop instead of another reveal, so that progression follows the mode's choice rules.
+49. As an Agent, I want the influence draw to be seeded and recorded, so that a reveal is reproducible and part of the run history.
+50. As an Agent, I want to see the shared Candidate Pool and choose one eligible candidate when my three Tier-C slots are complete, so that I can Recruit a Tier-B hero.
+51. As an Agent, I want the selected hero written into the next Hero-Tier cell of the same Reality and locked to that Reality, so that recruited heroes cannot be used elsewhere by default.
+52. As an Agent, I want unchosen Candidates returned to the Influence Deck after a Recruit, so that revealed but unused heroes are not removed from shared supply.
+53. As a player, I want all heroes implemented in the game to have a curated Hero Tier, with the original 31 retaining their rulebook tiers, so that I can use later heroes under the documented house rule.
+54. As a player, I want the first slice to make Reality 01 DZ-1 through DZ-3 playable and to provide the rule data for all 60 Reality × DZ rows, so that the vertical slice is playable while the full map is ready for later milestones.
+
+### Player-facing experience
+
+55. As a player, I want an Endeavor shelf to create a run or resume an existing one, so that I can enter the mode without confusing it with an official box campaign.
+56. As a player, I want clear navigation between Suit-Up, the Helicarrier, the H.E.R.O. document, deck management and Aftermath, so that each campaign task has an obvious home.
+57. As a player, I want the Helicarrier to show both Agents' XP and the current shop state, so that I can make informed purchase and mission decisions.
+58. As a player, I want to return from Aftermath to the Helicarrier with the settlement already saved, so that I can prepare for the next Encounter without repeating the previous one.
+59. As a player, I want house-rule behavior (expanded hero roster and shared side-scheme XP) identified in the mode's information, so that I can distinguish it from the Endeavor rulebook.
+
+## Implementation Decisions
+
+- Endeavor is a first-class mode in this fork, but it does not refactor or replace the eleven official box campaigns.
+- A new `@mc/endeavor` workspace package owns Endeavor run state, rules and static mode data. The client is its only application consumer. The Endeavor companion remains unchanged as a reference and is not called at build time or runtime.
+- Keep `packages/engine` and `packages/content` unchanged. The mode composes game input through the existing generic campaign input contract and passes the finished game result back to its own settlement logic. Client integration is limited to mode registration, persistence registration and routing a completed Endeavor game to its Aftermath flow.
+- Store one persistent run with two Agent profiles. The run owns each Agent's identity and deck copy, XP, unlocked Aspects, General Assets and progression; shared state owns the Asset Pool, shop, Influence Deck, Candidate Pool and achievement data.
+- Preserve Asset identity by `(Card Tier, card identity)` so the same card in different Card Tier buckets has independent supply. Copy the companion's 322-entry catalog, quantities, Reward Table, starter packages and existing test expectations into the new package as data/fixtures; resolve its identifiers against game content or explicitly represent a documented legacy/special entry. Do not silently drop entries or make the game depend on the Nuxt application.
+- Include every Reality × DZ record (60 total) in mode data. A coverage check must ensure each catalog entry is either mapped to a game card or explicitly classified as a legacy/special entry, every hero resolves to game content, and each DZ encounter reference resolves to a playable scenario. Only Reality 01 DZ-1 through DZ-3 are available in the first playable slice.
+- Keep the rulebook's 31 Hero Tier assignments. Add every other implemented hero through a curated, reviewed Hero Tier table; do not infer tiers at runtime.
+- Give each Agent a 40-card starting deck: hero signature cards plus the fixed 25-card Aggression or Protection starter package. The two starting Aspects must differ as Suit-Up specifies. Bought or awarded cards enter General Assets and can be moved into the Agent's run-owned deck only if owned.
+- The shop has one Tier-B, one Tier-A and one Tier-S space, costs 250/500/1,000 XP, uses an Aspect D6 per space and persists its offers. A Restock does not reserve pool cards; a purchase does. Buying is gated by XP and the Agent's unlocked Aspect.
+- Use one seeded RNG stream per Endeavor run for mode rolls, with each draw recorded by sequence, purpose and result. The game attempt has a deterministic seed stored with its launch configuration.
+- Settle from the game outcome, per-seat minion-defeat summary, completed side schemes, selected modular sets and the DZ record. Settlement is visible as provenance lines and is committed once when the player leaves Aftermath; history must support undoing the latest settlement.
+- Apply the explicit house rule that both Agents receive 50 XP for a completed side scheme. Do not imply that this is the Endeavor rulebook's per-Agent award.
+- Persist runs in a dedicated IndexedDB database with schema and mode-data versions, revision-checked writes and incompatibility handling. Never silently migrate a run across a mode-data version change.
+- Support one local session with both Agents seated. Online co-op, split seats and sync-worker changes are not required.
+- Maintain this as a long-lived fork branch with upstream tracked separately. Do not add a feature flag; Endeavor is the product of this fork.
+
+## Testing Decisions
+
+- Test observable behavior at the highest useful seams. Tests should assert what a player can observe in the run, game configuration, settlement, history and rendered pages—not private reducer steps, storage record layout or component implementation details.
+- **Primary headless lifecycle integration:** drive the public Endeavor flow from Suit-Up through shop/Loot and DZ selection, build a real game configuration, run a deterministic Encounter through the existing engine test harness, settle its actual outcome/events/summary, persist and reload the run, and assert the resulting Agent state, rewards, progression and history. Cover a victory path through DZ-1 to DZ-3 and Recruit, plus a loss path and per-Agent minion credit. Use fixed seeds so failures reproduce.
+- **Browser acceptance:** one Playwright user journey creates the two-Agent run, visits the Helicarrier, enters an Encounter, sees its Aftermath and returns to the saved run; reload once to verify visible campaign state persists. Assert visible outcomes and navigation, not Lit internals.
+- **Mode data and economy coverage:** exercise the public catalog/data boundary to ensure all 60 DZ records are complete, scenario IDs resolve, all implemented heroes have a curated tier, each Asset identifier is resolved or explicitly classified, pool quantities and bucket identity are preserved, and all supplied companion fixtures for Loot/fallback/shop behavior match.
+- **Rule examples at the run boundary:** verify shop costs and gating, no reservation before purchase, Loot Table and Aspect Roll outcomes, lower-tier fallback and XP Compensation, Shawarma exhaustion, minion health bands, side-scheme house-rule XP, loss rewards, seeded replay, idempotent settlement and undo.
+- Prior art is the game's official campaign end-to-end tests, which compose between-game state, build and play a real game, then fold the outcome back into a campaign; the deterministic headless game driver; existing client campaign-service tests; and the client Playwright suite.
+- The two agreed seams are the headless lifecycle integration and one Playwright journey. Do not multiply tests across lower-level implementation seams unless a concrete failure cannot be localized through these boundaries.
+
+## Out of Scope
+
+- Online co-op, split Agents across devices, or any sync-worker protocol change.
+- Playing all six Realities in the first slice. All 60 DZ records are in the data scope, but later Reality UI and progression are deferred.
+- Asset selling, R&D, learning/unlocking new Aspects, Clearance Levels, Achievements, Mastery Units/loadouts and Trade; these are later milestones.
+- Extending the 322-card Asset Pool or inventing new starting quantities.
+- Retiring, migrating or turning `MC-endeavor-companion` into a runtime dependency.
+- Refactoring the official box-campaign graph or changing the generic engine/content packages. Reopen this constraint only if an integration requirement cannot be expressed through existing contracts.
+- Manual dice entry or unseeded mode rolls.
+- Implementing the Endeavor-specific Heroic variants in this first slice; Reality 01's initial DZs use their listed modes. The later-mode discrepancy remains to be resolved before those DZs become playable.
+
+## Further Notes
+
+- Story 12 (keeping a run written for another version of the mode's data readable and marked incompatible) is deferred by the owner (2026-12-08): no runs exist yet, and a run left over from another version is deleted instead. The run record still carries its version fields so the behaviour can be added if the fork is ever released.
+- The canonical domain terms are `docs/endeavor-glossary.md`; the broader architecture and the rationale for these decisions are in `docs/endeavor-mode-design.md`.
+- Campaign-layer rules come from the Endeavor rulebook v2.2 and the owner's transcribed notes. The base Marvel Champions game remains governed by the repository's RRG v1.8 and official rulings. The Endeavor mode is fan-made and is not an FFG campaign.
+- The extended Hero Tier table and shared side-scheme XP are house rules. The 322-entry Asset Pool remains frozen, so later heroes can be recruited but cannot gain Assets outside that pool in this slice.
+- Before implementation reaches deck editing, settle the Endeavor deck-size rule and whether an Agent may equip an Asset whose Aspect is not unlocked. The engine's generic campaign grants are exempt from the base-game 40–50 deck-size check, but that does not decide Endeavor's own deck limit.
+- The mode's Heroic difficulty differs from the engine's official Heroic behavior. Resolve how to express that difference before making the relevant later DZs playable.
+- The initial plan does not settle whether losing and receiving SHIELD Tech is part of this first slice. Confirm that boundary before implementing the loss flow; do not silently omit or invent the reward.
+- The companion's Asset catalog contains name-based identifiers as well as MarvelCDB-style card codes. Classify those entries against the game's content before enforcing catalog coverage; do not assume every string is already a resolvable card ID.
+- Use the Endeavor Rulebook v2.2 and the companion's transcribed tables to verify the 60 encounter mappings and reward rows. The companion's currently implemented shop behavior is a reference and a fixture source, not a dependency or authority where it conflicts with the rulebook.

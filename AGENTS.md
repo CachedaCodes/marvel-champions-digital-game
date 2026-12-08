@@ -6,6 +6,18 @@ A digital implementation of **Marvel Champions: The Card Game** (Fantasy Flight 
 
 This is a fan-made, non-commercial project. Marvel Champions, its card text, artwork, and characters are the intellectual property of Fantasy Flight Games and Marvel.
 
+## This fork
+
+This repository is a fork of `quincarter/marvel-champions-digital-game` (kept as `upstream`), and the Endeavor campaign mode
+(`packages/endeavor`, `docs/endeavor-mode-design.md`) is the reason it exists. Two rules differ from the upstream
+instructions, which are kept as they are:
+
+- **Commit authorship:** commits here are authored as the fork owner (`CachedaCodes <CachedaCodes@gmail.com>`), not as
+  Quin Carter. The authorship rule in `CLAUDE.md` governs changes destined for upstream, on separate branches.
+- **Keep upstream clean:** the mode lives in its own package plus the registrations listed in the design document. Do
+  not change `packages/engine` or `packages/content` to make it work: that is a decision to reopen, not a detail to
+  absorb.
+
 ## Source of truth for rules
 
 The official **Rules Reference Guide (RRG)**, the **FAQ/rulings**, and **errata** are the only authorities on how the game behaves. **The current RRG (v1.8, July 2026) is in [docs/rules/mc_rulesreference_v18_compressed.pdf](docs/rules/mc_rulesreference_v18_compressed.pdf).** Read it from there (the Read tool's `pages` parameter) rather than fetching it from the web, and cite its page numbers. Per-product rules inserts are not in the repo yet.
@@ -61,3 +73,13 @@ wins.
   - Run `pnpm test` / `pnpm typecheck` from the root to exercise every package.
 - Favor explicit, inspectable game state over cleverness — this is the kind of system where a bug means a card behaves wrong in a way a real player will notice ("why didn't Toughness stop that damage?"), so state and effect resolution should be easy to log and step through.
 - When implementing a card or keyword, cite the RRG section or FAQ ruling being followed in code comments only when the behavior is non-obvious from the card text alone (e.g. an interaction order that isn't intuitive).
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the repo root and system-wide decisions in `docs/adr/`. See `docs/agents/domain.md`.
