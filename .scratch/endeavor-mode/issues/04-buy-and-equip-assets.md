@@ -13,6 +13,8 @@
 - [ ] A purchase is refused if the Agent lacks the XP or has not unlocked the offer's Aspect.
 - [ ] A successful purchase moves exactly one Asset from its `(Card Tier, card identity)` pool bucket into that Agent's General Assets and marks the shop space sold.
 - [ ] Buying one offer does not consume any other Agent's XP or alter that Agent's General Assets.
-- [ ] The Agent can move an owned Asset between General Assets and their deck; the decision from ticket 02 governs Aspect eligibility and deck size.
-- [ ] The deck flow refuses to sell, discard or equip a card in a way that would create an unowned copy or corrupt its Asset Pool identity.
+- [ ] The Agent can move an owned Asset between General Assets and their deck.
+- [ ] The run deck is held to 40–50 counted cards, identity and permanents excluded (RRG v1.8 p. 49), keeps the identity set at its printed quantities and never holds more than 3 copies of a title.
+- [ ] A card enters the deck only if the Agent owns it and its Aspect is Basic, one the Agent has unlocked, or one the hero's own deckbuilding rule allows; buying stays gated by the unlocked Aspect.
+- [ ] The flow refuses to sell, discard or equip a card in a way that would create an unowned copy or corrupt its Asset Pool identity.
 - [ ] Changes persist after reload and are recorded in the run history.

@@ -27,6 +27,10 @@ Candidates. _Not_ "player": the player is the human at the device, and one playe
 Tech, Shawarma, starter packages, Asset Pool, then the choice of two Tier-C heroes and one starting Aspect
 each (Aggression and Protection, one each, no duplicates).
 
+**Starting deck** — The deck Suit-Up deals an Agent: its hero's signature cards (15, or 16 for Valkyrie) plus
+the 25-card starter package of its Aspect, so 40 — and 41 for Valkyrie, because the identity set is mandatory
+and is never cut to reach 40. It is then an ordinary Marvel Champions deck, held to 40–50 counted cards.
+
 **Encounter** — A single game of Marvel Champions: one villain from a Drop Zone's list, the modular sets
 added to it, and a difficulty. Winning it completes the Drop Zone.
 
@@ -137,7 +141,9 @@ clearance track reaching rank 09 or 10.
 swapped between Encounters.
 
 **SHIELD Tech** — One-shot campaign cards taken after losing an Encounter and returned after winning one. A
-second consecutive loss may upgrade the card.
+shared display holds all eight; each Agent may take one into their deck for the next Encounter, a second
+consecutive loss may upgrade it to its Enhanced side or swap it for another from the display, and no deck ever
+holds more than one. Permanent, so it never counts toward the deck's 40–50 range.
 
 **Clearance Level** — A per-Agent, per-Aspect track of ten ranks bought with XP, each rank granting a card
 and the top ranks granting a Mastery Unit.

@@ -14,5 +14,7 @@
 - [ ] Modular-set XP and Loot are settled for both Agents using the selected sets and Endeavor's rule that only the two highest-tier sets count where applicable.
 - [ ] A loss awards both Agents the XP and Loot Drop for the Encounter difficulty: Standard I (150 XP/L-2), Standard II (200 XP/L-3), Expert I (250 XP/L-4), or Expert II+ (300 XP/L-5).
 - [ ] A lost Encounter does not complete the DZ or mark an Influence Slot; a win still applies its DZ reward and progression once.
-- [ ] SHIELD Tech after a loss follows the decision recorded in ticket 02; no unrecorded fallback behavior is introduced.
+- [ ] After a loss, each Agent may take one normal SHIELD Tech card from the shared eight-card display into their deck for the next Encounter; after a second consecutive loss they may flip it to its Enhanced side or swap it for another card from the display.
+- [ ] A victory returns the Agent's SHIELD Tech card to the display and removes it from their deck.
+- [ ] No Agent's deck ever holds more than one SHIELD Tech card, and the card never counts toward the 40–50 range.
 - [ ] Headless integration tests use actual game outcomes and per-seat minion credit, and verify provenance, persistence, replay and settlement idempotency.

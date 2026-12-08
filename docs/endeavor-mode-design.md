@@ -53,9 +53,11 @@ engine" but **how little of the upstream tree it has to touch**.
   flattened log (`shared` + per-seat `fields`), resolved `instructions`, `removedFromCampaign`, `seats`
   (identity + expanded deck + fields), `seed`, `setAsideCards`, `requiredModularSetIds`, `scenarioRuleSpecs`.
   `SessionConfig.campaign` (`packages/client/src/engine/host.ts:262`) passes one into any game.
-- **Campaign-added cards are exempt from the 40–50 deck size.** `CampaignGrant.deckSize` absent means
-  exempt (`packages/engine/src/deck.ts`, "cards added to the deck as part of a campaign do not count
-  toward a player's minimum or maximum deck size").
+- **Campaign-added cards are exempt from the 40–50 deck size — unless their grant says otherwise.**
+  `CampaignGrant.deckSize` absent means exempt (`packages/engine/src/deck.ts`, "cards added to the deck as part
+  of a campaign do not count toward a player's minimum or maximum deck size"); `deckSize: "counted"` makes the
+  granted copy count after all (`GrantDeckSize`, `grantDeckSizesOf`), and every granted copy is exempt from the
+  deck's single-aspect restriction either way.
 - **The in-game footprint of Endeavor is cards, not new rules.** SHIELD Tech (SM 182–189), Mastery
   (GMW Market cards, 16150–16177), and every clearance-track reward (Command Team, Armored Vest, Life
   Model Decoy, Nick Fury…) are already scripted player cards in the pool. Endeavor hands them to decks and
@@ -136,22 +138,26 @@ packages/endeavor/
 
 The run builds a `SessionConfig` whose `campaign` is a `CampaignGameInput` shaped like this:
 
-| Field                 | Endeavor supplies                                                                               |
-| --------------------- | ----------------------------------------------------------------------------------------------- |
-| `campaignId`          | `"endeavor"` (the mode, not a box)                                                              |
-| `nodeId`              | `"<reality>/<dz>/<attempt>"`, e.g. `R-01/DZ-2/3`                                                |
-| `definitionVersion`   | the mode's data version; a change marks open attempts incompatible                              |
-| `modes`               | `{ campaign: { campaignId: "endeavor" } }` + the DZ's difficulty as `expert` / `heroic`         |
-| `log`                 | the run's per-seat `fields` (xp, unlocked aspects) and the bits of shared state a card reads    |
-| `instructions`        | the grants: SHIELD Tech in play, Mastery cards equipped, clearance rewards; empty for the slice |
-| `removedFromCampaign` | cards sold out of this run's decks                                                              |
-| `seats`               | both Agents: identity + expanded deck + per-seat fields                                         |
-| `seed`                | drawn from the run's seeded RNG, one per attempt, so the attempt replays                        |
+| Field                 | Endeavor supplies                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaignId`          | `"endeavor"` (the mode, not a box)                                                                                                    |
+| `nodeId`              | `"<reality>/<dz>/<attempt>"`, e.g. `R-01/DZ-2/3`                                                                                      |
+| `definitionVersion`   | the mode's data version; a change marks open attempts incompatible                                                                    |
+| `modes`               | `{ campaign: { campaignId: "endeavor" } }` + the DZ's difficulty as `expert` / `heroic`                                               |
+| `log`                 | the run's per-seat `fields` (xp, unlocked aspects) and the bits of shared state a card reads                                          |
+| `instructions`        | the grants: the S.H.I.E.L.D. Tech card while one is held, Mastery cards equipped, clearance rewards; only the Tech card in this slice |
+| `removedFromCampaign` | cards sold out of this run's decks                                                                                                    |
+| `seats`               | both Agents: identity + expanded deck + per-seat fields                                                                               |
+| `seed`                | drawn from the run's seeded RNG, one per attempt, so the attempt replays                                                              |
 
 The session then starts through the ordinary path (`store.start(config)`), and plays on the ordinary table.
-Deck legality is satisfied without touching the engine: **each owned Asset is expressed as a
-`CampaignGrant`**, which is already exempt from the 40–50 rule (§3.1), and the pool's quantities are capped
-at 3 per card, so copy limits hold on their own.
+Deck legality is satisfied without touching the engine. The seat's deck is the run's own 40–50 card deck, so
+**every deck card whose Aspect is not the seat's chosen Aspect is declared as a `CampaignGrant` with
+`deckSize: "counted"`** (ticket 02, 2026-12-08): the engine waives the single-aspect restriction for granted
+copies while still counting them toward the range (§3.1). The pool's quantities are capped at 3 per card, so
+copy limits hold on their own. A held S.H.I.E.L.D. Tech card is granted with no `deckSize` rule — it is
+permanent, so the RRG leaves it out of the count — and its Enhanced side arrives through `grantFaces`, which
+setup applies as a turn-over at setup.
 
 ### 5.3 The seam in — settling a game
 
@@ -199,11 +205,24 @@ config, so both halves of the run replay independently.
 ### 5.6 Decks and Assets
 
 - A run's deck starts as identity (15 signature cards from `STARTER_DECKS`) + the aspect starter package
-  (15 aspect + 10 basic from `data/starterPackages.ts`) = 40.
+  (15 aspect + 10 basic from `data/starterPackages.ts`) = 40 — 41 for Valkyrie, whose identity set prints 16
+  cards; the identity set is mandatory, so no package card is cut to force 40. It is then held to the base
+  game's range (RRG v1.8 p. 49, settled by ticket 02): 40–50 counted cards, identity and permanents excluded,
+  the identity set at its printed quantities, at most 3 copies of a title. Assets are deck cards, so they count;
+  the identity set never leaves, and an Agent may remove owned starter cards down to the floor to make room.
 - Bought, looted and clearance cards enter **General Assets**; the deck screen moves them between General
-  Assets and deck. Validation is the module's own (owned cards, aspect match, 3-copy cap), then the engine's
-  `validateDeck` runs on the resulting seat only as a second opinion.
+  Assets and deck. A card enters the deck only if the Agent owns it and its Aspect is Basic, one the Agent has
+  unlocked, or one the hero's own deckbuilding rule allows (Gamora, Adam Warlock and Spider-Woman keep their
+  printed exceptions; the rulebook's F.A.Q. waives the unlock requirement, not their identity rule). Buying
+  stays gated by the unlocked Aspect.
+- Validation is split. At the run level the module is the authority — ownership, the unlock gate, the range,
+  the identity set and the copy cap — because the engine's `validateDeck` enforces a single aspect and cannot
+  judge a multi-Aspect deck. At seat level the assembled deck goes through `validateDeck` as a second opinion,
+  with its off-aspect cards granted (§5.2).
 - Selling returns the card to its pool bucket; the deck screen refuses to sell a card that is in the deck.
+- At most one S.H.I.E.L.D. Tech card per Agent: taken from the shared 8-card display after a loss, upgradable or
+  swappable after a second consecutive loss, returned after a victory (§5.2, ticket 07). Being permanent, it
+  never counts toward the range.
 
 ### 5.7 Persistence
 
@@ -261,9 +280,9 @@ with the same seed produce identical roll logs; a purchase moves exactly one car
 Assets and decrements the bucket.
 
 **M2 — Suit-Up.**
-Two different Tier-C heroes, one Aggression and one Protection, each into a 40-card deck. _Accept_: no run
-exists before both choices resolve; the created decks validate; the chosen heroes are registered and
-removed from the Influence Deck.
+Two different Tier-C heroes, one Aggression and one Protection, each into its 40-card starting deck (41 for
+Valkyrie, whose identity set prints 16). _Accept_: no run exists before both choices resolve; the created decks
+validate; the chosen heroes are registered and removed from the Influence Deck.
 
 **M3 — Helicarrier.**
 Three spaces, restock with confirmation, an "agent's choice" space resolved by a dialog, buy, per-Agent XP
@@ -329,18 +348,16 @@ These deviate from the rulebook deliberately and are labelled as house rules eve
 ## 10. Open questions
 
 Each of these is settled by the transcription in §7 or needs a decision when it is reached; none blocks M0–M3.
+Deck size, Aspect gating and S.H.I.E.L.D. Tech were settled by ticket 02 (2026-12-08) and live in the spec's
+"Rules settled by ticket 02" section; §5.2 and §5.6 follow them.
 
-1. **Deck size under Endeavor.** The rulebook's exact wording on adding Assets to a deck. It does not affect
-   the engine (grants are exempt), only the module's own validation.
-2. **Aspect gating inside the deck.** Whether an Agent may put an Asset whose Aspect they have not unlocked
-   into their deck, or only buy it. Assume "buy is gated, deck is not" until the rulebook says otherwise.
-3. **Heroic variants.** The mode's Heroic differs from the official one (only the first player takes extra
+1. **Heroic variants.** The mode's Heroic differs from the official one (only the first player takes extra
    encounter cards; Heroic II/III escalate differently). The engine implements the official rule; either the
    variant is expressed as a `scenarioRuleSpec`, or the slice ships the official Heroic and documents the
    deviation. Reality 01 is all Standard, so this does not bite before Reality 04.
-4. **Mastery loadout.** Mastery Units are capacity, not currency, and Mastery cards are GMW Market cards with
+2. **Mastery loadout.** Mastery Units are capacity, not currency, and Mastery cards are GMW Market cards with
    a `unitCost` — confirm the Market cards' `unitCost` is the unit cost the mode means.
-5. **Trading between two Agents on one device.** Presumably a simple swap screen; needs no netcode.
+3. **Trading between two Agents on one device.** Presumably a simple swap screen; needs no netcode.
 
 ---
 
