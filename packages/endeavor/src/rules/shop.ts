@@ -19,9 +19,18 @@
  */
 import type { CardId } from "@mc/content";
 import type { RngState } from "@mc/engine";
-import { POOL_ASPECTS, type CardTier, type BucketKey, type PoolAspect, type PoolEntry } from "../data/assetPool.js";
-import type { EndeavorRun, Roll, Shop, ShopSpace, ShopTier } from "../run/types.js";
-import { eligibleEntries, supplyOf, type AssetPool } from "./pool.js";
+import {
+  ASSET_POOL_ENTRIES,
+  POOL_ASPECTS,
+  type CardTier,
+  type BucketKey,
+  type PoolAspect,
+  type PoolEntry,
+} from "../data/assetPool.js";
+import type { AgentId, EndeavorAgent, EndeavorRun, Roll, Shop, ShopSpace, ShopTier } from "../run/types.js";
+import { bucketKeyOf, bucketSupply, eligibleEntries, supplyOf, takeFromBucketKey, type AssetPool } from "./pool.js";
+import type { BuyProblemCode, EndeavorProblem } from "./problems.js";
+import { withEvent } from "./events.js";
 import { drawDie, drawPosition, withRoll } from "./rolls.js";
 
 /** The three tiers the Helicarrier sells, in the order a restock rolls them. */
@@ -220,6 +229,8 @@ export interface ShopSpaceView {
   readonly state: ShopSpace["state"];
   readonly aspect: PoolAspect | null;
   readonly cardId: CardId | null;
+  /** Copies of the offer's own bucket still in the pool, so a screen can grey a Buy without rebuilding its key; 0 otherwise. */
+  readonly supply: number;
 }
 
 /** A read-only view of the shop: it never draws, never mutates and never advances the run. */
@@ -230,12 +241,14 @@ export interface ShopView {
 export const shopViewOf = (run: EndeavorRun): ShopView => ({
   spaces: SHOP_TIERS.map((tier) => {
     const space = run.shared.shop.spaces[tier];
+    const bucket = offeredBucketKeyOf(space);
     return {
       tier,
       cost: SHOP_COST[tier],
       state: space.state,
       aspect: space.state === "offered" || space.state === "empty" ? space.aspect : null,
       cardId: space.state === "offered" ? space.cardId : null,
+      supply: bucket === null ? 0 : bucketSupply(run.shared.assetPool, bucket),
     };
   }),
 });
@@ -243,3 +256,136 @@ export const shopViewOf = (run: EndeavorRun): ShopView => ({
 /** The bucket key an offer sits in, for a purchase to take its copy from (ticket 04): the card's own tier, not the space's. */
 export const offeredBucketKeyOf = (space: ShopSpace): BucketKey | null =>
   space.state === "offered" ? `${space.aspect}:${space.cardTier}:${space.cardId}` : null;
+
+/** Who is buying, in which space, and when: the timestamp is the caller's, because the package never reads a clock. */
+export interface BuyRequest {
+  readonly agent: AgentId;
+  readonly tier: ShopTier;
+  /** ISO 8601, supplied by the caller and carried by the run event. */
+  readonly at: string;
+}
+
+export type BuyOutcome =
+  | { readonly ok: true; readonly run: EndeavorRun }
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<BuyProblemCode>[] };
+
+const agentLabelOf = (agent: EndeavorAgent): string => (agent.id === "A1" ? "Agent 1" : "Agent 2");
+
+/**
+ * Whether an Agent can buy a space right now, and what the purchase would be: the offer's own bucket, its catalogue
+ * entry, the buyer and the price. `buyOffer` applies exactly this check, and the Hub greys its Buy from the very same
+ * answer, so a dimmed button and a refused purchase cannot disagree about why.
+ */
+export type PurchaseCheck =
+  | {
+      readonly ok: true;
+      readonly space: Extract<ShopSpace, { readonly state: "offered" }>;
+      readonly entry: PoolEntry;
+      readonly agent: EndeavorAgent;
+      readonly cost: number;
+    }
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<BuyProblemCode>[] };
+
+/** The four questions a purchase asks, in order: a space with an offer, a copy to take, XP to pay, an unlocked Aspect. */
+export function purchaseCheck(run: EndeavorRun, agentId: AgentId, tier: ShopTier): PurchaseCheck {
+  const space = run.shared.shop.spaces[tier];
+  if (space.state !== "offered") {
+    return {
+      ok: false,
+      problems: [
+        { code: "space_not_offered", message: `The Tier-${tier} space is ${space.state}: there is nothing to buy.` },
+      ],
+    };
+  }
+  const bucket = offeredBucketKeyOf(space);
+  const entry = bucket === null ? undefined : ASSET_POOL_ENTRIES.find((candidate) => bucketKeyOf(candidate) === bucket);
+  if (!entry) {
+    // Only a space Restock filled can be offered, so this is a data bug rather than a player's mistake: refuse, never
+    // throw from a press handler.
+    return {
+      ok: false,
+      problems: [{ code: "space_not_offered", message: `The Tier-${tier} space's offer is not in the Asset Pool.` }],
+    };
+  }
+  if (bucketSupply(run.shared.assetPool, bucket) < 1) {
+    return {
+      ok: false,
+      problems: [{ code: "pool_exhausted", message: `${entry.printedName} has no copies left in the Asset Pool.` }],
+    };
+  }
+  const index = run.agents.findIndex((agent) => agent.id === agentId);
+  if (index < 0) throw new Error(`unreachable: ${agentId} is not seated in this run`);
+  const agent = run.agents[index] as EndeavorAgent;
+  const cost = SHOP_COST[tier];
+  if (agent.xp < cost) {
+    return {
+      ok: false,
+      problems: [
+        {
+          code: "not_enough_xp",
+          message: `${agentLabelOf(agent)} has ${agent.xp} XP; ${entry.printedName} costs ${cost}.`,
+        },
+      ],
+    };
+  }
+  if (!agent.unlockedAspects.includes(space.aspect)) {
+    return {
+      ok: false,
+      problems: [
+        {
+          code: "aspect_not_unlocked",
+          message: `${entry.printedName} is ${ASPECT_LABEL[space.aspect]}, which ${agentLabelOf(agent)} has not unlocked.`,
+        },
+      ],
+    };
+  }
+  return { ok: true, space, entry, agent, cost };
+}
+
+/**
+ * Buys the Asset a space offers: the copy leaves its own bucket, the price leaves that Agent's XP, the Asset joins the
+ * Agent's General Assets and the space reads `sold`. One conditional write, one run event, no draw.
+ *
+ * Every refusal writes nothing at all — no XP, no copy, no space state, no event. Two spaces may offer the same card,
+ * because Restock reserves nothing; the first purchase drains the bucket and the second is refused `pool_exhausted`
+ * rather than taking a copy that is not there.
+ */
+export function buyOffer(run: EndeavorRun, request: BuyRequest): BuyOutcome {
+  const { agent: agentId, tier, at } = request;
+  const checked = purchaseCheck(run, agentId, tier);
+  if (!checked.ok) return checked;
+  const { space, entry, agent, cost } = checked;
+  const bucket = offeredBucketKeyOf(space);
+  if (bucket === null) throw new Error("unreachable: a checked offer always names its bucket");
+
+  const buyer: EndeavorAgent = {
+    ...agent,
+    xp: agent.xp - cost,
+    generalAssets: [...agent.generalAssets, { cardId: space.cardId, cardTier: space.cardTier, source: "pool" }],
+  };
+  const index = run.agents.findIndex((candidate) => candidate.id === agentId);
+  const agents = run.agents.map((current, seat) => (seat === index ? buyer : current)) as [
+    EndeavorAgent,
+    EndeavorAgent,
+  ];
+  const history = withEvent(run.history, {
+    at,
+    kind: "purchase",
+    agent: agentId,
+    result: `${agentLabelOf(agent)} bought ${entry.printedName} (${ASPECT_LABEL[space.aspect]} ${space.cardTier}) for ${cost} XP.`,
+    detail: { bucket, cost },
+  });
+  return {
+    ok: true,
+    run: {
+      ...run,
+      agents,
+      shared: {
+        ...run.shared,
+        assetPool: takeFromBucketKey(run.shared.assetPool, bucket),
+        shop: { spaces: { ...run.shared.shop.spaces, [tier]: { tier, state: "sold" } } },
+      },
+      history,
+    },
+  };
+}

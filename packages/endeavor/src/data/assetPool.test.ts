@@ -166,6 +166,14 @@ describe("the printed Asset Pool catalogue", () => {
     expect(String(basic?.cardId)).not.toBe(String(justice?.cardId));
   });
 
+  test("holds no identity-set card, so no pool bucket can collide with a hero's signature set", () => {
+    // `rules/deck.ts` matches the identity set by card id and assumes the two sets are disjoint; this pins the assumption.
+    for (const entry of ASSET_POOL_ENTRIES) {
+      const aspect = aspectsOf(byId.get(String(entry.cardId))!);
+      expect(aspect, `${entry.printedName} is not a hero-tagged card`).not.toMatch(/^hero:/);
+    }
+  });
+
   test("keeps the page's own spellings, so a resolution can be audited line by line", () => {
     const names = ASSET_POOL_ENTRIES.map((entry) => entry.printedName);
     // The page's typos are data: fixing them silently would hide the line they came from.

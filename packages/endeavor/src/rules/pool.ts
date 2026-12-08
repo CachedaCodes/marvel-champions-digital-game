@@ -74,10 +74,14 @@ export const supplyOf = (pool: AssetPool, entry: PoolEntry): number => bucketSup
 export const poolCopies = (pool: AssetPool): number =>
   ALL_BUCKET_KEYS.reduce((sum, key) => sum + bucketSupply(pool, key), 0);
 
+/** One copy out of a bucket by key; taking from an empty bucket leaves it empty. */
+export function takeFromBucketKey(pool: AssetPool, key: BucketKey): AssetPool {
+  return { supplies: { ...pool.supplies, [key]: Math.max(0, bucketSupply(pool, key) - 1) } };
+}
+
 /** One copy out of an entry's bucket. Taking from an empty bucket leaves it empty. */
 export function takeFromBucket(pool: AssetPool, entry: PoolEntry): AssetPool {
-  const key = bucketKeyOf(entry);
-  return { supplies: { ...pool.supplies, [key]: Math.max(0, bucketSupply(pool, key) - 1) } };
+  return takeFromBucketKey(pool, bucketKeyOf(entry));
 }
 
 /** One copy back into an entry's bucket, never above the copies page 14 prints for it. */

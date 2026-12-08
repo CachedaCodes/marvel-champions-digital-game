@@ -27,8 +27,26 @@ export interface EndeavorAgentCardModel {
   readonly xp: string;
 }
 
-/** The four states a Helicarrier shop space can be in (`@mc/endeavor`'s own words). */
+/** The three-or-five states a Helicarrier shop space can be in (`@mc/endeavor`'s own words). */
 export type EndeavorShopState = ShopSpace["state"];
+
+/** The Agent selector over a space's Buy: which Agent would pay. */
+export interface EndeavorBuyerModel {
+  /** "Buy for". */
+  readonly label: string;
+  readonly options: readonly {
+    readonly agent: AgentId;
+    /** "Agent 1". */
+    readonly label: string;
+    readonly selected: boolean;
+  }[];
+}
+
+/** A space's Buy: its word, and why it cannot be pressed (or null when it can). */
+export interface EndeavorBuyModel {
+  readonly label: string;
+  readonly disabled: string | null;
+}
 
 /** One of the shop's three spaces: what it sells, what a purchase costs and what it holds now. */
 export interface EndeavorShopSpaceModel {
@@ -47,6 +65,10 @@ export interface EndeavorShopSpaceModel {
   readonly aspect: { readonly id: PoolAspect; readonly label: string } | null;
   /** "Choose the Aspect" while the space waits on a rolled 6; null otherwise. */
   readonly choose: { readonly label: string } | null;
+  /** The Buyer selector an offer carries; null when the space holds nothing to buy. */
+  readonly buyer: EndeavorBuyerModel | null;
+  /** The Buy action an offer carries; null when the space holds nothing to buy. */
+  readonly buy: EndeavorBuyModel | null;
 }
 
 /** The Helicarrier's shop: three spaces and the one action that fills them. */
@@ -59,6 +81,14 @@ export interface EndeavorShopModel {
 
 /** Restock's confirmation: what it does, and the two answers. */
 export interface EndeavorRestockConfirmModel {
+  readonly heading: string;
+  readonly body: string;
+  readonly keepLabel: string;
+  readonly confirmLabel: string;
+}
+
+/** Buy's confirmation: what the chosen Agent is paying for, and the two answers. */
+export interface EndeavorBuyConfirmModel {
   readonly heading: string;
   readonly body: string;
   readonly keepLabel: string;
@@ -87,8 +117,12 @@ export interface EndeavorHubPageModel {
   readonly shop: EndeavorShopModel | null;
   /** The Restock confirmation while the page is asking; null otherwise. */
   readonly confirmRestock: EndeavorRestockConfirmModel | null;
+  /** The Buy confirmation while the page is asking; null otherwise. */
+  readonly confirmBuy: EndeavorBuyConfirmModel | null;
   /** The "Your Choice" dialog of the space waiting on its Agent; null when no space is. */
   readonly choice: EndeavorChoiceModel | null;
+  /** The action that opens the deck screen; null until the run is read. */
+  readonly decks: { readonly label: string } | null;
   readonly deleteRun: { readonly label: string } | null;
   /** The page is asking "Delete this run?": its sentence and two answers replace the delete action. */
   readonly confirmingDelete: boolean;
@@ -114,6 +148,11 @@ export type EndeavorHubEvent =
   | { readonly type: "keep-shop" }
   | { readonly type: "confirm-restock" }
   | { readonly type: "choose-aspect"; readonly tier: ShopTier }
-  | { readonly type: "pick-aspect"; readonly tier: ShopTier; readonly aspect: PoolAspect };
+  | { readonly type: "pick-aspect"; readonly tier: ShopTier; readonly aspect: PoolAspect }
+  | { readonly type: "choose-buyer"; readonly tier: ShopTier; readonly agent: AgentId }
+  | { readonly type: "buy"; readonly tier: ShopTier }
+  | { readonly type: "keep-buy" }
+  | { readonly type: "confirm-buy" }
+  | { readonly type: "decks" };
 
 export const ENDEAVOR_HUB_EVENT = "mc-endeavor-hub";

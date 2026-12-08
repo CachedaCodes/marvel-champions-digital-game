@@ -16,7 +16,12 @@ export type EndeavorShelfData = Record<string, never>;
 /** `/endeavor/suit-up`. No start data: the eight Tier-C heroes come from the package's tier table. */
 export type EndeavorSuitUpData = Record<string, never>;
 
-/** `/endeavor/hub`. The run to show; ticket 3 grows the screen into the Helicarrier without moving the route. */
+/** `/endeavor/hub`. The run to show; ticket 3 grew the screen into the Helicarrier without moving the route. */
 export interface EndeavorHubData {
+  readonly runId: string;
+}
+
+/** `/endeavor/deck`. The run whose two Agents' decks are shown, by id like every other Endeavor screen. */
+export interface EndeavorDeckData {
   readonly runId: string;
 }

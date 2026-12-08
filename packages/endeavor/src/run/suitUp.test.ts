@@ -117,8 +117,9 @@ describe("Suit-Up", () => {
     expect(shared.shop.spaces.S).toEqual({ tier: "S", state: "unrestocked" });
     expect(shared.rng).toEqual({ value: 7, draws: 0 });
     expect(shared.rolls).toEqual([]);
-    expect(result.run.schemaVersion).toBe(2);
+    expect(result.run.schemaVersion).toBe(3);
     expect(result.run.modeVersion).toBe("2");
+    expect(result.run.history).toEqual([]);
   });
 
   test("names the run after its two heroes", () => {
@@ -149,5 +150,8 @@ describe("Suit-Up", () => {
     expect(first.run.agents[0].xp).toBe(0);
     expect(first.run.agents[0].unlockedAspects).toEqual(["basic", "aggression"]);
     expect(first.run.agents[0].generalAssets).toEqual([]);
+    // The package is dealt as owned Assets, not taken from the pool: 25 one-copy cards, each with no bucket.
+    expect(first.run.agents[0].deckAssets).toHaveLength(25);
+    expect(first.run.agents[0].deckAssets.every((asset) => asset.source === "package")).toBe(true);
   });
 });

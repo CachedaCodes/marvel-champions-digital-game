@@ -1,0 +1,49 @@
+/**
+ * The Endeavor rules' refusals, typed the way the engine's `DeckProblem` is: a code a screen can branch on, and the
+ * sentence it shows as it stands. A refusal is never a thrown error and never a partial write — the caller gets the codes
+ * and leaves the run exactly as it read it (tickets 03/04).
+ *
+ * Ticket 03's shop strings predate this shape and stay as they are; the paths added with ticket 04 use these.
+ */
+
+/** One refusal: `code` is stable and machine-readable, `message` is English and shown verbatim. */
+export interface EndeavorProblem<Code extends string = string> {
+  readonly code: Code;
+  readonly message: string;
+}
+
+/** Why a Helicarrier purchase was refused. */
+export type BuyProblemCode =
+  /** The space is not holding an offer (unrestocked, unresolved, empty, or already sold). */
+  | "space_not_offered"
+  /** The offer's own bucket has no copy left: another space drew and sold the last one. */
+  | "pool_exhausted"
+  /** The Agent cannot pay the space's price. */
+  | "not_enough_xp"
+  /** The offer's Aspect is not one this Agent has unlocked. */
+  | "aspect_not_unlocked";
+
+/** Why a run deck refused a line: the rules ticket 02 settled, as codes ticket 05 can read too. */
+export type RunDeckProblemCode =
+  /** The card is neither a signature card nor one of the Agent's owned Assets. */
+  | "not_owned"
+  /** Not Basic, not an unlocked Aspect, and not allowed by the hero's own deckbuilding rule. */
+  | "aspect_locked"
+  /** Fewer than 40 counted cards (identity and permanents excluded, RRG v1.8 p. 49). */
+  | "deck_too_small"
+  /** More than 50 counted cards. */
+  | "deck_too_large"
+  /** More than 3 copies of a printed title, grouped by title and never by id. */
+  | "too_many_copies"
+  /** The identity set is not present at its printed quantities. */
+  | "identity_set_mismatch"
+  /** The card pool does not hold the Agent's hero: a data bug, never a player's mistake. */
+  | "identity_missing";
+
+/** Why a deck move was refused: a line problem, or the Asset not being where the move expects it. */
+export type DeckMoveProblemCode =
+  | RunDeckProblemCode
+  /** An equip named an Asset that is not in the Agent's General Assets. */
+  | "not_in_general_assets"
+  /** An unequip named an Asset that is not in the Agent's deck. */
+  | "not_in_deck";

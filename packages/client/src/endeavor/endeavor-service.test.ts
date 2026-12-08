@@ -1,7 +1,19 @@
 import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
-import { restockShop, tierCHeroesOf } from "@mc/endeavor";
+import {
+  ASSET_POOL_ENTRIES,
+  bucketKeyOf,
+  bucketSupply,
+  buyOffer,
+  countedCardsOf,
+  equipAsset,
+  restockShop,
+  starterPackageOf,
+  tierCHeroesOf,
+  type EndeavorAgent,
+  type EndeavorRun,
+} from "@mc/endeavor";
 import { EndeavorService } from "./endeavor-service.js";
 import { IdbEndeavorStorage } from "./idb-endeavor-storage.js";
 
@@ -100,6 +112,68 @@ describe("the Endeavor service lifecycle", () => {
     expect(reloaded?.shared.rng).toEqual(saved.run.shared.rng);
     expect(reloaded?.shared.rolls.length).toBeGreaterThanOrEqual(3);
     expect(reloaded).toEqual(saved.run);
+  });
+
+  test("buys an offer and equips it, and a second service reloads the XP, both Asset lists, the deck and the history", async () => {
+    const factory = new IDBFactory();
+    const service = new EndeavorService({ storage: new IdbEndeavorStorage(factory), now: () => NOW, seed: () => 4242 });
+    const created = await service.createRun(CHOICES);
+    if (!created.ok) throw new Error("the run should have been created");
+
+    // A Basic card neither package deals, so the purchase is the deck's only copy of it.
+    const dealt = new Set([...starterPackageOf("aggression"), ...starterPackageOf("protection")].map(String));
+    const bought = ASSET_POOL_ENTRIES.find(
+      (entry) =>
+        entry.aspect === "basic" && entry.cardTier === "C" && entry.quantity > 0 && !dealt.has(String(entry.cardId)),
+    )!;
+    const key = bucketKeyOf(bought);
+    const copies = bucketSupply(created.run.shared.assetPool, key);
+
+    // A run with the XP to spend and a shop holding that offer: ticket 06 grants XP and ticket 03 rolls offers.
+    const seeded: EndeavorRun = {
+      ...created.run,
+      agents: [{ ...created.run.agents[0], xp: 1000 }, created.run.agents[1]] as [EndeavorAgent, EndeavorAgent],
+      shared: {
+        ...created.run.shared,
+        shop: {
+          spaces: {
+            ...created.run.shared.shop.spaces,
+            B: { tier: "B", state: "offered", aspect: bought.aspect, cardId: bought.cardId, cardTier: bought.cardTier },
+          },
+        },
+      },
+    };
+    const stored = await service.saveRun(seeded);
+    if (!stored.ok) throw new Error("the seeded run should have been saved over the created one");
+    expect(service.timestamp()).toBe(new Date(NOW).toISOString());
+
+    const purchase = buyOffer(stored.run, { agent: "A1", tier: "B", at: service.timestamp() });
+    if (!purchase.ok) throw new Error(purchase.problems.map((problem) => problem.message).join("; "));
+    const [asset] = purchase.run.agents[0].generalAssets;
+    if (!asset) throw new Error("the purchase added no Asset");
+    const equipped = equipAsset(purchase.run, "A1", asset, service.timestamp());
+    if (!equipped.ok) throw new Error(equipped.problems.map((problem) => problem.message).join("; "));
+
+    const saved = await service.saveRun(equipped.run);
+    if (!saved.ok) throw new Error("the deck save should have matched");
+
+    // A second service over the same database is a reload: everything the two writes changed comes back as saved.
+    const reloaded = await new EndeavorService({ storage: new IdbEndeavorStorage(factory) }).loadRun(created.run.id);
+    expect(reloaded).toEqual(saved.run);
+    const agent = reloaded!.agents[0];
+    expect(agent.xp).toBe(750);
+    expect(agent.generalAssets).toEqual([]);
+    expect(agent.deckAssets).toHaveLength(26);
+    expect(countedCardsOf(agent.deck)).toBe(41);
+    expect(agent.deck.cards.find((line) => String(line.cardId) === String(bought.cardId))?.quantity).toBe(1);
+    expect(bucketSupply(reloaded!.shared.assetPool, key)).toBe(copies - 1);
+    expect(reloaded!.history.map((event) => event.kind)).toEqual(["purchase", "equip"]);
+    expect(reloaded!.history[0]).toMatchObject({
+      n: 1,
+      at: service.timestamp(),
+      agent: "A1",
+      detail: { bucket: key, cost: 250 },
+    });
   });
 
   test("a save from a stale token reports a conflict and writes nothing", async () => {

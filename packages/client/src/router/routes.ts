@@ -67,10 +67,12 @@ export const ROUTES: readonly RouteDef[] = [
   panel("campaign-finale", "/campaign/finale", SCENES.campaignFinale),
   panel("campaign-deck", "/campaign/deck", SCENES.campaignDeckEdit),
   panel("campaign-frozen-deck", "/campaign/frozen-deck", SCENES.campaignFrozenDeck),
-  // Endeavor: its own shelf, opened from a bare address like the campaign's; Suit-Up and the run home are entered from it.
+  // Endeavor: its own shelf, opened from a bare address like the campaign's; Suit-Up, the run home and a deck are entered
+  // from it, each with the run it shows.
   panel("endeavor", "/endeavor", SCENES.endeavorShelf, true),
   panel("endeavor-suit-up", "/endeavor/suit-up", SCENES.endeavorSuitUp),
   panel("endeavor-hub", "/endeavor/hub", SCENES.endeavorHub),
+  panel("endeavor-deck", "/endeavor/deck", SCENES.endeavorDeck),
   panel("extras", "/extras", SCENES.extras, true),
   panel("extras-reader", "/extras/read", SCENES.extrasReader),
   panel("side-story", "/extras/story", SCENES.sideStoryReader),

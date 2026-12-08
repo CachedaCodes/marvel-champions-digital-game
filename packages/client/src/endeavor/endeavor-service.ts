@@ -109,6 +109,14 @@ export class EndeavorService {
     return this.#storage.putIfRevision(run, { revision: run.revision, writeId: run.writeId });
   }
 
+  /**
+   * ISO 8601 now, from the clock the service owns. A run event carries when it happened, and the package never reads a
+   * clock: screens ask for this and hand it to `buyOffer`, `equipAsset` or `unequipAsset`.
+   */
+  timestamp(): string {
+    return new Date(this.#now()).toISOString();
+  }
+
   /** The run, or null when it is gone — or was written by another schema or mode version, which is deleted, not migrated. */
   async loadRun(id: string): Promise<EndeavorRun | null> {
     const run = await this.#storage.load(id);

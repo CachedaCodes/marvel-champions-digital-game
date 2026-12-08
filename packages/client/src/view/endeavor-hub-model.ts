@@ -3,7 +3,7 @@
  * Helicarrier's tier, cost and state words. The run record is the authority for all of it; nothing here decides a rule.
  */
 import type { DeckContents } from "@mc/content";
-import type { ShopTier } from "@mc/endeavor";
+import type { ShopSpace, ShopTier } from "@mc/endeavor";
 import { t } from "../i18n/translate.js";
 import { formatCount } from "./number-format.js";
 
@@ -32,14 +32,29 @@ export function shopCostLabelOf(cost: number): string {
   return t("endeavor.helicarrier.cost", { cost: formatCount(cost) });
 }
 
-/** What a space with no offer says: not restocked yet, waiting on an Agent's chosen Aspect, or nothing left to offer. */
-export function shopStateLabelOf(state: "unrestocked" | "unresolved" | "empty"): string {
+/** "Sold", "Not restocked yet", "Rolled a 6: your choice" or "Nothing left in the pool". */
+export function shopStateLabelOf(state: ShopSpace["state"]): string {
   switch (state) {
     case "unrestocked":
       return t("endeavor.helicarrier.state.unrestocked");
     case "unresolved":
       return t("endeavor.helicarrier.state.unresolved");
+    case "sold":
+      return t("endeavor.helicarrier.state.sold");
+    case "offered":
+      // A screen puts the card's own name where an offer sits; this only keeps the words total for another caller.
+      return t("endeavor.helicarrier.state.offered");
     case "empty":
       return t("endeavor.helicarrier.state.empty");
   }
+}
+
+/** "Buy for": the caption over a space's Agent selector. */
+export function shopBuyerLabelOf(): string {
+  return t("endeavor.helicarrier.buyFor");
+}
+
+/** "Buy". */
+export function shopBuyLabelOf(): string {
+  return t("endeavor.helicarrier.buy");
 }

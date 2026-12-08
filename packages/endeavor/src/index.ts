@@ -41,25 +41,47 @@ export {
   returnToBucket,
   supplyOf,
   takeFromBucket,
+  takeFromBucketKey,
   type AssetPool,
 } from "./rules/pool.js";
 export { drawDie, drawPosition, withRoll } from "./rules/rolls.js";
+export { withEvent } from "./rules/events.js";
+export {
+  countedCardsOf,
+  deckOf,
+  equipAsset,
+  unequipAsset,
+  validateRunDeck,
+  type DeckMoveOutcome,
+  type RunDeckValidation,
+} from "./rules/deck.js";
+export type { BuyProblemCode, DeckMoveProblemCode, EndeavorProblem, RunDeckProblemCode } from "./rules/problems.js";
 export {
   ASPECT_OF_ROLL,
   CHOICE_ROLL,
   SHOP_COST,
   SHOP_TIERS,
+  buyOffer,
   fallbackChainOf,
   offeredBucketKeyOf,
+  purchaseCheck,
   resolveShopChoice,
   restockShop,
   shopViewOf,
   unrestockedShop,
+  type BuyOutcome,
+  type BuyRequest,
+  type PurchaseCheck,
   type ShopOutcome,
   type ShopSpaceView,
   type ShopView,
 } from "./rules/shop.js";
-export { startingDeckFor, type StartingDeckRequest, type StartingDeckResult } from "./rules/startingDeck.js";
+export {
+  signatureCardsOf,
+  startingDeckFor,
+  type StartingDeckRequest,
+  type StartingDeckResult,
+} from "./rules/startingDeck.js";
 export { MemoryEndeavorStorage } from "./run/memoryStorage.js";
 export {
   sameToken,
@@ -76,11 +98,15 @@ export {
   ENDEAVOR_MODE_VERSION,
   ENDEAVOR_RECORD_SCHEMA,
   type AgentId,
+  type AssetSource,
   type EndeavorAgent,
   type EndeavorRun,
   type EndeavorShared,
+  type MoveDetail,
   type OwnedAsset,
+  type PurchaseDetail,
   type Roll,
+  type RunEvent,
   type Shop,
   type ShopSpace,
   type ShopTier,

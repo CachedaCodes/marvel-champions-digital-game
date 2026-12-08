@@ -44,10 +44,11 @@ export const SCENES = {
   campaignDeckEdit: "CampaignDeckEdit",
   /** MC16 p. 5's Expert deck freeze (`scenes/campaign/deck-edit.ts` routes here in place of `deckBuilder`). */
   campaignFrozenDeck: "CampaignFrozenDeck",
-  // Endeavor (the fan-made meta-campaign): the shelf, Suit-Up and the run home (`scenes/endeavor/`).
+  // Endeavor (the fan-made meta-campaign): the shelf, Suit-Up, the run home and one Agent's deck (`scenes/endeavor/`).
   endeavorShelf: "EndeavorShelf",
   endeavorSuitUp: "EndeavorSuitUp",
   endeavorHub: "EndeavorHub",
+  endeavorDeck: "EndeavorDeck",
   /** Extras (`scenes/extras.ts`): the comics, artwork, hero and villain files and the soundtrack, opened by play. */
   extras: "Extras",
   /** Every achievement, the player's rank and lifetime points (`scenes/trophy-room.ts`), reached from Title and Extras. */

@@ -193,6 +193,7 @@ export const McEndeavorHubPageStyles = css`
   /* A space with no offer says its state in the same place the card's name would be, in the page's own voice. */
   .space[data-state="unrestocked"] .offer-name,
   .space[data-state="unresolved"] .offer-name,
+  .space[data-state="sold"] .offer-name,
   .space[data-state="empty"] .offer-name {
     font-family: var(--mc-font-body);
     font-weight: 700;
@@ -201,6 +202,34 @@ export const McEndeavorHubPageStyles = css`
     opacity: 0.7;
   }
   .choose {
+    flex: none;
+    width: 100%;
+    height: 44px;
+    --mc-button-size: 12px;
+  }
+  .buyer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .buyer-label {
+    margin: 0;
+    font-weight: 800;
+    font-size: var(--mc-small-9);
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    opacity: 0.55;
+  }
+  .buyer-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .buyer-option {
+    height: 40px;
+    --mc-button-size: 12px;
+  }
+  .buy {
     flex: none;
     width: 100%;
     height: 44px;

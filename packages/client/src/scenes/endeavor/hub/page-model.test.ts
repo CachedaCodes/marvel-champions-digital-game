@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { cardId } from "@mc/content";
-import { shopViewOf, suitUp, tierCHeroesOf, type EndeavorRun, type Shop } from "@mc/endeavor";
+import {
+  emptyAssetPool,
+  shopViewOf,
+  suitUp,
+  tierCHeroesOf,
+  type EndeavorAgent,
+  type EndeavorRun,
+  type Shop,
+} from "@mc/endeavor";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
 import { hubPageModelOf, type EndeavorHubState } from "./page-model.js";
@@ -31,7 +39,7 @@ function withShop(spaces: Shop["spaces"]): EndeavorRun {
 
 const OFFERED_AND_WAITING = withShop({
   B: { tier: "B", state: "unresolved" },
-  A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080"), cardTier: "A" },
+  A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080"), cardTier: "S" },
   S: { tier: "S", state: "empty", aspect: "basic" },
 });
 
@@ -44,6 +52,8 @@ function state(run: EndeavorRun = RUN, over: Partial<EndeavorHubState> = {}): En
     confirmingDelete: false,
     confirmingRestock: false,
     choosingTier: null,
+    buyer: { B: "A1", A: "A1", S: "A1" },
+    buyingTier: null,
     error: null,
     ...over,
   };
@@ -146,5 +156,99 @@ describe("the Helicarrier page model", () => {
     expect(model.runName).toBe("");
     expect(model.agents).toEqual([]);
     expect(model.shop).toBeNull();
+  });
+});
+
+describe("the Helicarrier's Buy", () => {
+  it("gives an offer a Buyer selector, the first Agent selected, and a Buy disabled by what it lacks", () => {
+    const offered = modelOf(state(OFFERED_AND_WAITING)).shop!.spaces[1]!;
+    expect(offered.buyer?.label).toBe("Buy for");
+    expect(offered.buyer?.options.map((option) => option.label)).toEqual(["Agent 1", "Agent 2"]);
+    expect(offered.buyer?.options.map((option) => option.selected)).toEqual([true, false]);
+    expect(offered.buy?.label).toBe("Buy");
+    // A Suit-Up run has no XP yet: the Buy is there, dimmed, and says why in the package's own words.
+    expect(offered.buy?.disabled).toBe("Agent 1 has 0 XP; Med Team costs 500.");
+  });
+
+  it("follows the Agent the Buyer selector chose, including whether that Agent can pay", () => {
+    const funded = (xp: number): EndeavorRun => ({
+      ...OFFERED_AND_WAITING,
+      agents: [{ ...OFFERED_AND_WAITING.agents[0], xp }, OFFERED_AND_WAITING.agents[1]],
+    });
+    // Agent 1 has no XP, Agent 2 has plenty: the same offer is affordable by one and not the other.
+    const run = funded(0);
+    const rich: EndeavorRun = {
+      ...run,
+      agents: [run.agents[0], { ...run.agents[1], xp: 1000 }] as [EndeavorAgent, EndeavorAgent],
+    };
+    const a1 = modelOf(state(rich)).shop!.spaces[1]!;
+    expect(a1.buyer?.options.map((option) => option.selected)).toEqual([true, false]);
+    expect(a1.buy?.disabled).toBe("Agent 1 has 0 XP; Med Team costs 500.");
+
+    const a2 = modelOf(state(rich, { buyer: { B: "A2", A: "A2", S: "A2" } })).shop!.spaces[1]!;
+    expect(a2.buyer?.options.map((option) => option.selected)).toEqual([false, true]);
+    expect(a2.buy?.disabled).toBeNull();
+  });
+
+  it("greys a Buy whose bucket another space already drained, rather than letting it take a copy that is not there", () => {
+    const drained = { ...OFFERED_AND_WAITING, shared: { ...OFFERED_AND_WAITING.shared, assetPool: emptyAssetPool() } };
+    const offered = modelOf(state(drained)).shop!.spaces[1]!;
+    expect(offered.buy?.disabled).toBe("Med Team has no copies left in the Asset Pool.");
+  });
+
+  it("refuses a Buy on an Aspect the chosen Agent has not unlocked", () => {
+    // Agent 1 started Aggression; the offer is Protection. It has the XP, so the Aspect is the reason it is refused.
+    const funded: EndeavorRun = {
+      ...OFFERED_AND_WAITING,
+      agents: [{ ...OFFERED_AND_WAITING.agents[0], xp: 5000 }, OFFERED_AND_WAITING.agents[1]],
+    };
+    const shop = {
+      ...funded.shared.shop.spaces,
+      A: {
+        tier: "A" as const,
+        state: "offered" as const,
+        aspect: "protection" as const,
+        cardId: cardId("01080"),
+        cardTier: "S" as const,
+      },
+    };
+    const model = modelOf(
+      state(
+        { ...funded, shared: { ...funded.shared, shop: { spaces: shop } } },
+        { buyer: { B: "A2", A: "A1", S: "A1" } },
+      ),
+    );
+    expect(model.shop?.spaces[1]?.buy?.disabled).toBe("Med Team is Protection, which Agent 1 has not unlocked.");
+  });
+
+  it("says a bought space is Sold and offers nothing more from it", () => {
+    const sold = withShop({
+      B: { tier: "B", state: "sold" },
+      A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080"), cardTier: "A" },
+      S: { tier: "S", state: "empty", aspect: "basic" },
+    });
+    const space = modelOf(state(sold)).shop!.spaces[0]!;
+    expect(space.state).toBe("sold");
+    expect(space.label).toBe("Sold");
+    expect(space.cardId).toBeNull();
+    expect(space.buyer).toBeNull();
+    expect(space.buy).toBeNull();
+  });
+
+  it("asks before buying: the card, the Agent who pays and the price, with the two answers", () => {
+    expect(modelOf(state(OFFERED_AND_WAITING)).confirmBuy).toBeNull();
+    const confirm = modelOf(state(OFFERED_AND_WAITING, { buyingTier: "A" })).confirmBuy!;
+    expect(confirm.heading).toBe("Buy this Asset?");
+    expect(confirm.body).toBe(
+      "Med Team goes to Agent 1's General Assets for 500 XP. One copy leaves the shared Asset Pool.",
+    );
+    expect(confirm.keepLabel).toBe("Keep shop");
+    expect(confirm.confirmLabel).toBe("Buy");
+  });
+
+  it("takes the shop's Buy away while the page asks about deleting the run", () => {
+    const offered = modelOf(state(OFFERED_AND_WAITING, { confirmingDelete: true })).shop!.spaces[1]!;
+    expect(offered.buyer).toBeNull();
+    expect(offered.buy).toBeNull();
   });
 });

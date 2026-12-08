@@ -86,6 +86,9 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
       identityCardId: choice.hero,
       startingAspect: choice.aspect,
       deck: built.deck,
+      // The package is dealt as owned Assets, one copy each, and taken from nowhere: the Asset Pool keeps its printed
+      // quantities, so an Agent may own a title the pool also holds (the owner's three-Haymakers case).
+      deckAssets: built.package.map((cardId) => ({ cardId, cardTier: null, source: "package" as const })),
       xp: 0,
       unlockedAspects: ["basic", choice.aspect],
       generalAssets: [],
@@ -112,6 +115,8 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
       rng: createRng(request.seed),
       rolls: [],
     },
+    // Suit-Up is the run's beginning, not a decision inside it: nothing has been bought or moved yet.
+    history: [],
   };
   return { ok: true, run };
 }

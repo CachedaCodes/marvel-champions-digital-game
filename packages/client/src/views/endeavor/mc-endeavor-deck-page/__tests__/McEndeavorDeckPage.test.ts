@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
+import { findAll, mount, stopsOf, wordsOf } from "../../../../components/campaign/test-support.js";
+import { focusStopsOf } from "../../../../dom/element-stops.js";
+import "../mc-endeavor-deck-page.js";
+import {
+  ENDEAVOR_DECK_EVENT,
+  type EndeavorDeckEvent,
+  type EndeavorDeckPageModel,
+  type EndeavorDeckRowModel,
+} from "../mc-endeavor-deck-page.types.js";
+
+afterEach(() => document.body.replaceChildren());
+
+const sorted = (el: Element): string[] => stopsOf(el).sort();
+
+/** The page's stops in composed document order: the order the focus route walks them in. */
+const ordered = (el: Element): string[] => [...focusStopsOf(el, () => ({ x: 0, y: 0, width: 1, height: 1 })).keys()];
+
+const row = (over: Partial<EndeavorDeckRowModel>): EndeavorDeckRowModel => ({
+  key: "identity:08002",
+  cardId: "08002",
+  name: "Dance of Death",
+  quantity: 2,
+  picture: null,
+  note: "Signature card",
+  asset: null,
+  action: null,
+  ...over,
+});
+
+const model = (over: Partial<EndeavorDeckPageModel> = {}): EndeavorDeckPageModel => ({
+  phone: false,
+  topBar: { backLabel: "◂ Endeavor", backName: "Endeavor", title: "Decks", right: "8 Dec 2026", backGlyph: null },
+  runName: "Black Widow & Hulk · 2026-12-08",
+  tabs: [
+    { agent: "A1", title: "Agent 1", heroName: "Black Widow", selected: true },
+    { agent: "A2", title: "Agent 2", heroName: "Hulk", selected: false },
+  ],
+  agent: {
+    agent: "A1",
+    title: "Agent 1",
+    heroName: "Black Widow",
+    aspect: "Aggression",
+    size: "40 counted cards (a deck holds 40–50; the identity and permanents do not count)",
+    legal: true,
+    legality: "Legal deck",
+    deckHeading: "In the deck",
+    generalHeading: "General Assets",
+    deck: [
+      row({ key: "identity:08002", cardId: "08002", name: "Dance of Death", quantity: 2 }),
+      row({
+        key: "deck:01087:-:package",
+        cardId: "01087",
+        name: "Haymaker",
+        quantity: 1,
+        note: "Package card",
+        asset: { cardTier: null, source: "package" },
+        action: { label: "Unequip", move: "unequip", disabled: "The deck has 39 counted cards." },
+      }),
+    ],
+    general: [
+      row({
+        key: "general:01085:C:pool",
+        cardId: "01085",
+        name: "Emergency",
+        quantity: 1,
+        note: "Basic · Tier C",
+        asset: { cardTier: "C", source: "pool" },
+        action: { label: "Equip", move: "equip", disabled: null },
+      }),
+    ],
+    deckEmpty: null,
+    generalEmpty: null,
+  },
+  error: null,
+  failed: null,
+  loading: false,
+  reading: "Reading the deck.",
+  ...over,
+});
+
+const heard = (el: Element, seen: EndeavorDeckEvent[]): void => {
+  el.addEventListener(ENDEAVOR_DECK_EVENT, (event) => seen.push((event as CustomEvent<EndeavorDeckEvent>).detail));
+};
+
+describe("mc-endeavor-deck-page", () => {
+  it("shows the run, the Agent tabs, both sections, the counted size and the legality line", async () => {
+    const el = await mount("mc-endeavor-deck-page", { model: model() });
+    const words = wordsOf(el);
+    expect(words).toContain("Black Widow & Hulk · 2026-12-08");
+    expect(words).toContain("Agent 1 · Black Widow");
+    expect(words).toContain("Agent 2 · Hulk");
+    expect(words).toContain("In the deck");
+    expect(words).toContain("General Assets");
+    expect(words).toContain("Dance of Death");
+    expect(words).toContain("× 2");
+    expect(words).toContain("Package card");
+    expect(words).toContain("40 counted cards (a deck holds 40–50; the identity and permanents do not count)");
+    expect(words).toContain("Legal deck");
+  });
+
+  it("walks the stops in order: back, both tabs, then each row's action", async () => {
+    const el = await mount("mc-endeavor-deck-page", { model: model() });
+    expect(ordered(el)).toEqual([
+      "back",
+      "tab:A1",
+      "tab:A2",
+      "unequip:deck:01087:-:package",
+      "equip:general:01085:C:pool",
+    ]);
+  });
+
+  it("raises one typed event per press, carrying the Asset a row names", async () => {
+    const el = await mount("mc-endeavor-deck-page", { model: model() });
+    const seen: EndeavorDeckEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='tab:A2']")[0]!.click();
+    findAll(el, "[data-stop='equip:general:01085:C:pool']")[0]!.click();
+    findAll(el, "[data-stop='back']")[0]!.click();
+    expect(seen).toEqual([
+      { type: "tab", agent: "A2" },
+      { type: "equip", cardId: "01085", cardTier: "C", source: "pool" },
+      { type: "back" },
+    ]);
+  });
+
+  it("keeps a refused action in place, dimmed, and says why", async () => {
+    const el = await mount("mc-endeavor-deck-page", { model: model() });
+    const button = findAll(el, "[data-stop='unequip:deck:01087:-:package']")[0] as HTMLElement & {
+      disabled: boolean;
+      reason: string;
+    };
+    expect(button.disabled).toBe(true);
+    expect(button.reason).toContain("39 counted cards");
+    const seen: EndeavorDeckEvent[] = [];
+    heard(el, seen);
+    button.click();
+    // A dimmed button does not raise its press: the screen never receives a move it would refuse.
+    expect(seen).toEqual([]);
+  });
+
+  it("says a run it could not read, with the way back to the Helicarrier", async () => {
+    const el = await mount("mc-endeavor-deck-page", {
+      model: model({
+        agent: null,
+        tabs: [],
+        runName: "",
+        failed: { message: "This run could not be found.", backLabel: "Back to the Helicarrier" },
+      }),
+    });
+    expect(wordsOf(el)).toContain("This run could not be found.");
+    expect(sorted(el)).toEqual(["back", "status-back"]);
+    const seen: EndeavorDeckEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='status-back']")[0]!.click();
+    expect(seen).toEqual([{ type: "back" }]);
+  });
+});

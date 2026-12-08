@@ -88,15 +88,17 @@ describe("a cold load of a path", () => {
 });
 
 describe("the Endeavor routes", () => {
-  it("gives the mode its own shelf, openable from a bare address, with Suit-Up and the run home behind it", () => {
+  it("gives the mode its own shelf, openable from a bare address, with Suit-Up, the run home and the deck behind it", () => {
     expect(routeForPath("/endeavor")?.id).toBe("endeavor");
     expect(routeForPath("/endeavor")?.kind).toBe("panel");
     expect(coldStartRoute("/endeavor")?.scene).toBe(SCENES.endeavorShelf);
     expect(routeForPath("/endeavor/suit-up")?.scene).toBe(SCENES.endeavorSuitUp);
     expect(routeForPath("/endeavor/hub")?.scene).toBe(SCENES.endeavorHub);
+    expect(routeForPath("/endeavor/deck")?.scene).toBe(SCENES.endeavorDeck);
   });
 
-  it("does not cold-start Suit-Up or the run home: both are entered from the shelf", () => {
-    for (const path of ["/endeavor/suit-up", "/endeavor/hub"]) expect(coldStartRoute(path), path).toBeNull();
+  it("does not cold-start Suit-Up, the run home or a deck: each is entered with a run in hand", () => {
+    for (const path of ["/endeavor/suit-up", "/endeavor/hub", "/endeavor/deck"])
+      expect(coldStartRoute(path), path).toBeNull();
   });
 });

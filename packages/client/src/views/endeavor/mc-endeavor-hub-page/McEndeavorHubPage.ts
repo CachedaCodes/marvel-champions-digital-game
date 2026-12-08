@@ -9,6 +9,7 @@ import { EndeavorResponsive } from "../responsive.styles.js";
 import { McEndeavorHubPageStyles } from "./mc-endeavor-hub-page.styles.js";
 import {
   ENDEAVOR_HUB_EVENT,
+  type EndeavorBuyConfirmModel,
   type EndeavorChoiceModel,
   type EndeavorHubEvent,
   type EndeavorHubPageModel,
@@ -154,6 +155,40 @@ export class McEndeavorHubPage extends LitElement {
             ></mc-button>`
           : nothing
       }
+      ${
+        space.buyer
+          ? html`<div class="buyer">
+              <p class="buyer-label">${space.buyer.label}</p>
+              <div class="buyer-options">
+                ${space.buyer.options.map(
+                  (option) =>
+                    html`<mc-button
+                      class="buyer-option"
+                      kind=${option.selected ? "primary" : "secondary"}
+                      data-stop=${`buyer:${space.tier}:${option.agent}`}
+                      .label=${option.label}
+                      .selected=${option.selected}
+                      @mc-press=${() => this.#say({ type: "choose-buyer", tier: space.tier, agent: option.agent })}
+                    ></mc-button>`,
+                )}
+              </div>
+            </div>`
+          : nothing
+      }
+      ${
+        space.buy
+          ? html`<mc-button
+              class="buy"
+              kind="primary"
+              data-stop=${`buy:${space.tier}`}
+              .label=${space.buy.label}
+              .disabled=${space.buy.disabled !== null}
+              .reason=${space.buy.disabled ?? ""}
+              .wrap=${true}
+              @mc-press=${() => this.#say({ type: "buy", tier: space.tier })}
+            ></mc-button>`
+          : nothing
+      }
     </article>`;
   }
 
@@ -213,6 +248,16 @@ export class McEndeavorHubPage extends LitElement {
     if (!m.deleteRun) return nothing;
     return html`<div slot="actions" class="bar">
       ${
+        m.decks
+          ? html`<mc-button
+              kind="secondary"
+              data-stop="decks"
+              .label=${m.decks.label}
+              @mc-press=${() => this.#say({ type: "decks" })}
+            ></mc-button>`
+          : nothing
+      }
+      ${
         m.shop
           ? html`<mc-hint-button
               class="restock"
@@ -255,6 +300,32 @@ export class McEndeavorHubPage extends LitElement {
       @mc-dialog-dismiss=${(event: Event) => {
         event.stopPropagation();
         this.#say({ type: "keep-shop" });
+      }}
+    ></mc-confirm-prompt>`;
+  }
+
+  /** Buy's confirmation, built exactly like Restock's: one row per question, one answer per press. */
+  #buyPrompt(confirm: EndeavorBuyConfirmModel) {
+    const buttons: readonly PopupButton[] = [
+      { key: "keep-buy", label: confirm.keepLabel, kind: "secondary" },
+      { key: "confirm-buy", label: confirm.confirmLabel, kind: "primary" },
+    ];
+    const answer = (key: string): void => {
+      if (key === "keep-buy" || key === "confirm-buy") this.#say({ type: key });
+    };
+    return html`<mc-confirm-prompt
+      slot="overlay"
+      .heading=${confirm.heading}
+      .body=${confirm.body}
+      .buttons=${buttons}
+      .width=${480}
+      @mc-activate=${(event: CustomEvent<ActivateDetail>) => {
+        event.stopPropagation();
+        answer(event.detail.key);
+      }}
+      @mc-dialog-dismiss=${(event: Event) => {
+        event.stopPropagation();
+        this.#say({ type: "keep-buy" });
       }}
     ></mc-confirm-prompt>`;
   }
@@ -306,7 +377,7 @@ export class McEndeavorHubPage extends LitElement {
       <div class="body">${this.#content(m)}</div>
       ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing} ${this.#bar(m)}
       ${m.confirmRestock ? this.#restockPrompt(m.confirmRestock) : nothing}
-      ${m.choice ? this.#choice(m.choice) : nothing}
+      ${m.confirmBuy ? this.#buyPrompt(m.confirmBuy) : nothing} ${m.choice ? this.#choice(m.choice) : nothing}
     </mc-campaign-page>`;
   }
 }

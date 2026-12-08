@@ -29,6 +29,7 @@ vi.mock("../../../endeavor/endeavor-service.js", () => ({
       return h.write(run);
     },
     deleteRun: async () => true,
+    timestamp: () => "2026-12-08T12:00:00.000Z",
   }),
 }));
 vi.mock("../../../ui/transitions.js", () => ({
@@ -39,7 +40,8 @@ vi.mock("../../../ui/transitions.js", () => ({
 }));
 
 const { cardId } = await import("@mc/content");
-const { suitUp, tierCHeroesOf } = await import("@mc/endeavor");
+const { ASSET_POOL_ENTRIES, bucketKeyOf, bucketSupply, emptyAssetPool, starterPackageOf, suitUp, tierCHeroesOf } =
+  await import("@mc/endeavor");
 const { RouteVisit } = await import("../../../router/route-visit.js");
 const { RoutedCampaignHost } = await import("../../../views/campaign/mc-campaign-route/campaign-route-host.js");
 const { PictureLeases } = await import("../../../dom/picture-leases.js");
@@ -51,7 +53,7 @@ const { startEndeavorHubScreen } = await import("./screen.js");
 const ROSTER = tierCHeroesOf();
 
 /** A run with a fixed seed: two Tier-C heroes, one of each starting Aspect, an empty shop and an empty roll log. */
-function aRun(spaces?: Shop["spaces"]): EndeavorRun {
+function aRun(spaces?: Shop["spaces"], xp = 0): EndeavorRun {
   const result = suitUp({
     agents: [
       { hero: ROSTER[0]!.id, aspect: "aggression" },
@@ -63,7 +65,34 @@ function aRun(spaces?: Shop["spaces"]): EndeavorRun {
     writeId: "write-1",
   });
   if (!result.ok) throw new Error("the fixture run did not build");
-  return spaces ? { ...result.run, shared: { ...result.run.shared, shop: { spaces } } } : result.run;
+  const run: EndeavorRun = {
+    ...result.run,
+    agents: [{ ...result.run.agents[0], xp }, result.run.agents[1]],
+  };
+  return spaces ? { ...run, shared: { ...run.shared, shop: { spaces } } } : run;
+}
+
+/** A Basic card neither package deals, so a purchase is the only copy of its title the deck could hold. */
+const SPARE = ASSET_POOL_ENTRIES.find(
+  (entry) =>
+    entry.aspect === "basic" &&
+    entry.cardTier === "C" &&
+    entry.quantity > 0 &&
+    ![...starterPackageOf("aggression"), ...starterPackageOf("protection")].some(
+      (dealt) => String(dealt) === String(entry.cardId),
+    ),
+)!;
+
+/** The run with an offer of `SPARE` in its Tier-B space, and the XP to buy it. */
+function aRunWithOffer(xp = 1000): EndeavorRun {
+  return aRun(
+    {
+      B: { tier: "B", state: "offered", aspect: SPARE.aspect, cardId: SPARE.cardId, cardTier: SPARE.cardTier },
+      A: { tier: "A", state: "unrestocked" },
+      S: { tier: "S", state: "unrestocked" },
+    },
+    xp,
+  );
 }
 
 /** Freezes everything, so a screen that writes into the run it loaded fails loudly instead of drifting from storage. */
@@ -241,5 +270,58 @@ describe("the Helicarrier screen", () => {
     press({ type: "back" });
     await flush();
     expect(h.requests.map((request) => request.key)).toEqual(["EndeavorShelf"]);
+  });
+
+  it("buys on a confirmed press: XP falls, the copy leaves its bucket, the space reads Sold and one write is made", async () => {
+    h.loaded = deepFreeze(aRunWithOffer(1000));
+    const { model, press } = open();
+    await flush();
+    const key = bucketKeyOf(SPARE);
+    const copies = bucketSupply((h.loaded as EndeavorRun).shared.assetPool, key);
+
+    press({ type: "buy", tier: "B" });
+    await flush();
+    expect(model().confirmBuy?.body).toContain(SPARE.printedName);
+    expect(h.saves).toEqual([]);
+
+    press({ type: "confirm-buy" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].xp).toBe(750);
+    expect(saved.agents[0].generalAssets).toEqual([{ cardId: SPARE.cardId, cardTier: SPARE.cardTier, source: "pool" }]);
+    expect(saved.shared.shop.spaces.B).toEqual({ tier: "B", state: "sold" });
+    expect(bucketSupply(saved.shared.assetPool, key)).toBe(copies - 1);
+    expect(saved.history.map((event) => event.kind)).toEqual(["purchase"]);
+    expect(model().confirmBuy).toBeNull();
+    expect(model().shop!.spaces[0]!.label).toBe("Sold");
+    // A purchase is a decision: the run's dice and roll log stand still.
+    expect((h.loaded as EndeavorRun).shared.rolls).toEqual([]);
+  });
+
+  it("shows a refusal in the package's words and writes nothing", async () => {
+    const offer = aRunWithOffer(1000);
+    h.loaded = deepFreeze({
+      ...offer,
+      shared: { ...offer.shared, assetPool: emptyAssetPool() },
+    });
+    const { model, press } = open();
+    await flush();
+
+    press({ type: "buy", tier: "B" });
+    press({ type: "confirm-buy" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().error).toContain("no copies left in the Asset Pool");
+    expect(model().confirmBuy).toBeNull();
+    expect(model().shop!.spaces[0]!.state).toBe("offered");
+  });
+
+  it("opens the deck screen with the run's id", async () => {
+    const { press } = open();
+    await flush();
+    press({ type: "decks" });
+    await flush();
+    expect(h.requests).toEqual([{ key: "EndeavorDeck", data: { runId: "run-1" } }]);
   });
 });

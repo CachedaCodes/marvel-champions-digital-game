@@ -7,6 +7,8 @@
 import type { AnyCard } from "@mc/content";
 import {
   POOL_ASPECTS,
+  purchaseCheck,
+  type AgentId,
   type EndeavorAgent,
   type EndeavorRun,
   type ShopSpaceView,
@@ -24,6 +26,8 @@ import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
   deckSizeLabelOf,
   deckSizeOf,
+  shopBuyLabelOf,
+  shopBuyerLabelOf,
   shopCostLabelOf,
   shopStateLabelOf,
   shopTierLabelOf,
@@ -33,12 +37,16 @@ import { startingAspectLabelOf } from "../../../view/endeavor-suit-up-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import type {
   EndeavorAgentCardModel,
+  EndeavorBuyConfirmModel,
   EndeavorChoiceModel,
   EndeavorHubPageModel,
   EndeavorRestockConfirmModel,
   EndeavorShopModel,
   EndeavorShopSpaceModel,
 } from "../../../views/endeavor/mc-endeavor-hub-page/mc-endeavor-hub-page.types.js";
+
+/** The Agent a space's Buy would charge until the screen says otherwise: the first seat. */
+const DEFAULT_BUYER: AgentId = "A1";
 
 /** What the run home holds while its screen is open. */
 export interface EndeavorHubState {
@@ -53,7 +61,27 @@ export interface EndeavorHubState {
   confirmingRestock: boolean;
   /** The space whose "Your Choice" dialog is open, or null. */
   choosingTier: ShopTier | null;
+  /** Which Agent each space's Buy would charge. */
+  buyer: Readonly<Record<ShopTier, AgentId>>;
+  /** The space whose purchase is awaiting confirmation, or null. */
+  buyingTier: ShopTier | null;
   error: string | null;
+}
+
+/** A new run home's state: nothing read, nothing asked, and the first seat buying everywhere. */
+export function hubStateFor(): EndeavorHubState {
+  return {
+    run: null,
+    shop: null,
+    loading: true,
+    failure: null,
+    confirmingDelete: false,
+    confirmingRestock: false,
+    choosingTier: null,
+    buyer: { B: DEFAULT_BUYER, A: DEFAULT_BUYER, S: DEFAULT_BUYER },
+    buyingTier: null,
+    error: null,
+  };
 }
 
 /** The glyphs the page's buttons carry (none on a touch screen). */
@@ -85,9 +113,19 @@ function cardPictureOf(leases: PictureLeases, card: AnyCard | undefined): Pictur
 }
 
 /** One shop space as the page shows it: the tier, its price, and the offer or the state that stands in for one. */
-function shopSpaceOf(space: ShopSpaceView, leases: PictureLeases, offerActions: boolean): EndeavorShopSpaceModel {
+function shopSpaceOf(input: {
+  readonly space: ShopSpaceView;
+  readonly run: EndeavorRun;
+  readonly buyer: AgentId;
+  readonly leases: PictureLeases;
+  readonly offerActions: boolean;
+}): EndeavorShopSpaceModel {
+  const { space, run, buyer, leases, offerActions } = input;
   const offered = space.state === "offered";
   const card = space.cardId === null ? undefined : currentCardsById().get(String(space.cardId));
+  const chosen = run.agents.find((agent) => agent.id === buyer) ?? run.agents[0];
+  // The delete question owns the page while it is up: the shop offers no action behind it.
+  const canAct = offerActions && offered;
   return {
     tier: space.tier,
     tierLabel: shopTierLabelOf(space.tier),
@@ -98,23 +136,50 @@ function shopSpaceOf(space: ShopSpaceView, leases: PictureLeases, offerActions: 
     cardId: offered ? String(space.cardId) : null,
     picture: offered ? cardPictureOf(leases, card) : null,
     aspect: space.aspect === null ? null : { id: space.aspect, label: t(`aspect.${space.aspect}`) },
-    // The delete question owns the page while it is up: the shop offers no action behind it.
     choose: offerActions && space.state === "unresolved" ? { label: t("endeavor.helicarrier.choose") } : null,
+    buyer: canAct
+      ? {
+          label: shopBuyerLabelOf(),
+          options: run.agents.map((agent) => ({
+            agent: agent.id,
+            label: t("endeavor.suitUp.agent", { number: agent.id === "A1" ? 1 : 2 }),
+            selected: agent.id === buyer,
+          })),
+        }
+      : null,
+    buy: canAct
+      ? {
+          label: shopBuyLabelOf(),
+          // The package's own answer, not a second copy of its rules: a dimmed Buy and a refused purchase agree.
+          disabled: buyRefusalOf(run, chosen?.id ?? buyer, space.tier),
+        }
+      : null,
   };
+}
+
+/** Why this Agent's Buy would be refused, in the package's words, or null when it would go through. */
+function buyRefusalOf(run: EndeavorRun, agent: AgentId, tier: ShopTier): string | null {
+  const check = purchaseCheck(run, agent, tier);
+  return check.ok ? null : (check.problems[0]?.message ?? null);
 }
 
 function shopModelOf(
   shop: ShopView,
+  run: EndeavorRun,
+  buyer: Readonly<Record<ShopTier, AgentId>>,
   leases: PictureLeases,
   glyph: HintGlyph | null,
   offerActions: boolean,
 ): EndeavorShopModel {
   return {
     heading: t("endeavor.helicarrier.shop"),
-    spaces: shop.spaces.map((space) => shopSpaceOf(space, leases, offerActions)),
+    spaces: shop.spaces.map((space) => shopSpaceOf({ space, run, buyer: buyer[space.tier], leases, offerActions })),
     restock: { label: t("endeavor.helicarrier.restock"), glyph },
   };
 }
+
+/** The Agent an AgentId names, as "Agent 1" / "Agent 2". */
+const agentLabelOf = (agent: AgentId): string => t("endeavor.suitUp.agent", { number: agent === "A1" ? 1 : 2 });
 
 /** "Your Choice", for the one space waiting on its Agent; null when none is (or the run moved on under it). */
 function choiceOf(state: EndeavorHubState): EndeavorChoiceModel | null {
@@ -141,6 +206,26 @@ function restockConfirmOf(state: EndeavorHubState): EndeavorRestockConfirmModel 
   };
 }
 
+/** "Buy this Asset?": what the chosen Agent is paying, and where the card goes. Null unless the question is up. */
+function buyConfirmOf(state: EndeavorHubState): EndeavorBuyConfirmModel | null {
+  const tier = state.buyingTier;
+  const run = state.run;
+  if (tier === null || !run) return null;
+  const space = state.shop?.spaces.find((candidate) => candidate.tier === tier);
+  if (!space || space.state !== "offered") return null;
+  const card = space.cardId === null ? undefined : currentCardsById().get(String(space.cardId));
+  return {
+    heading: t("endeavor.helicarrier.buyHeading"),
+    body: t("endeavor.helicarrier.buyBody", {
+      card: card ? cardDisplayName(card) : String(space.cardId),
+      agent: agentLabelOf(state.buyer[tier]),
+      cost: shopCostLabelOf(space.cost),
+    }),
+    keepLabel: t("endeavor.helicarrier.keepBuy"),
+    confirmLabel: t("endeavor.helicarrier.confirmBuy"),
+  };
+}
+
 export function hubPageModelOf(input: {
   readonly frame: CampaignFrame;
   readonly state: EndeavorHubState;
@@ -161,9 +246,14 @@ export function hubPageModelOf(input: {
     runName: run?.name ?? "",
     agentsHeading: t("endeavor.hub.agents"),
     agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
-    shop: run && state.shop ? shopModelOf(state.shop, leases, glyphs.restock, !state.confirmingDelete) : null,
+    shop:
+      run && state.shop
+        ? shopModelOf(state.shop, run, state.buyer, leases, glyphs.restock, !state.confirmingDelete)
+        : null,
     confirmRestock: run ? restockConfirmOf(state) : null,
+    confirmBuy: run ? buyConfirmOf(state) : null,
     choice: run ? choiceOf(state) : null,
+    decks: run ? { label: t("endeavor.hub.decks") } : null,
     deleteRun: run ? { label: t("endeavor.hub.deleteRun") } : null,
     confirmingDelete: state.confirmingDelete,
     ask: t("endeavor.hub.ask"),

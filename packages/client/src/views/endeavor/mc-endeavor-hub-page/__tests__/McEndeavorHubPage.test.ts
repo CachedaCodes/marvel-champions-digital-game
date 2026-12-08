@@ -28,6 +28,8 @@ const space = (over: Partial<EndeavorShopSpaceModel>): EndeavorShopSpaceModel =>
   picture: null,
   aspect: null,
   choose: null,
+  buyer: null,
+  buy: null,
   ...over,
 });
 
@@ -84,7 +86,9 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
     restock: { label: "Restock", glyph: null },
   },
   confirmRestock: null,
+  confirmBuy: null,
   choice: null,
+  decks: { label: "Decks" },
   deleteRun: { label: "Delete run" },
   confirmingDelete: false,
   ask: "Delete this run and both Agents? It can't be undone.",
@@ -116,8 +120,8 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Protection");
     expect(words).toContain("Rolled a 6: your choice");
     expect(words).toContain("Choose the Aspect");
-    // Back, the waiting space's own action, then the action bar's two.
-    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "restock", "delete-run"]);
+    // Back, the waiting space's own action, then the action bar's three.
+    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "decks", "restock", "delete-run"]);
   });
 
   it("carries the offered card's id on its face, so the desktop hover opens the card", async () => {
@@ -139,7 +143,15 @@ describe("mc-endeavor-hub-page", () => {
       }),
     });
     expect(wordsOf(el)).toContain("One D6 per space decides the Aspect it offers.");
-    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "restock", "delete-run", "keep-shop", "confirm-restock"]);
+    expect(ordered(el)).toEqual([
+      "back",
+      "choose-aspect:S",
+      "decks",
+      "restock",
+      "delete-run",
+      "keep-shop",
+      "confirm-restock",
+    ]);
     const prompt = findAll(el, "mc-confirm-prompt")[0]!;
     const seen: EndeavorHubEvent[] = [];
     heard(el, seen);
@@ -174,6 +186,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(ordered(el)).toEqual([
       "back",
       "choose-aspect:S",
+      "decks",
       "restock",
       "delete-run",
       "aspect:basic",
@@ -222,6 +235,56 @@ describe("mc-endeavor-hub-page", () => {
     const el = await mount("mc-endeavor-hub-page", { model: { ...base, confirmingDelete: true, shop } });
     expect(wordsOf(el)).toContain("Delete this run and both Agents? It can't be undone.");
     expect(sorted(el)).toEqual(["back", "confirm-delete", "keep-run"]);
+  });
+
+  it("offers a Buyer selector and a Buy on an offer, each a stop, and asks before buying", async () => {
+    const base = model();
+    const offered: EndeavorShopSpaceModel = space({
+      tier: "A",
+      tierLabel: "Tier A",
+      cost: "500 XP",
+      state: "offered",
+      label: "Med Team",
+      cardId: "01080",
+      picture: { src: "/card-art/core/01080.png" },
+      aspect: { id: "protection", label: "Protection" },
+      buyer: {
+        label: "Buy for",
+        options: [
+          { agent: "A1", label: "Agent 1", selected: true },
+          { agent: "A2", label: "Agent 2", selected: false },
+        ],
+      },
+      buy: { label: "Buy", disabled: null },
+    });
+    const shop = base.shop && { ...base.shop, spaces: [base.shop.spaces[0]!, offered, base.shop.spaces[2]!] };
+    const el = await mount("mc-endeavor-hub-page", {
+      model: model({
+        shop,
+        confirmBuy: {
+          heading: "Buy this Asset?",
+          body: "Med Team goes to Agent 1's General Assets for 500 XP.",
+          keepLabel: "Keep shop",
+          confirmLabel: "Buy",
+        },
+      }),
+    });
+    expect(wordsOf(el)).toContain("Buy for");
+    expect(wordsOf(el)).toContain("Med Team goes to Agent 1's General Assets for 500 XP.");
+    expect(ordered(el)).toContain("buyer:A:A2");
+    expect(ordered(el)).toContain("buy:A");
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='buyer:A:A2']")[0]!.click();
+    findAll(el, "[data-stop='buy:A']")[0]!.click();
+    expect(seen).toEqual([
+      { type: "choose-buyer", tier: "A", agent: "A2" },
+      { type: "buy", tier: "A" },
+    ]);
+    const prompt = findAll(el, "mc-confirm-prompt")[0]!;
+    for (const key of ["keep-buy", "confirm-buy"])
+      prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
+    expect(seen.slice(2)).toEqual([{ type: "keep-buy" }, { type: "confirm-buy" }]);
   });
 
   it("raises one typed event for each press", async () => {

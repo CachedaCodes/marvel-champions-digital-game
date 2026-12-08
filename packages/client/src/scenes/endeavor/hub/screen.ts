@@ -8,6 +8,7 @@
  * on is said and reloaded rather than overwritten.
  */
 import {
+  buyOffer,
   resolveShopChoice,
   restockShop,
   shopViewOf,
@@ -24,22 +25,13 @@ import type { EndeavorHubEvent } from "../../../views/endeavor/mc-endeavor-hub-p
 import type { CampaignRouteStart, CampaignScreenView } from "../../campaign/shared/campaign-screen-host.js";
 import { SCENES } from "../../keys.js";
 import type { EndeavorHubData } from "../routes.js";
-import { hubPageModelOf, type EndeavorHubState } from "./page-model.js";
+import { hubPageModelOf, hubStateFor } from "./page-model.js";
 
 export function startEndeavorHubScreen(
   start: CampaignRouteStart<"mc-endeavor-hub-page", EndeavorHubData>,
 ): CampaignScreenView<"mc-endeavor-hub-page"> {
   const { scene, data, host, hints } = start;
-  const state: EndeavorHubState = {
-    run: null,
-    shop: null,
-    loading: true,
-    failure: null,
-    confirmingDelete: false,
-    confirmingRestock: false,
-    choosingTier: null,
-    error: null,
-  };
+  const state = hubStateFor();
   /** A delete is in flight: a second tap on Delete run must not delete twice. */
   let deleting = false;
   /** A shop write is in flight: a second press must not roll the dice again over the same read. */
@@ -118,6 +110,7 @@ export function startEndeavorHubScreen(
       if (!host.alive) return;
       state.confirmingRestock = false;
       state.choosingTier = null;
+      state.buyingTier = null;
       if (saved.ok) {
         state.run = saved.run;
         state.shop = shopViewOf(saved.run);
@@ -135,6 +128,7 @@ export function startEndeavorHubScreen(
       if (!host.alive) return;
       state.confirmingRestock = false;
       state.choosingTier = null;
+      state.buyingTier = null;
       state.error = t("endeavor.helicarrier.failed");
       host.draw();
     } finally {
@@ -146,6 +140,27 @@ export function startEndeavorHubScreen(
   const restock = (): void => {
     if (!state.run) return;
     void commit(restockShop(state.run));
+  };
+
+  /**
+   * The only place an offer is bought: one package call with this Agent's seat and the client's clock, then the
+   * conditional save. A refusal is the package's own words and writes nothing, so the run on the page is untouched.
+   */
+  const buy = (): void => {
+    const tier = state.buyingTier;
+    if (!state.run || tier === null) return;
+    const outcome = buyOffer(state.run, {
+      agent: state.buyer[tier],
+      tier,
+      at: endeavorService().timestamp(),
+    });
+    if (!outcome.ok) {
+      state.buyingTier = null;
+      state.error = outcome.problems.map((problem) => problem.message).join(" ") || t("endeavor.helicarrier.buyFailed");
+      host.draw();
+      return;
+    }
+    void commit(outcome.run);
   };
 
   /** Answers a rolled 6 with the Aspect the Agent picked, saved the same way as a restock. */
@@ -163,8 +178,9 @@ export function startEndeavorHubScreen(
 
   /** B: the open dialog first (a modal answers B before the page does), then the way back to the shelf. */
   const cancel = (): void => {
-    if (state.confirmingRestock || state.choosingTier !== null) {
+    if (state.confirmingRestock || state.buyingTier !== null || state.choosingTier !== null) {
       state.confirmingRestock = false;
+      state.buyingTier = null;
       state.choosingTier = null;
       host.draw();
       return;
@@ -176,6 +192,8 @@ export function startEndeavorHubScreen(
     switch (detail.type) {
       case "back":
         return void go(SCENES.endeavorShelf);
+      case "decks":
+        return void go(SCENES.endeavorDeck, { runId: data.runId });
       case "delete-run":
         state.confirmingDelete = true;
         state.error = null;
@@ -211,6 +229,27 @@ export function startEndeavorHubScreen(
       }
       case "pick-aspect":
         return pickAspect(detail.tier, detail.aspect);
+      case "choose-buyer":
+        if (state.confirmingDelete) return;
+        state.buyer = { ...state.buyer, [detail.tier]: detail.agent };
+        host.draw();
+        return;
+      case "buy": {
+        // Only a space holding an offer can be bought; the page only draws the action there, but a stale press must not ask.
+        if (state.confirmingDelete) return;
+        const space = state.shop?.spaces.find((candidate) => candidate.tier === detail.tier);
+        if (!space || space.state !== "offered") return;
+        state.buyingTier = detail.tier;
+        state.error = null;
+        host.draw();
+        return;
+      }
+      case "keep-buy":
+        state.buyingTier = null;
+        host.draw();
+        return;
+      case "confirm-buy":
+        return buy();
     }
   };
 
@@ -230,11 +269,12 @@ export function startEndeavorHubScreen(
     // A dialog over the page owns the focus route: its answers are the only stops while it is up.
     arrange: (keys) => {
       if (state.confirmingRestock) return keys.filter((key) => key === "keep-shop" || key === "confirm-restock");
+      if (state.buyingTier !== null) return keys.filter((key) => key === "keep-buy" || key === "confirm-buy");
       if (state.choosingTier !== null) return keys.filter((key) => key.startsWith("aspect:") || key === "close-choice");
       return keys;
     },
     // The card hover stays out of a dialog's way.
-    hoverBlocked: () => state.confirmingRestock || state.choosingTier !== null,
+    hoverBlocked: () => state.confirmingRestock || state.buyingTier !== null || state.choosingTier !== null,
     focus: () => ({
       onCancel: cancel,
       onScroll: (_dx, dy) => scroller()?.scrollBy({ top: dy }),

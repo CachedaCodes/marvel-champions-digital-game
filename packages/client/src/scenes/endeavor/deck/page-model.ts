@@ -1,0 +1,221 @@
+/**
+ * One Agent's deck as the deck screen shows it: the identity set and the owned Assets in the deck, the Agent's General
+ * Assets, a live counted size and one legality line.
+ *
+ * The run record is the authority for all of it. A row's action is enabled or refused by *running the real move* on a
+ * throwaway copy — `equipAsset` / `unequipAsset` are pure and return the run they would write — so the reason a button is
+ * dimmed is always the reason the write would give, never a second rule written here.
+ */
+import type { AnyCard } from "@mc/content";
+import {
+  countedCardsOf,
+  equipAsset,
+  signatureCardsOf,
+  unequipAsset,
+  validateRunDeck,
+  type AgentId,
+  type AssetSource,
+  type CardTier,
+  type EndeavorAgent,
+  type EndeavorRun,
+  type OwnedAsset,
+} from "@mc/endeavor";
+import type { HintGlyph, PictureSource } from "@mc/ui";
+import { artFor } from "../../../art/art-source.js";
+import { currentCardsById } from "../../../content/pool.js";
+import type { PictureLeases } from "../../../dom/picture-leases.js";
+import { t } from "../../../i18n/translate.js";
+import type { MessageKey } from "../../../i18n/translate.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
+import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
+import { cardDisplayName } from "../../../view/hero-names.js";
+import type {
+  EndeavorDeckAgentModel,
+  EndeavorDeckPageModel,
+  EndeavorDeckRowModel,
+  EndeavorDeckTabModel,
+} from "../../../views/endeavor/mc-endeavor-deck-page/mc-endeavor-deck-page.types.js";
+
+/** What the deck screen holds while it is open: the run, the Agent whose tab is up, and its one error line. */
+export interface EndeavorDeckState {
+  run: EndeavorRun | null;
+  /** The Agent whose tab is selected; A1 until the page says otherwise. */
+  agent: AgentId;
+  loading: boolean;
+  /** Why there is no run to show: gone (`missing`) or the read failed (`unreadable`); null while there is one. */
+  failure: "missing" | "unreadable" | null;
+  error: string | null;
+}
+
+/** A new deck screen's state: nothing read, and the first Agent's deck. */
+export function deckStateFor(): EndeavorDeckState {
+  return { run: null, agent: "A1", loading: true, failure: null, error: null };
+}
+
+const agentNumberOf = (agent: AgentId): number => (agent === "A1" ? 1 : 2);
+
+/** The row key of an owned Asset: its bucket (or its package) and the card, which is its identity. */
+const groupKeyOf = (asset: OwnedAsset): string => `${String(asset.cardId)}:${asset.cardTier ?? "-"}:${asset.source}`;
+
+/** Copies of one Asset, so a line reads "Haymaker ×3" while the deck still holds three separate Assets. */
+function grouped(assets: readonly OwnedAsset[]): readonly { readonly asset: OwnedAsset; readonly quantity: number }[] {
+  const groups = new Map<string, { asset: OwnedAsset; quantity: number }>();
+  for (const asset of assets) {
+    const key = groupKeyOf(asset);
+    const group = groups.get(key);
+    groups.set(key, { asset: group?.asset ?? asset, quantity: (group?.quantity ?? 0) + 1 });
+  }
+  return [...groups.values()];
+}
+
+const cardOf = (cardId: string): AnyCard | undefined => currentCardsById().get(cardId);
+
+const cardNameOf = (cardId: string): string => {
+  const card = cardOf(cardId);
+  return card ? cardDisplayName(card) : cardId;
+};
+
+function pictureOf(leases: PictureLeases, card: AnyCard | undefined): PictureSource | null {
+  if (!card) return null;
+  const held = leases.image(artFor(card, { kind: "front" }));
+  return { src: held.src, missing: t("inspect.noScan"), ...(held.retry !== undefined ? { retry: held.retry } : {}) };
+}
+
+/** "Package card", or "Basic · Tier C" for a bought Asset: where the copy came from, and where it belongs. */
+function noteOf(asset: OwnedAsset): string {
+  if (asset.source === "package") return t("endeavor.deck.package");
+  const card = cardOf(String(asset.cardId));
+  const aspect = card !== undefined && "aspect" in card && typeof card.aspect === "string" ? card.aspect : "";
+  return t("endeavor.deck.pool", {
+    aspect: aspect === "" ? "—" : t(`aspect.${aspect}` as MessageKey),
+    tier: asset.cardTier ?? "—",
+  });
+}
+
+/** Why a move would be refused, or null when it would go through: the package's own answer, never a copy of its rules.
+ * The `at` is empty because the run the trial builds is thrown away: it exists only to read the refusal. */
+function refusalOf(
+  run: EndeavorRun,
+  agent: EndeavorAgent,
+  asset: OwnedAsset,
+  move: "equip" | "unequip",
+): string | null {
+  const outcome = move === "equip" ? equipAsset(run, agent.id, asset, "") : unequipAsset(run, agent.id, asset, "");
+  return outcome.ok ? null : (outcome.problems[0]?.message ?? t("endeavor.deck.saveFailed"));
+}
+
+function deckRowsOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLeases): readonly EndeavorDeckRowModel[] {
+  const identityRows = signatureCardsOf(agent.identityCardId).map((entry) => {
+    const id = String(entry.cardId);
+    return {
+      key: `identity:${id}`,
+      cardId: id,
+      name: cardNameOf(id),
+      quantity: entry.quantity,
+      picture: pictureOf(leases, cardOf(id)),
+      note: t("endeavor.deck.signature"),
+      asset: null,
+      // The identity set never leaves the deck, so its row has no action at all rather than a dimmed one.
+      action: null,
+    };
+  });
+  const ownedRows = grouped(agent.deckAssets).map(({ asset, quantity }) => ({
+    key: `deck:${groupKeyOf(asset)}`,
+    cardId: String(asset.cardId),
+    name: cardNameOf(String(asset.cardId)),
+    quantity,
+    picture: pictureOf(leases, cardOf(String(asset.cardId))),
+    note: noteOf(asset),
+    asset: { cardTier: asset.cardTier, source: asset.source },
+    action: {
+      label: t("endeavor.deck.unequip"),
+      move: "unequip" as const,
+      disabled: refusalOf(run, agent, asset, "unequip"),
+    },
+  }));
+  return [...identityRows, ...ownedRows];
+}
+
+function generalRowsOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLeases): readonly EndeavorDeckRowModel[] {
+  return grouped(agent.generalAssets).map(({ asset, quantity }) => ({
+    key: `general:${groupKeyOf(asset)}`,
+    cardId: String(asset.cardId),
+    name: cardNameOf(String(asset.cardId)),
+    quantity,
+    picture: pictureOf(leases, cardOf(String(asset.cardId))),
+    note: noteOf(asset),
+    asset: { cardTier: asset.cardTier, source: asset.source },
+    action: {
+      label: t("endeavor.deck.equip"),
+      move: "equip" as const,
+      disabled: refusalOf(run, agent, asset, "equip"),
+    },
+  }));
+}
+
+function agentModelOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLeases): EndeavorDeckAgentModel {
+  const verdict = validateRunDeck(agent);
+  const deck = deckRowsOf(run, agent, leases);
+  const general = generalRowsOf(run, agent, leases);
+  return {
+    agent: agent.id,
+    title: t("endeavor.suitUp.agent", { number: agentNumberOf(agent.id) }),
+    heroName: cardNameOf(String(agent.identityCardId)),
+    aspect: t(`aspect.${agent.startingAspect}`),
+    size: t("endeavor.deck.size", { count: countedCardsOf(agent.deck) }),
+    legal: verdict.ok,
+    legality: verdict.ok ? t("endeavor.deck.legal") : (verdict.problems[0]?.message ?? t("endeavor.deck.saveFailed")),
+    deckHeading: t("endeavor.deck.deckHeading"),
+    generalHeading: t("endeavor.deck.generalHeading"),
+    deck,
+    general,
+    deckEmpty: deck.length === 0 ? t("endeavor.deck.deckEmpty") : null,
+    generalEmpty: general.length === 0 ? t("endeavor.deck.generalEmpty") : null,
+  };
+}
+
+export function deckPageModelOf(input: {
+  readonly frame: CampaignFrame;
+  readonly state: EndeavorDeckState;
+  readonly leases: PictureLeases;
+  readonly glyphs: { readonly back: HintGlyph | null };
+}): EndeavorDeckPageModel {
+  const { frame, state, leases, glyphs } = input;
+  const run = state.run;
+  const selected = run?.agents.find((agent) => agent.id === state.agent) ?? run?.agents[0];
+  const tabs: readonly EndeavorDeckTabModel[] = (run?.agents ?? []).map((agent) => ({
+    agent: agent.id,
+    title: t("endeavor.deck.tab", { number: agentNumberOf(agent.id) }),
+    heroName: cardNameOf(String(agent.identityCardId)),
+    selected: agent.id === selected?.id,
+  }));
+  return {
+    phone: frame.phone,
+    topBar: {
+      backLabel: frame.phone ? "◂" : t("endeavor.deck.back"),
+      backName: t("endeavor.deck.backName"),
+      title: t("endeavor.deck.title"),
+      right: run ? runDateLabel(run.createdAt) : "",
+      backGlyph: glyphs.back,
+    },
+    runName: run?.name ?? "",
+    tabs,
+    agent: run && selected ? agentModelOf(run, selected, leases) : null,
+    error: state.error,
+    failed: state.failure
+      ? {
+          message: state.failure === "missing" ? t("endeavor.hub.notFound") : t("endeavor.hub.loadFailed"),
+          backLabel: t("endeavor.deck.backToHub"),
+        }
+      : null,
+    loading: state.loading,
+    reading: t("endeavor.deck.reading"),
+  };
+}
+
+/** One row's `AssetSource` and tier, as the page's typed event carries them back. */
+export interface DeckAssetRef {
+  readonly cardId: string;
+  readonly cardTier: CardTier | null;
+  readonly source: AssetSource;
+}
