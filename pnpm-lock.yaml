@@ -148,6 +148,15 @@ importers:
         specifier: ^24.19.2
         version: 24.19.2
 
+  packages/endeavor:
+    dependencies:
+      '@mc/content':
+        specifier: workspace:*
+        version: link:../content
+      '@mc/engine':
+        specifier: workspace:*
+        version: link:../engine
+
   packages/engine:
     dependencies:
       '@mc/content':
