@@ -145,14 +145,7 @@ export function startEndeavorHubScreen(
   /** The only place the shop's dice are rolled: a confirmed Restock, one package call, then the conditional save. */
   const restock = (): void => {
     if (!state.run) return;
-    const outcome = restockShop(state.run);
-    if (!outcome.ok) {
-      state.confirmingRestock = false;
-      state.error = outcome.problems.join(" ") || t("endeavor.helicarrier.failed");
-      host.draw();
-      return;
-    }
-    void commit(outcome.run);
+    void commit(restockShop(state.run));
   };
 
   /** Answers a rolled 6 with the Aspect the Agent picked, saved the same way as a restock. */

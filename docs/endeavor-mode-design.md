@@ -243,8 +243,11 @@ A new IndexedDB database `mc-endeavor` (registered in `packages/client/src/save-
 test fails if the list drifts), one `runs` store, records carrying `revision` + `writeId` and conditional
 writes — the same shape as `CampaignRecord`, because the problem is the same one.
 
-Record schema version and mode data version are both stored. A run whose `modeVersion` no longer matches is
-marked `incompatible` and stays readable, never migrated silently.
+Record schema version and mode data version are both stored. A run whose either version no longer matches the
+build's is **deleted, not migrated** (owner decision, 2026-12-08; spec story 12 is deferred because no released run
+exists yet). The mode's client service is the one doorway that enforces it: `loadRun` deletes the stale row and
+answers `null`, `listRuns` drops (and deletes) stale rows so the shelf never offers one, and `saveRun` is a
+conditional write — a conflict is reported and reloaded, never overwritten.
 
 ### 5.8 UI surface
 
@@ -274,6 +277,14 @@ models in `view/` and colocated tests. The screens are Lit pages over the canvas
 7. `packages/client/src/i18n/en.ts` — the `endeavor.*` keys, English only (owner decision, 2026-12-08).
 8. `packages/client/src/view/endeavor-*.ts` and `packages/client/src/scenes/endeavor/**` — the screens' plain-TS
    models and their scene modules, which hold no run state of their own.
+9. The title screen's one new door and the scene table behind it: `packages/client/src/scenes/{scene-order,
+   scene-table,title-actions}.ts`, `packages/client/src/view/title-page-model.ts`, and the Endeavor branch they
+   reach (ticket 01).
+10. `packages/ui/src/shared/button.types.ts` and `components/mc-button/**` — the blue `accent` button kind, the
+    mode's accent. **This is the one change inside a shared package, and the most likely place to conflict with
+    upstream:** it is additive (a new kind, no existing kind changed).
+11. `packages/client/src/save-data/save-file.ts` (+ its tests) — an Endeavor run named in the save summary, and
+    `packages/client/package.json` / `pnpm-lock.yaml` for the workspace dependency.
 
 Everything else — rules, data, decks, settlement, screens, storage — lives in `packages/endeavor` and
 `packages/client/src/views/endeavor/**`.

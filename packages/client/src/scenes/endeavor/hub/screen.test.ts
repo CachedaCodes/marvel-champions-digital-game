@@ -183,7 +183,7 @@ describe("the Helicarrier screen", () => {
     // Another writer moved the run on: the save is refused, and the read after it answers the newer record.
     h.write = () => ({ ok: false, reason: "conflict" });
     const newer = aRun({
-      B: { tier: "B", state: "offered", aspect: "justice", cardId: cardId("01060") },
+      B: { tier: "B", state: "offered", aspect: "justice", cardId: cardId("01060"), cardTier: "B" },
       A: { tier: "A", state: "unrestocked" },
       S: { tier: "S", state: "unrestocked" },
     });
@@ -202,7 +202,7 @@ describe("the Helicarrier screen", () => {
     h.loaded = deepFreeze(
       aRun({
         B: { tier: "B", state: "unresolved" },
-        A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080") },
+        A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080"), cardTier: "A" },
         S: { tier: "S", state: "unrestocked" },
       }),
     );

@@ -114,7 +114,13 @@ function drawOfferOf(input: {
       result: `${chosen.printedName} (${input.aspect} ${chainTier})`,
     });
     return {
-      space: { tier: input.tier, state: "offered", aspect: input.aspect, cardId: chosen.cardId },
+      space: {
+        tier: input.tier,
+        state: "offered",
+        aspect: input.aspect,
+        cardId: chosen.cardId,
+        cardTier: chainTier,
+      },
       rng,
       rolls,
     };
@@ -125,8 +131,11 @@ function drawOfferOf(input: {
 /**
  * Restocks all three spaces: one Aspect Roll per space, in B, A, S order, then an offer for every space whose roll
  * named an Aspect. The pool is only read; a purchase is what takes a copy out of it.
+ *
+ * It cannot fail: there is no precondition to check and a drained pool is a legal shop (`empty` spaces), so it returns
+ * the run rather than a union a caller would have to unwrap for nothing.
  */
-export function restockShop(run: EndeavorRun): ShopOutcome {
+export function restockShop(run: EndeavorRun): EndeavorRun {
   const { assetPool } = run.shared;
   let rng = run.shared.rng;
   let rolls = run.shared.rolls;
@@ -152,15 +161,12 @@ export function restockShop(run: EndeavorRun): ShopOutcome {
   }
 
   return {
-    ok: true,
-    run: {
-      ...run,
-      shared: {
-        ...run.shared,
-        shop: { spaces: shopSpacesOf(spaces) },
-        rng,
-        rolls,
-      },
+    ...run,
+    shared: {
+      ...run.shared,
+      shop: { spaces: shopSpacesOf(spaces) },
+      rng,
+      rolls,
     },
   };
 }
@@ -234,6 +240,6 @@ export const shopViewOf = (run: EndeavorRun): ShopView => ({
   }),
 });
 
-/** The bucket key an offer sits in, for a purchase to take its copy from (ticket 04). */
+/** The bucket key an offer sits in, for a purchase to take its copy from (ticket 04): the card's own tier, not the space's. */
 export const offeredBucketKeyOf = (space: ShopSpace): BucketKey | null =>
-  space.state === "offered" ? `${space.aspect}:${space.tier}:${space.cardId}` : null;
+  space.state === "offered" ? `${space.aspect}:${space.cardTier}:${space.cardId}` : null;

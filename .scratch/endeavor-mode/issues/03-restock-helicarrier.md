@@ -340,7 +340,10 @@ copies under a 35 header, `basic B` 42 under 43, `protection S` 34 under 36 and 
 quantity there is legible, none exceeds the page's own three-copy rule, and the lists are alphabetically complete; the
 other twelve headers close exactly. So the lines are the pool (640 copies) and the page's 645 grand total is kept in
 `POOL_PRINTED_COPIES`, with the four deltas named in `assetPool.ts` and pinned by the data test. The plan's assumption
-("one misread digit in each") was reasonable and wrong; the ticket's first checkbox now says what is true.
+("one misread digit in each") was reasonable and wrong; the ticket's first checkbox now says what is true. One honest
+limit, written into the data file: for the twelve conforming buckets the header is a real checksum the test can hold,
+but the four exceptions are closed by a single human re-read, because the page is not in the repository to be read a
+second time by a machine.
 
 **One correction to the plan's data shape.** The plan wrote `AssetPool = { supplies: Record<bucketKey, number> }`
 without saying whether `bucketKey` is the printed header or the card. Implementation proved it has to be the card:
@@ -367,10 +370,28 @@ copy" be expressed for ticket 04). The bucket is therefore `(aspect, cardTier, c
 
 **Verified**
 
-- `@mc/endeavor`: 56 tests green (was 22), including the catalogue checksums, the pinned seed-7 shop roll by roll, the
-  chain fallbacks, a 6 waiting for the Agent, and a restock that changes no bucket and no XP.
-- Client, the touched paths only: 43 tests green (`src/endeavor`, `src/scenes/endeavor`, `src/views/endeavor`) plus the
-  i18n catalog test; typecheck, `oxlint` and `oxfmt` clean. The full client suite was not run (the machine's RAM limit
-  recorded in ticket 01).
-- Not done: the by-hand pass in a browser (no dev server drive from this session), and the screenshots the standing
-  screen rules ask for. The Playwright journey stays with the settlement ticket, where the flow is complete.
+- `@mc/endeavor`: 59 tests green (was 22), including the catalogue checksums, the 330 name/ID resolutions, the pinned
+  seed-7 shop roll by roll, the chain fallbacks (and that a fallen offer's bucket is the card's own tier), a 6 waiting
+  for the Agent, a single-copy draw that still advances the stream, and a restock that changes no bucket and no XP.
+- Client, the touched paths only: 43 tests green (`src/endeavor`, `src/scenes/endeavor`, `src/views/endeavor`); typecheck,
+  `oxlint` and `oxfmt` clean. The full client suite was not run (the machine's RAM limit recorded in ticket 01).
+
+**Found in review, fixed**
+
+- **A fallen offer lost its Card Tier.** An S space that fell to an A card recorded only the space tier, so
+  `offeredBucketKeyOf` named a pool bucket that does not exist (`…:S:<id>` for a `…:A:<id>` supply): a purchase built
+  on it would have deducted nothing and a sale would have credited a phantom bucket. `ShopSpace`'s `offered` variant now
+  carries `cardTier`, set from the chain tier, and a test pins that the key names a bucket with copies.
+- **Two tests could not fail.** The "opening the Helicarrier draws nothing" test compared the run's RNG object with
+  itself; it now snapshots values first. A single-copy draw test pins the "one advance per draw" invariant that the
+  engine's `nextInt` would silently break.
+- **Should-fixes taken:** the catalogue test now asserts every id resolves to the card its line names (typos and
+  abbreviated subtitles excepted); `restockShop` returns the run instead of an unreachable `ok: false` branch; the
+  design doc's stale "incompatible, stays readable" line (§5.7) now states the delete rule, and §5.9 gained the
+  ticket-01 upstream files it was missing (the blue button kind included).
+
+**Left open, deliberately**
+
+- The by-hand browser pass and the five screen sizes' screenshots. There is no `?screen=` jump for a run-id route and a
+  shop needs a run, so the shot script would first have to drive Suit-Up; the owner can run `pnpm screenshots` on an
+  idle machine. The Playwright journey stays with the settlement ticket, where the flow is complete.

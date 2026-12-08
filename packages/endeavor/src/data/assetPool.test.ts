@@ -173,4 +173,30 @@ describe("the printed Asset Pool catalogue", () => {
     expect(names).toContain("Jacosta");
     expect(names).toContain('"Bring It!"');
   });
+
+  test("every id is the card its line names, typos and abbreviated subtitles aside", () => {
+    // Four names are printed differently from the card; the page is kept as it prints and the card is what it means.
+    const pageSpellings: Readonly<Record<string, string>> = {
+      "Government Liason": "Government Liaison",
+      Jacosta: "Jocasta",
+      "In-Betweeneer": "In-Betweener",
+      "One Way Of Another": "One Way or Another",
+    };
+    const norm = (value: string): string =>
+      value
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+    const mismatched: string[] = [];
+    for (const entry of ASSET_POOL_ENTRIES) {
+      const card = byId.get(String(entry.cardId));
+      if (!card) continue;
+      const printed = norm(pageSpellings[entry.printedName] ?? entry.printedName);
+      // A printing whose subtitle the page abbreviates ("Peter P.", "Miles M.") still starts with the full title.
+      const full = norm(card.name + (card.subtitle ?? ""));
+      if (full !== printed && !full.startsWith(printed)) mismatched.push(`${entry.printedName} -> ${card.name}`);
+    }
+    expect(mismatched).toEqual([]);
+  });
 });

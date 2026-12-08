@@ -7,8 +7,10 @@ import {
   SHOP_COST,
   SHOP_TIERS,
   bucketKeyOf,
+  bucketSupply,
   emptyAssetPool,
   fallbackChainOf,
+  offeredBucketKeyOf,
   poolCopies,
   resolveShopChoice,
   restockShop,
@@ -47,7 +49,7 @@ function withPool(run: EndeavorRun, pool: AssetPool): EndeavorRun {
   return { ...run, shared: { ...run.shared, assetPool: pool } };
 }
 
-/** `tier` and every tier below it emptied for `aspect`: the chain has nothing to fall to. */
+/** `tiers` emptied for `aspect`: those buckets offer nothing (the rest of the pool is untouched). */
 function drained(pool: AssetPool, aspect: PoolAspect, ...tiers: readonly CardTier[]): AssetPool {
   const supplies = { ...pool.supplies };
   for (const entry of ASSET_POOL_ENTRIES) {
@@ -59,11 +61,10 @@ function drained(pool: AssetPool, aspect: PoolAspect, ...tiers: readonly CardTie
 const xpOf = (run: EndeavorRun): readonly number[] => run.agents.map((agent) => agent.xp);
 
 /** The first seed whose first Aspect Roll (Tier B) is a 6, so the "Your choice" path is reproducible. */
-function seedRollingSixOnB(): { run: EndeavorRun; seed: number } {
+function seedRollingSixOnB(): EndeavorRun {
   for (let seed = 1; seed <= 500; seed += 1) {
     const restocked = restockShop(runWith(seed));
-    if (!restocked.ok) throw new Error("unreachable");
-    if (restocked.run.shared.rolls[0]?.value === CHOICE_ROLL) return { run: restocked.run, seed };
+    if (restocked.shared.rolls[0]?.value === CHOICE_ROLL) return restocked;
   }
   throw new Error("unreachable: some seed in 1..500 rolls a 6 first");
 }
@@ -81,8 +82,7 @@ describe("the Helicarrier shop", () => {
 
   test("a restock rolls B, A and S in that order and logs every draw with its sequence, purpose and result", () => {
     const restocked = restockShop(runWith(7));
-    if (!restocked.ok) throw new Error(restocked.problems.join("; "));
-    const { rolls } = restocked.run.shared;
+    const { rolls } = restocked.shared;
     expect(rolls.filter((roll) => roll.purpose.startsWith("restock:aspect:")).map((roll) => roll.purpose)).toEqual([
       "restock:aspect:B",
       "restock:aspect:A",
@@ -94,17 +94,16 @@ describe("the Helicarrier shop", () => {
       expect(roll.result.length, roll.purpose).toBeGreaterThan(0);
     }
     // A space that rolled an Aspect draws one offer after its roll; a 6 draws nothing until the Agent answers.
-    const offered = SHOP_TIERS.filter((tier) => restocked.run.shared.shop.spaces[tier].state === "offered");
+    const offered = SHOP_TIERS.filter((tier) => restocked.shared.shop.spaces[tier].state === "offered");
     expect(rolls).toHaveLength(3 + offered.length);
-    expect(restocked.run.shared.rng.draws).toBe(rolls.length);
+    expect(restocked.shared.rng.draws).toBe(rolls.length);
   });
 
   test("fills each offered space from the Aspect its roll named", () => {
     const restocked = restockShop(runWith(7));
-    if (!restocked.ok) throw new Error(restocked.problems.join("; "));
     for (const tier of SHOP_TIERS) {
-      const space = restocked.run.shared.shop.spaces[tier];
-      const face = restocked.run.shared.rolls.find((roll) => roll.purpose === `restock:aspect:${tier}`)?.value ?? 0;
+      const space = restocked.shared.shop.spaces[tier];
+      const face = restocked.shared.rolls.find((roll) => roll.purpose === `restock:aspect:${tier}`)?.value ?? 0;
       if (face === CHOICE_ROLL) {
         expect(space.state).toBe("unresolved");
         continue;
@@ -118,21 +117,34 @@ describe("the Helicarrier shop", () => {
       expect(space.state).toBe("offered");
       if (space.state !== "offered") continue;
       expect(space.aspect).toBe(aspect);
+      // The pool is untouched, so nothing has fallen down the chain yet: the card's tier is the space's.
+      expect(space.cardTier).toBe(tier);
     }
   });
 
   test("a fixed seed gives a known shop, roll by roll", () => {
-    const restocked = restockShop(runWith(7));
-    if (!restocked.ok) throw new Error(restocked.problems.join("; "));
-    const { shop, rolls, rng } = restocked.run.shared;
-    expect(shop.spaces.B).toEqual({ tier: "B", state: "offered", aspect: "justice", cardId: cardId("18029") });
+    const { shop, rolls, rng } = restockShop(runWith(7)).shared;
+    expect(shop.spaces.B).toEqual({
+      tier: "B",
+      state: "offered",
+      aspect: "justice",
+      cardId: cardId("18029"),
+      cardTier: "B",
+    });
     expect(shop.spaces.A).toEqual({
       tier: "A",
       state: "offered",
       aspect: "leadership",
       cardId: cardId("21055"),
+      cardTier: "A",
     });
-    expect(shop.spaces.S).toEqual({ tier: "S", state: "offered", aspect: "aggression", cardId: cardId("16046") });
+    expect(shop.spaces.S).toEqual({
+      tier: "S",
+      state: "offered",
+      aspect: "aggression",
+      cardId: cardId("16046"),
+      cardTier: "S",
+    });
     expect(rolls.map((roll) => [roll.n, roll.purpose, roll.value, roll.result])).toEqual([
       [1, "restock:aspect:B", 5, "Justice"],
       [2, "restock:offer:B", 24, "Pivotal Moment (justice B)"],
@@ -144,41 +156,41 @@ describe("the Helicarrier shop", () => {
     expect(rng).toEqual({ value: 2399460293, draws: 6 });
   });
 
-  test("is deterministic: the same run restocked twice gives the same shop, RNG and log", () => {
+  test("is deterministic, and leaves the run it was handed untouched", () => {
     const run = runWith(7);
+    const before = structuredClone(run);
     const first = restockShop(run);
     const second = restockShop(run);
-    if (!first.ok || !second.ok) throw new Error("unreachable");
-    expect(first.run.shared.shop).toEqual(second.run.shared.shop);
-    expect(first.run.shared.rng).toEqual(second.run.shared.rng);
-    expect(first.run.shared.rolls).toEqual(second.run.shared.rolls);
-    // And it did not touch the run it was handed.
-    expect(run.shared.shop.spaces.B.state).toBe("unrestocked");
-    expect(run.shared.rolls).toEqual([]);
+    expect(first.shared.shop).toEqual(second.shared.shop);
+    expect(first.shared.rng).toEqual(second.shared.rng);
+    expect(first.shared.rolls).toEqual(second.shared.rolls);
+    // A restock returns a new record; nothing in the one it was given moved.
+    expect(run).toEqual(before);
   });
 
   test("reserves nothing: restock changes no bucket and no Agent's XP", () => {
     const run = runWith(7);
     const restocked = restockShop(run);
-    if (!restocked.ok) throw new Error("unreachable");
-    expect(restocked.run.shared.assetPool).toEqual(run.shared.assetPool);
-    expect(poolCopies(restocked.run.shared.assetPool)).toBe(640);
-    expect(xpOf(restocked.run)).toEqual(xpOf(run));
+    expect(restocked.shared.assetPool).toEqual(run.shared.assetPool);
+    expect(poolCopies(restocked.shared.assetPool)).toBe(640);
+    expect(xpOf(restocked)).toEqual(xpOf(run));
   });
 
   test("opening the Helicarrier neither rerolls offers nor draws from the run's stream", () => {
     const restocked = restockShop(runWith(7));
-    if (!restocked.ok) throw new Error("unreachable");
-    const before = restocked.run.shared;
-    const first = shopViewOf(restocked.run);
-    const second = shopViewOf(restocked.run);
+    const rngBefore = { ...restocked.shared.rng };
+    const rollsBefore = restocked.shared.rolls;
+    const first = shopViewOf(restocked);
+    const second = shopViewOf(restocked);
     expect(first).toEqual(second);
-    expect(restocked.run.shared).toBe(before);
-    expect(restocked.run.shared.rng).toEqual(before.rng);
+    // Snapshots, not the same object compared with itself: a read that advanced the stream would fail here.
+    expect(restocked.shared.rng).toEqual(rngBefore);
+    expect(restocked.shared.rolls).toBe(rollsBefore);
+    expect(restocked.shared.rng.draws).toBe(rollsBefore.length);
   });
 
   test("leaves a rolled 6 unresolved until the Agent chooses, then draws from the chosen Aspect", () => {
-    const { run } = seedRollingSixOnB();
+    const run = seedRollingSixOnB();
     expect(run.shared.shop.spaces.B.state).toBe("unresolved");
     expect(run.shared.rolls[0]?.result).toBe("Your choice");
     const rollsBefore = run.shared.rolls.length;
@@ -189,7 +201,7 @@ describe("the Helicarrier shop", () => {
     expect(space.state).toBe("offered");
     if (space.state !== "offered") return;
     expect(space.aspect).toBe("justice");
-    // The chosen Aspect's bucket is where the card came from, and one draw picked it.
+    expect(space.cardTier).toBe("B");
     expect(resolved.run.shared.rolls).toHaveLength(rollsBefore + 1);
     expect(resolved.run.shared.rolls.at(-1)?.purpose).toBe("restock:offer:B");
   });
@@ -201,8 +213,7 @@ describe("the Helicarrier shop", () => {
     if (notUnresolved.ok) return;
     expect(notUnresolved.problems[0]).toContain("unrestocked");
 
-    const { run: waiting } = seedRollingSixOnB();
-    const notAnAspect = resolveShopChoice(waiting, "B", "pool" as PoolAspect);
+    const notAnAspect = resolveShopChoice(seedRollingSixOnB(), "B", "pool" as PoolAspect);
     expect(notAnAspect.ok).toBe(false);
   });
 
@@ -213,34 +224,44 @@ describe("the Helicarrier shop", () => {
     expect(fallbackChainOf("C")).toEqual(["C"]);
 
     // Every S bucket drained: an S space must still be offered, from below S — never from S.
-    const allS = POOL_ASPECTS.reduce((pool, aspect) => drained(pool, aspect, "S"), printedPoolOf(runWith(7)));
+    const allS = POOL_ASPECTS.reduce((pool, aspect) => drained(pool, aspect, "S"), runWith(7).shared.assetPool);
     const restocked = restockShop(withPool(runWith(7), allS));
-    if (!restocked.ok) throw new Error("unreachable");
-    const space = restocked.run.shared.shop.spaces.S;
+    const space = restocked.shared.shop.spaces.S;
     expect(space.state).toBe("offered");
     if (space.state !== "offered") return;
+    expect(space.cardTier).not.toBe("S");
     const entry = ASSET_POOL_ENTRIES.find((candidate) => candidate.cardId === space.cardId);
     expect(entry?.aspect).toBe(space.aspect);
-    expect(entry?.cardTier).not.toBe("S");
+    expect(entry?.cardTier).toBe(space.cardTier);
+  });
+
+  test("an offer's bucket is the card's own tier, so a purchase can take its copy (ticket 04's seam)", () => {
+    const allS = POOL_ASPECTS.reduce((pool, aspect) => drained(pool, aspect, "S"), runWith(7).shared.assetPool);
+    const restocked = restockShop(withPool(runWith(7), allS));
+    const space = restocked.shared.shop.spaces.S;
+    if (space.state !== "offered") throw new Error("unreachable: the chain falls below S");
+    const key = offeredBucketKeyOf(space);
+    expect(key).toBe(`${space.aspect}:${space.cardTier}:${space.cardId}`);
+    // The key names a bucket that really holds the copy: a space-tier key would read zero here.
+    expect(bucketSupply(restocked.shared.assetPool, key as NonNullable<typeof key>)).toBeGreaterThan(0);
+    expect(offeredBucketKeyOf({ tier: "S", state: "unrestocked" })).toBeNull();
   });
 
   test("shows a space empty rather than paying XP when the whole chain is drained", () => {
     const restocked = restockShop(withPool(runWith(7), emptyAssetPool()));
-    if (!restocked.ok) throw new Error("unreachable");
     for (const tier of SHOP_TIERS) {
       // A 6 still waits for the Agent; every named Aspect leaves the space empty.
-      expect(["empty", "unresolved"]).toContain(restocked.run.shared.shop.spaces[tier].state);
+      expect(["empty", "unresolved"]).toContain(restocked.shared.shop.spaces[tier].state);
     }
     // Only the three Aspect Rolls drew: nothing was offered, so nothing was drawn for an offer.
-    expect(restocked.run.shared.rolls).toHaveLength(3);
-    expect(xpOf(restocked.run)).toEqual([0, 0]);
+    expect(restocked.shared.rolls).toHaveLength(3);
+    expect(xpOf(restocked)).toEqual([0, 0]);
   });
 
   test("offers a card printed in the space's own bucket while that bucket has copies", () => {
     const restocked = restockShop(runWith(7));
-    if (!restocked.ok) throw new Error("unreachable");
     for (const tier of SHOP_TIERS) {
-      const space = restocked.run.shared.shop.spaces[tier];
+      const space = restocked.shared.shop.spaces[tier];
       expect(space.state).toBe("offered");
       if (space.state !== "offered") continue;
       const printed = ASSET_POOL_ENTRIES.filter(
@@ -249,7 +270,25 @@ describe("the Helicarrier shop", () => {
       expect(printed, `${tier} space`).toContain(String(space.cardId));
     }
   });
-});
 
-/** The pool a run starts with, for a test that drains part of it. */
-const printedPoolOf = (run: EndeavorRun): AssetPool => run.shared.assetPool;
+  test("a draw over a single remaining copy still advances the stream exactly once", () => {
+    // One copy in the whole pool, in the Aspect the Agent is about to choose: the offer draw has no choice to make, and
+    // the engine's own `nextInt` would short-circuit here. The stream must move anyway, or the log and the RNG diverge.
+    const only = ASSET_POOL_ENTRIES.find((entry) => entry.aspect === "justice" && entry.cardTier === "B");
+    if (!only) throw new Error("unreachable: Justice B prints cards");
+    const pool: AssetPool = { supplies: { ...emptyAssetPool().supplies, [bucketKeyOf(only)]: 1 } };
+    const run = withPool(seedRollingSixOnB(), pool);
+    const rollsBefore = run.shared.rolls.length;
+    const drawsBefore = run.shared.rng.draws;
+
+    const resolved = resolveShopChoice(run, "B", "justice");
+    if (!resolved.ok) throw new Error(resolved.problems.join("; "));
+    expect(resolved.run.shared.rolls).toHaveLength(rollsBefore + 1);
+    expect(resolved.run.shared.rng.draws).toBe(drawsBefore + 1);
+    expect(resolved.run.shared.rng.draws).toBe(resolved.run.shared.rolls.length);
+    const space = resolved.run.shared.shop.spaces.B;
+    expect(space.state).toBe("offered");
+    if (space.state !== "offered") return;
+    expect(space.cardId).toBe(only.cardId);
+  });
+});

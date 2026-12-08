@@ -31,7 +31,7 @@ function withShop(spaces: Shop["spaces"]): EndeavorRun {
 
 const OFFERED_AND_WAITING = withShop({
   B: { tier: "B", state: "unresolved" },
-  A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080") },
+  A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080"), cardTier: "A" },
   S: { tier: "S", state: "empty", aspect: "basic" },
 });
 

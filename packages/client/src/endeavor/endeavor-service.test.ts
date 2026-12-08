@@ -89,8 +89,7 @@ describe("the Endeavor service lifecycle", () => {
     expect(created.run.shared.rolls).toEqual([]);
 
     const restocked = restockShop(created.run);
-    if (!restocked.ok) throw new Error("a restock should always run");
-    const saved = await service.saveRun(restocked.run);
+    const saved = await service.saveRun(restocked);
     if (!saved.ok) throw new Error("the first save over the stored run should have matched");
     expect(saved.run.revision).toBe(created.run.revision + 1);
 

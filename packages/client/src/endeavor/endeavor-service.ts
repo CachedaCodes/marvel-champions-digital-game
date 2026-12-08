@@ -43,7 +43,8 @@ function randomSeed(): number {
 /**
  * Whether `run` was written by this build. Runs are disposable in this fork: a record from another schema or another
  * version of the mode's data is deleted, never migrated (owner decision, 2026-12-08), because a field that changed
- * meaning would make a half-readable run worse than no run at all.
+ * meaning would make a half-readable run worse than no run at all. Any other version counts, a newer one included: a
+ * build cannot know what a field it has never seen means.
  */
 function isCurrentRun(run: EndeavorRun): boolean {
   return run.schemaVersion === ENDEAVOR_RECORD_SCHEMA && run.modeVersion === ENDEAVOR_MODE_VERSION;

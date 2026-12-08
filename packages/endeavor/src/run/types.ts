@@ -28,7 +28,8 @@ export type AgentId = "A1" | "A2";
 
 /**
  * One Asset an Agent owns, identified by the pool bucket it came from: the same card may sit in two Card Tiers as two
- * independent Assets, so the bucket — not the card id — is its identity.
+ * independent Assets, so the bucket — not the card id — is its identity. The bucket's Aspect is not stored: every card
+ * id appears in exactly one catalogue bucket (asserted by the data test), so the pool entry supplies it.
  */
 export interface OwnedAsset {
   readonly cardId: CardId;
@@ -54,6 +55,10 @@ export type ShopTier = "B" | "A" | "S";
  * One Helicarrier shop space. It is always in exactly one of four states: not restocked yet, waiting for the Agent to
  * answer a rolled 6 (`unresolved`), holding an offer, or `empty` — the Aspect is known but no copy was left anywhere
  * down the fallback chain, which the rules leave unsold rather than compensated.
+ *
+ * An offer keeps **both** tiers: `tier` is the space (what a purchase costs), `cardTier` is the tier the card actually
+ * came from. They differ whenever the chain fell (an S space selling an A card), and the pool bucket — and an
+ * `OwnedAsset` — is keyed by the card's own tier, never the space's.
  */
 export type ShopSpace =
   | { readonly tier: ShopTier; readonly state: "unrestocked" }
@@ -63,6 +68,8 @@ export type ShopSpace =
       readonly state: "offered";
       readonly aspect: PoolAspect;
       readonly cardId: CardId;
+      /** The Card Tier the card is printed at, which is the space's tier unless the fallback chain was used. */
+      readonly cardTier: CardTier;
     }
   | { readonly tier: ShopTier; readonly state: "empty"; readonly aspect: PoolAspect };
 
