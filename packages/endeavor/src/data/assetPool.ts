@@ -2,12 +2,12 @@
  * Endeavor's Asset Pool: the rulebook's printed catalogue, bucket by bucket.
  *
  * Transcribed on 2026-12-08 from Endeavor rulebook v2.2, printed page 14 (PDF page 16 of the 17-page file, which has
- * no text layer, so it was read from 600-DPI renders). One line per printed entry, in the order the transcription took
- * them (the page's own, except five adjacent swaps), with the name exactly as the page spells it (`Government Liason`
- * and `Jacosta` keep their typos, four titles keep the quotation marks the page sets around them) and the card id it
- * resolves to in `@mc/content`. Where a title has many printings the lowest card id — the earliest pack — is the pool's
- * printing, the way `CATALOG_REPRINTS` treats reprints elsewhere, so the pool does not depend on which packs a player
- * owns.
+ * no text layer, so it was read from 600-DPI renders). One line per printed entry, in the order the page prints them
+ * (mostly alphabetical, with a handful of the page's own inversions left where they fall), with the name exactly as the
+ * page spells it (`Government Liason` and `Jacosta` keep their typos, four titles keep the quotation marks the page sets
+ * around them) and the card id it resolves to in `@mc/content`. Where a title has many printings the lowest card id —
+ * the earliest pack — is the pool's printing, the way `CATALOG_REPRINTS` treats reprints elsewhere, so the pool does not
+ * depend on which packs a player owns.
  *
  * ## One bucket per card
  *

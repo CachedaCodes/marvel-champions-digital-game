@@ -372,7 +372,7 @@ These deviate from the rulebook deliberately and are labelled as house rules eve
 1. **All heroes are in the Influence Deck (D7).** A 69-hero deck makes recruiting strictly easier than the
    mode intends: more candidates, better tiers available, and "Influence Deck Reset" rarely triggered.
 2. **Both Agents get the side-scheme XP (D11).** The pair earns 100 XP per side scheme rather than 50.
-3. **The Asset Pool is frozen at 322 cards (D8).** A hero released after 2022 can be recruited but cannot
+3. **The Asset Pool is frozen at the printed 330 cards (D8).** A hero released after 2022 can be recruited but cannot
    grow from the pool, so late heroes are weaker in a run than the rulebook's 31.
 
 ---
@@ -396,7 +396,7 @@ Deck size, Aspect gating and SHIELD Tech were settled by ticket 02 (2026-12-08) 
 ## 11. Out of scope
 
 - Online co-op / split seats across devices (D4).
-- Extending the Asset Pool beyond the mode's 322 cards (D8).
+- Extending the Asset Pool beyond the printed 330 cards (D8).
 - Migrating or retiring `MC-endeavor-companion` (D12); it stays as-is.
 - Refactoring the official box-campaign system to share code with Endeavor. They are different systems that
   share primitives, and touching the box campaigns is upstream divergence with no payoff.
