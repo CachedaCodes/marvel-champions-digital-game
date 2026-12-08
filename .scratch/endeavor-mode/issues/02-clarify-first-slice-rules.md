@@ -97,7 +97,10 @@ Aspect gating, which is why the base-game RRG settles the first and the rulebook
 
 ### Explicitly not in this ticket
 
-- Any code, test, or `packages/engine` / `packages/content` change. The seams above are named, not built.
+- Any code, test, or `packages/engine` / `packages/content` change. The seams above are named, not built. **Amended
+  2026-12-08 at the owner's request:** one guard test was added to `packages/endeavor/src/run/suitUp.test.ts` pinning the
+  sizes this ticket recorded (40 for every Tier-C hero, 41 for Valkyrie) and the refusal that makes 41 necessary. No
+  production code changed.
 - Implementing Aspect unlocking (a later milestone per the spec's Out of Scope), or the 2500 XP cost beyond recording it.
 - R&D, selling into the pool, and trading; they only need to respect the gate recorded here.
 - The Enhanced Tech's card-face presentation on the table; it is a setup flip the engine already supports.
@@ -177,3 +180,12 @@ implemented: this ticket changed documents, and no file under `packages/` was to
 
 - The companion's `CONTEXT.md` states SHIELD Tech is Expert II/Heroic only. It is the companion's own note, not a spec
   input, and the rulebook's p. 6 loss table lists the Tech card at every difficulty. Left as-is.
+
+**Test added at the owner's request**
+
+A documentation ticket has no behaviour to run, so its rules were verified by reading the sources and the engine, not by
+a test. The one executable claim it makes is the deck size, and the existing Suit-Up test only bounded it at 40–50. That
+test now also pins the exact sizes — 40 for every Tier-C hero, 41 for Valkyrie — and asserts that cutting an identity card
+to reach 40 is refused with `identity_set_mismatch`, which is the reason 41 is the answer. `@mc/endeavor`: 24 tests
+green, typecheck, `oxlint` and `oxfmt` clean. The engine seams this ticket relies on were already covered before it:
+`packages/engine/src/grant-deck-size.test.ts`, `grant-face-at-setup.test.ts` and `setup-grant-face.test.ts`.

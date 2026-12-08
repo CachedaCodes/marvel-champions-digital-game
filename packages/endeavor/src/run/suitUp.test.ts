@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PLAYABLE_CARDS, cardId, type DeckContents } from "@mc/content";
+import { PLAYABLE_CARDS, cardId, heroAspect, type DeckContents } from "@mc/content";
 import { validateDeck } from "@mc/engine";
 import { suitUp, type StartingAspect, type SuitUpResult } from "./suitUp.js";
 
@@ -70,6 +70,40 @@ describe("Suit-Up", () => {
       .reduce((total, entry) => total + entry.quantity, 0);
     expect(signatureCount).toBe(15);
     expect(cardCount(widow) - signatureCount).toBe(25);
+  });
+
+  test("pins the starting deck size settled by ticket 02: 40, or 41 for Valkyrie", () => {
+    for (const [index, hero] of TIER_C.entries()) {
+      const other = TIER_C[(index + 1) % TIER_C.length]!;
+      const deck = deckOf(pair(hero, "aggression", other), 0);
+      // Her identity set prints 16 cards, so her arithmetic is 16 + 25, not 15 + 25. Every other Tier-C hero is 40.
+      expect(cardCount(deck), hero).toBe(hero === "25001a" ? 41 : 40);
+    }
+  });
+
+  test("refuses to reach 40 by cutting an identity card, which is why Valkyrie starts at 41", () => {
+    const deck = deckOf(pair("25001a", "aggression", "08001a"), 0);
+    const tag = heroAspect(cardId("25001a"));
+    const pool = new Map(PLAYABLE_CARDS.map((card) => [String(card.id), card]));
+    const signature = deck.cards.find((entry) => {
+      const card = pool.get(String(entry.cardId));
+      return card !== undefined && "aspect" in card && card.aspect === tag;
+    });
+    expect(signature, "Valkyrie's deck holds her signature cards").toBeDefined();
+    if (!signature) return;
+
+    const trimmed: DeckContents = {
+      ...deck,
+      cards: deck.cards
+        .map((entry) => (entry === signature ? { ...entry, quantity: entry.quantity - 1 } : entry))
+        .filter((entry) => entry.quantity > 0),
+    };
+    expect(cardCount(trimmed)).toBe(40);
+    // The identity set is mandatory at its printed quantities (RRG v1.8 p. 49), so 40 by this route is illegal.
+    const verdict = validateDeck(trimmed, PLAYABLE_CARDS);
+    expect(verdict.ok).toBe(false);
+    if (verdict.ok) return;
+    expect(verdict.problems.map((problem) => problem.code)).toContain("identity_set_mismatch");
   });
 
   test("names the run after its two heroes", () => {
