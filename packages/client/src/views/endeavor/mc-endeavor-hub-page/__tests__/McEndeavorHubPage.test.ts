@@ -2,12 +2,34 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import { findAll, mount, stopsOf, wordsOf } from "../../../../components/campaign/test-support.js";
+import { focusStopsOf } from "../../../../dom/element-stops.js";
 import "../mc-endeavor-hub-page.js";
-import { ENDEAVOR_HUB_EVENT, type EndeavorHubEvent, type EndeavorHubPageModel } from "../mc-endeavor-hub-page.types.js";
+import {
+  ENDEAVOR_HUB_EVENT,
+  type EndeavorHubEvent,
+  type EndeavorHubPageModel,
+  type EndeavorShopSpaceModel,
+} from "../mc-endeavor-hub-page.types.js";
 
 afterEach(() => document.body.replaceChildren());
 
 const sorted = (el: Element): string[] => stopsOf(el).sort();
+
+/** The page's stops in composed document order: the order the focus route walks them in. */
+const ordered = (el: Element): string[] => [...focusStopsOf(el, () => ({ x: 0, y: 0, width: 1, height: 1 })).keys()];
+
+const space = (over: Partial<EndeavorShopSpaceModel>): EndeavorShopSpaceModel => ({
+  tier: "B",
+  tierLabel: "Tier B",
+  cost: "250 XP",
+  state: "unrestocked",
+  label: "Not restocked yet",
+  cardId: null,
+  picture: null,
+  aspect: null,
+  choose: null,
+  ...over,
+});
 
 const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel => ({
   phone: false,
@@ -36,6 +58,33 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       xp: "XP 0",
     },
   ],
+  shop: {
+    heading: "Helicarrier shop",
+    spaces: [
+      space({ tier: "B", tierLabel: "Tier B", cost: "250 XP" }),
+      space({
+        tier: "A",
+        tierLabel: "Tier A",
+        cost: "500 XP",
+        state: "offered",
+        label: "Med Team",
+        cardId: "01080",
+        picture: { src: "/card-art/core/01080.png" },
+        aspect: { id: "protection", label: "Protection" },
+      }),
+      space({
+        tier: "S",
+        tierLabel: "Tier S",
+        cost: "1,000 XP",
+        state: "unresolved",
+        label: "Rolled a 6: your choice",
+        choose: { label: "Choose the Aspect" },
+      }),
+    ],
+    restock: { label: "Restock", glyph: null },
+  },
+  confirmRestock: null,
+  choice: null,
   deleteRun: { label: "Delete run" },
   confirmingDelete: false,
   ask: "Delete this run and both Agents? It can't be undone.",
@@ -48,34 +97,147 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
   ...over,
 });
 
+const heard = (el: Element, seen: EndeavorHubEvent[]): void => {
+  el.addEventListener(ENDEAVOR_HUB_EVENT, (event) => seen.push((event as CustomEvent<EndeavorHubEvent>).detail));
+};
+
 describe("mc-endeavor-hub-page", () => {
-  it("shows the run and both Agents (hero, Aspect, deck, XP), with Delete run", async () => {
+  it("shows the run, both Agents and the three shop spaces (tier, cost, offer or state, Aspect)", async () => {
     const el = await mount("mc-endeavor-hub-page", { model: model() });
     const words = wordsOf(el);
     expect(words).toContain("Black Widow & Hulk · 2026-12-08");
     expect(words).toContain("Black Widow");
-    expect(words).toContain("Aggression");
-    expect(words).toContain("Hulk");
-    expect(words).toContain("Protection");
     expect(words).toContain("40-card deck");
     expect(words).toContain("XP 0");
-    expect(sorted(el)).toEqual(["back", "delete-run"]);
+    expect(words).toContain("Helicarrier shop");
+    for (const cost of ["Tier B", "250 XP", "Tier A", "500 XP", "Tier S", "1,000 XP"]) expect(words).toContain(cost);
+    expect(words).toContain("Not restocked yet");
+    expect(words).toContain("Med Team");
+    expect(words).toContain("Protection");
+    expect(words).toContain("Rolled a 6: your choice");
+    expect(words).toContain("Choose the Aspect");
+    // Back, the waiting space's own action, then the action bar's two.
+    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "restock", "delete-run"]);
   });
 
-  it("asks before deleting the run: Keep run and Delete run in place of Delete run", async () => {
-    const el = await mount("mc-endeavor-hub-page", { model: model({ confirmingDelete: true }) });
+  it("carries the offered card's id on its face, so the desktop hover opens the card", async () => {
+    const el = await mount("mc-endeavor-hub-page", { model: model() });
+    const tiles = findAll(el, "mc-picture-tile").map((tile) => tile.getAttribute("card-id"));
+    expect(tiles).toContain("01080");
+    expect(findAll(el, "mc-aspect-chip").map((chip) => chip.getAttribute("label"))).toEqual(["Protection"]);
+  });
+
+  it("asks before restocking: Keep shop and Restock over the page, and says each press", async () => {
+    const el = await mount("mc-endeavor-hub-page", {
+      model: model({
+        confirmRestock: {
+          heading: "Restock the shop?",
+          body: "One D6 per space decides the Aspect it offers.",
+          keepLabel: "Keep shop",
+          confirmLabel: "Restock",
+        },
+      }),
+    });
+    expect(wordsOf(el)).toContain("One D6 per space decides the Aspect it offers.");
+    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "restock", "delete-run", "keep-shop", "confirm-restock"]);
+    const prompt = findAll(el, "mc-confirm-prompt")[0]!;
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    for (const key of ["keep-shop", "confirm-restock"])
+      prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "keep-shop" }, { type: "confirm-restock" }]);
+  });
+
+  it("asks with 'Your Choice': the five pool Aspects and a way out, each a stop", async () => {
+    const el = await mount("mc-endeavor-hub-page", {
+      model: model({
+        choice: {
+          tier: "S",
+          heading: "Your Choice",
+          intro: "Tier S rolled a 6. Pick the Aspect its offer draws from.",
+          closeLabel: "Cancel",
+          aspects: [
+            { id: "basic", label: "Basic" },
+            { id: "protection", label: "Protection" },
+            { id: "leadership", label: "Leadership" },
+            { id: "aggression", label: "Aggression" },
+            { id: "justice", label: "Justice" },
+          ],
+        },
+      }),
+    });
+    const words = wordsOf(el);
+    expect(words).toContain("Your Choice");
+    expect(words).toContain("Tier S rolled a 6. Pick the Aspect its offer draws from.");
+    for (const aspect of ["Basic", "Protection", "Leadership", "Aggression", "Justice"])
+      expect(words).toContain(aspect);
+    expect(ordered(el)).toEqual([
+      "back",
+      "choose-aspect:S",
+      "restock",
+      "delete-run",
+      "aspect:basic",
+      "aspect:protection",
+      "aspect:leadership",
+      "aspect:aggression",
+      "aspect:justice",
+      "close-choice",
+    ]);
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='aspect:justice']")[0]!.click();
+    findAll(el, "[data-stop='close-choice']")[0]!.click();
+    expect(seen).toEqual([{ type: "pick-aspect", tier: "S", aspect: "justice" }, { type: "keep-shop" }]);
+  });
+
+  it("closes 'Your Choice' on its scrim without choosing anything", async () => {
+    const el = await mount("mc-endeavor-hub-page", {
+      model: model({
+        choice: {
+          tier: "B",
+          heading: "Your Choice",
+          intro: "Tier B rolled a 6.",
+          closeLabel: "Cancel",
+          aspects: [{ id: "basic", label: "Basic" }],
+        },
+      }),
+    });
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    findAll(el, "mc-dialog")[0]!.dispatchEvent(new CustomEvent("mc-dialog-dismiss", { bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "keep-shop" }]);
+  });
+
+  it("says a shop write that failed, above the bar", async () => {
+    const el = await mount("mc-endeavor-hub-page", {
+      model: model({ error: "This run changed elsewhere. The shop was reloaded: check it before acting again." }),
+    });
+    expect(wordsOf(el)).toContain("This run changed elsewhere.");
+  });
+
+  it("asks before deleting the run: Keep run and Delete run in place of the actions", async () => {
+    const base = model();
+    // The page model takes the shop's action away while the delete question is up, as the bar loses Restock.
+    const shop = base.shop && { ...base.shop, spaces: base.shop.spaces.map((space) => ({ ...space, choose: null })) };
+    const el = await mount("mc-endeavor-hub-page", { model: { ...base, confirmingDelete: true, shop } });
     expect(wordsOf(el)).toContain("Delete this run and both Agents? It can't be undone.");
     expect(sorted(el)).toEqual(["back", "confirm-delete", "keep-run"]);
   });
 
   it("raises one typed event for each press", async () => {
-    const el = await mount("mc-endeavor-hub-page", { model: model({ confirmingDelete: true }) });
+    const el = await mount("mc-endeavor-hub-page", { model: model() });
     const seen: EndeavorHubEvent[] = [];
-    el.addEventListener(ENDEAVOR_HUB_EVENT, (event) => seen.push((event as CustomEvent<EndeavorHubEvent>).detail));
-    findAll(el, "[data-stop='keep-run']")[0]!.click();
-    findAll(el, "[data-stop='confirm-delete']")[0]!.click();
+    heard(el, seen);
+    findAll(el, "[data-stop='choose-aspect:S']")[0]!.click();
+    findAll(el, "[data-stop='restock']")[0]!.click();
+    findAll(el, "[data-stop='delete-run']")[0]!.click();
     findAll(el, "[data-stop='back']")[0]!.click();
-    expect(seen).toEqual([{ type: "keep-run" }, { type: "confirm-delete" }, { type: "back" }]);
+    expect(seen).toEqual([
+      { type: "choose-aspect", tier: "S" },
+      { type: "restock" },
+      { type: "delete-run" },
+      { type: "back" },
+    ]);
   });
 
   it("says a run it could not read, with the way back to the shelf", async () => {
@@ -83,6 +245,7 @@ describe("mc-endeavor-hub-page", () => {
       model: model({
         agents: [],
         runName: "",
+        shop: null,
         deleteRun: null,
         failed: { message: "This run could not be found.", backLabel: "Back to the shelf" },
       }),
@@ -90,7 +253,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(wordsOf(el)).toContain("This run could not be found.");
     expect(sorted(el)).toEqual(["back", "status-back"]);
     const seen: EndeavorHubEvent[] = [];
-    el.addEventListener(ENDEAVOR_HUB_EVENT, (event) => seen.push((event as CustomEvent<EndeavorHubEvent>).detail));
+    heard(el, seen);
     findAll(el, "[data-stop='status-back']")[0]!.click();
     expect(seen).toEqual([{ type: "back" }]);
   });

@@ -1,9 +1,10 @@
 import { css } from "lit";
 
 /**
- * The run home: the ink bar, the run's name over the two Agent cards (hero face, hero, Aspect, deck size, XP), and the
- * run's own actions in the ink bar. Ticket 3 grows this into the Helicarrier: the content slot is one column, so a shop
- * or a launch row can be added without moving the cards.
+ * The Helicarrier: the ink bar, the run's name over the two Agent cards (hero face, hero, Aspect, deck size, XP), the
+ * shop's three spaces (tier, cost, the offer or its state, the Aspect chip), and the run's own actions in the ink bar.
+ * Restock's confirmation and "Your Choice" are dialogs over the page (`mc-confirm-prompt`, `mc-dialog`), so they take no
+ * room in this column.
  */
 export const McEndeavorHubPageStyles = css`
   :host {
@@ -39,7 +40,8 @@ export const McEndeavorHubPageStyles = css`
     letter-spacing: 0.5px;
     line-height: 1.1;
   }
-  .agents-heading {
+  .agents-heading,
+  .shop-heading {
     margin: 4px 0 0;
     font-weight: 800;
     font-size: var(--mc-small-10);
@@ -114,6 +116,96 @@ export const McEndeavorHubPageStyles = css`
     line-height: 1.4;
     opacity: 0.7;
   }
+  .shop {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    width: 100%;
+    max-width: 900px;
+  }
+  .space {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-sizing: border-box;
+    padding: 12px;
+    background: var(--mc-fill-parchment);
+    outline: 2px solid var(--mc-line-ink);
+    outline-offset: -2px;
+  }
+  .space-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tier {
+    margin: 0;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 20px;
+    letter-spacing: 0.5px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .cost {
+    margin: 0;
+    font-weight: 800;
+    font-size: var(--mc-small-10);
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    opacity: 0.7;
+    white-space: nowrap;
+  }
+  .offer {
+    display: flex;
+    gap: 10px;
+    min-height: 90px;
+  }
+  .offer-face {
+    flex: none;
+    width: 64px;
+    height: 90px;
+  }
+  .offer-face mc-picture-tile {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .offer-facts {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .offer-name {
+    margin: 0;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 18px;
+    letter-spacing: 0.4px;
+    line-height: 1.15;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* A space with no offer says its state in the same place the card's name would be, in the page's own voice. */
+  .space[data-state="unrestocked"] .offer-name,
+  .space[data-state="unresolved"] .offer-name,
+  .space[data-state="empty"] .offer-name {
+    font-family: var(--mc-font-body);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0;
+    opacity: 0.7;
+  }
+  .choose {
+    flex: none;
+    width: 100%;
+    height: 44px;
+    --mc-button-size: 12px;
+  }
   .error {
     position: relative;
     flex: none;
@@ -154,13 +246,45 @@ export const McEndeavorHubPageStyles = css`
     height: 52px;
     --mc-button-size: 13px;
   }
+  .choice-intro {
+    margin: 0 0 12px;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.45;
+    opacity: 0.75;
+  }
+  .choice-aspects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .aspect-choice {
+    --press-card-pad: 12px;
+  }
+  .aspect-choice mc-aspect-chip {
+    display: block;
+    width: fit-content;
+    margin: 0 auto;
+  }
+  .choice-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .choice-footer mc-button {
+    flex: 0 1 200px;
+    min-width: 140px;
+    height: 44px;
+    --mc-button-size: 12px;
+  }
   :host([phone]) .body {
     gap: 12px;
   }
   :host([phone]) .run-name {
     font-size: 24px;
   }
-  :host([phone]) .agents {
+  :host([phone]) .agents,
+  :host([phone]) .shop {
     grid-template-columns: minmax(0, 1fr);
   }
   :host([phone]) .bar {
@@ -173,5 +297,18 @@ export const McEndeavorHubPageStyles = css`
   :host([phone]) .bar mc-hint-button {
     flex: 1 1 0;
     min-width: 0;
+  }
+  @media (max-width: 720px) {
+    .agents {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .shop {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 380px) {
+    .choice-aspects {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 `;

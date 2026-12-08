@@ -1,9 +1,11 @@
 /**
- * The run home's numbers, as plain data: how many cards an Agent's deck holds, and the words around XP and the deck.
- * The run record is the authority for all of it; nothing here decides a rule.
+ * The run home's numbers, as plain data: how many cards an Agent's deck holds, the words around XP and the deck, and the
+ * Helicarrier's tier, cost and state words. The run record is the authority for all of it; nothing here decides a rule.
  */
 import type { DeckContents } from "@mc/content";
+import type { ShopTier } from "@mc/endeavor";
 import { t } from "../i18n/translate.js";
+import { formatCount } from "./number-format.js";
 
 /** The number of cards in a deck: every line's quantity, added up (the identity card is not part of it). */
 export function deckSizeOf(deck: DeckContents): number {
@@ -18,4 +20,26 @@ export function deckSizeLabelOf(size: number): string {
 /** "XP 0". */
 export function xpLabelOf(xp: number): string {
   return t("endeavor.hub.xp", { xp });
+}
+
+/** "Tier B": a shop space's Card Tier as the rulebook names it. */
+export function shopTierLabelOf(tier: ShopTier): string {
+  return t("endeavor.helicarrier.tier", { tier });
+}
+
+/** "250 XP": what a purchase in a space costs (the rulebook prices Buy in XP, not in a separate currency). */
+export function shopCostLabelOf(cost: number): string {
+  return t("endeavor.helicarrier.cost", { cost: formatCount(cost) });
+}
+
+/** What a space with no offer says: not restocked yet, waiting on an Agent's chosen Aspect, or nothing left to offer. */
+export function shopStateLabelOf(state: "unrestocked" | "unresolved" | "empty"): string {
+  switch (state) {
+    case "unrestocked":
+      return t("endeavor.helicarrier.state.unrestocked");
+    case "unresolved":
+      return t("endeavor.helicarrier.state.unresolved");
+    case "empty":
+      return t("endeavor.helicarrier.state.empty");
+  }
 }

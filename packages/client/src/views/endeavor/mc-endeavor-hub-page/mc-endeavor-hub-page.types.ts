@@ -1,4 +1,4 @@
-import type { AgentId } from "@mc/endeavor";
+import type { AgentId, PoolAspect, ShopSpace, ShopTier } from "@mc/endeavor";
 import type { HintGlyph, PictureSource } from "@mc/ui";
 
 /** The ink bar across the top. */
@@ -27,7 +27,55 @@ export interface EndeavorAgentCardModel {
   readonly xp: string;
 }
 
-/** Everything the run home shows (ticket 3 grows this into the Helicarrier). */
+/** The four states a Helicarrier shop space can be in (`@mc/endeavor`'s own words). */
+export type EndeavorShopState = ShopSpace["state"];
+
+/** One of the shop's three spaces: what it sells, what a purchase costs and what it holds now. */
+export interface EndeavorShopSpaceModel {
+  readonly tier: ShopTier;
+  /** "Tier B". */
+  readonly tierLabel: string;
+  /** "250 XP": what a purchase here costs (the rulebook prices Buy in XP). */
+  readonly cost: string;
+  readonly state: EndeavorShopState;
+  /** The offered card's name, or the space's state in words ("Not restocked yet"). */
+  readonly label: string;
+  /** The offered card, so a mouse over its face opens the card hover; null for no offer. */
+  readonly cardId: string | null;
+  readonly picture: PictureSource | null;
+  /** The Aspect the space rolled (or an empty space's), with its name; null until one is known. */
+  readonly aspect: { readonly id: PoolAspect; readonly label: string } | null;
+  /** "Choose the Aspect" while the space waits on a rolled 6; null otherwise. */
+  readonly choose: { readonly label: string } | null;
+}
+
+/** The Helicarrier's shop: three spaces and the one action that fills them. */
+export interface EndeavorShopModel {
+  readonly heading: string;
+  /** Tier B, then A, then S: the order a restock rolls them. */
+  readonly spaces: readonly EndeavorShopSpaceModel[];
+  readonly restock: { readonly label: string; readonly glyph: HintGlyph | null };
+}
+
+/** Restock's confirmation: what it does, and the two answers. */
+export interface EndeavorRestockConfirmModel {
+  readonly heading: string;
+  readonly body: string;
+  readonly keepLabel: string;
+  readonly confirmLabel: string;
+}
+
+/** The "Your Choice" dialog a space that rolled a 6 opens: the five pool Aspects to pick from. */
+export interface EndeavorChoiceModel {
+  readonly tier: ShopTier;
+  readonly heading: string;
+  /** "Tier B rolled a 6. Pick the Aspect its offer draws from." */
+  readonly intro: string;
+  readonly closeLabel: string;
+  readonly aspects: readonly { readonly id: PoolAspect; readonly label: string }[];
+}
+
+/** Everything the Helicarrier shows. */
 export interface EndeavorHubPageModel {
   readonly phone: boolean;
   readonly topBar: EndeavorHubTopBarModel;
@@ -35,13 +83,19 @@ export interface EndeavorHubPageModel {
   readonly runName: string;
   readonly agentsHeading: string;
   readonly agents: readonly EndeavorAgentCardModel[];
+  /** The shop as it stands; null until the run is read. */
+  readonly shop: EndeavorShopModel | null;
+  /** The Restock confirmation while the page is asking; null otherwise. */
+  readonly confirmRestock: EndeavorRestockConfirmModel | null;
+  /** The "Your Choice" dialog of the space waiting on its Agent; null when no space is. */
+  readonly choice: EndeavorChoiceModel | null;
   readonly deleteRun: { readonly label: string } | null;
   /** The page is asking "Delete this run?": its sentence and two answers replace the delete action. */
   readonly confirmingDelete: boolean;
   readonly ask: string;
   readonly keepLabel: string;
   readonly confirmDeleteLabel: string;
-  /** A delete that failed; null for none. */
+  /** A restock or delete that failed, or a run another writer moved on; null for none. */
   readonly error: string | null;
   /** The run could not be read (gone, or storage failed): the page says so and offers the way back to the shelf. */
   readonly failed: { readonly message: string; readonly backLabel: string } | null;
@@ -55,6 +109,11 @@ export type EndeavorHubEvent =
   | { readonly type: "back" }
   | { readonly type: "delete-run" }
   | { readonly type: "keep-run" }
-  | { readonly type: "confirm-delete" };
+  | { readonly type: "confirm-delete" }
+  | { readonly type: "restock" }
+  | { readonly type: "keep-shop" }
+  | { readonly type: "confirm-restock" }
+  | { readonly type: "choose-aspect"; readonly tier: ShopTier }
+  | { readonly type: "pick-aspect"; readonly tier: ShopTier; readonly aspect: PoolAspect };
 
 export const ENDEAVOR_HUB_EVENT = "mc-endeavor-hub";

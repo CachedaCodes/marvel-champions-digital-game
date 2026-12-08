@@ -7,8 +7,11 @@
  * who never opens Endeavor never opens its database. A test swaps its own service in with `setEndeavorServiceForTests`.
  */
 import {
+  ENDEAVOR_MODE_VERSION,
+  ENDEAVOR_RECORD_SCHEMA,
   MemoryEndeavorStorage,
   suitUp,
+  type EndeavorPutOutcome,
   type EndeavorRun,
   type EndeavorStorage,
   type EndeavorSummary,
@@ -37,6 +40,15 @@ function randomSeed(): number {
   return Math.floor(Math.random() * 0x1_0000_0000);
 }
 
+/**
+ * Whether `run` was written by this build. Runs are disposable in this fork: a record from another schema or another
+ * version of the mode's data is deleted, never migrated (owner decision, 2026-12-08), because a field that changed
+ * meaning would make a half-readable run worse than no run at all.
+ */
+function isCurrentRun(run: EndeavorRun): boolean {
+  return run.schemaVersion === ENDEAVOR_RECORD_SCHEMA && run.modeVersion === ENDEAVOR_MODE_VERSION;
+}
+
 export class EndeavorService {
   readonly #storage: EndeavorStorage;
   readonly #now: () => number;
@@ -53,9 +65,22 @@ export class EndeavorService {
     return this.#storage;
   }
 
-  /** Every run, most recently created first. */
-  listRuns(): Promise<readonly EndeavorSummary[]> {
-    return this.#storage.list();
+  /** Every run this build can open, most recently created first. */
+  async listRuns(): Promise<readonly EndeavorSummary[]> {
+    const summaries = await this.#storage.list();
+    const current: EndeavorSummary[] = [];
+    for (const summary of summaries) {
+      // A summary carries no version, so the row itself is read to tell this build's run from an older one's. A shelf
+      // holds a handful of runs, which is cheaper than a second version column every storage would have to keep in step.
+      const run = await this.#storage.load(summary.id);
+      if (run === null) continue;
+      if (!isCurrentRun(run)) {
+        await this.#discard(summary.id);
+        continue;
+      }
+      current.push(summary);
+    }
+    return current;
   }
 
   /**
@@ -74,8 +99,30 @@ export class EndeavorService {
     return { ok: true, run: created.run };
   }
 
-  loadRun(id: string): Promise<EndeavorRun | null> {
-    return this.#storage.load(id);
+  /**
+   * Writes `run` back over the revision and token it was read at. The storage compares both in one transaction, so a
+   * screen holding an older read is refused (`ok: false, reason: "conflict"`) instead of overwriting the newer record:
+   * there is one run, not two, so a conflict is reloaded and shown, never resolved by picking a writer.
+   */
+  saveRun(run: EndeavorRun): Promise<EndeavorPutOutcome> {
+    return this.#storage.putIfRevision(run, { revision: run.revision, writeId: run.writeId });
+  }
+
+  /** The run, or null when it is gone — or was written by another schema or mode version, which is deleted, not migrated. */
+  async loadRun(id: string): Promise<EndeavorRun | null> {
+    const run = await this.#storage.load(id);
+    if (run === null || isCurrentRun(run)) return run;
+    await this.#discard(id);
+    return null;
+  }
+
+  /** Deletes a run this build cannot read. A delete that fails leaves the row for its next read to try again. */
+  async #discard(id: string): Promise<void> {
+    try {
+      await this.#storage.remove(id);
+    } catch {
+      // The run is unusable either way: a stale row that survives is deleted when it is read again.
+    }
   }
 
   /** Deletes a run; `true` when there was one. */

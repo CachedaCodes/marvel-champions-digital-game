@@ -1,0 +1,245 @@
+// @vitest-environment happy-dom
+/**
+ * The Helicarrier screen of one visit: the load (nothing rolled), Restock behind its confirmation, the package's two
+ * rules applied on a confirmed press and saved conditionally, a conflict that reloads instead of overwriting, and
+ * "Your Choice" opened only for a space that rolled a 6.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EndeavorRun, Shop } from "@mc/endeavor";
+import type { EndeavorHubPageModel } from "../../../views/endeavor/mc-endeavor-hub-page/mc-endeavor-hub-page.types.js";
+
+const h = vi.hoisted(() => ({
+  /** The run the fake storage answers: what a load reads back. */
+  loaded: null as unknown,
+  loads: 0,
+  saves: [] as unknown[],
+  /** What a write answers: the storage's own contract, with a fresh revision and token. */
+  write: (run: unknown) => ({ ok: true, run: { ...(run as object), revision: 2, writeId: "write-2" } }) as unknown,
+  requests: [] as { key: string; data: unknown }[],
+}));
+
+vi.mock("../../../endeavor/endeavor-service.js", () => ({
+  endeavorService: () => ({
+    loadRun: async () => {
+      h.loads += 1;
+      return h.loaded;
+    },
+    saveRun: async (run: unknown) => {
+      h.saves.push(run);
+      return h.write(run);
+    },
+    deleteRun: async () => true,
+  }),
+}));
+vi.mock("../../../ui/transitions.js", () => ({
+  requestScreenAsync: async (_scene: unknown, key: string, data: unknown) => {
+    h.requests.push({ key, data });
+    return true;
+  },
+}));
+
+const { cardId } = await import("@mc/content");
+const { suitUp, tierCHeroesOf } = await import("@mc/endeavor");
+const { RouteVisit } = await import("../../../router/route-visit.js");
+const { RoutedCampaignHost } = await import("../../../views/campaign/mc-campaign-route/campaign-route-host.js");
+const { PictureLeases } = await import("../../../dom/picture-leases.js");
+const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
+const { ENDEAVOR_HUB_EVENT } =
+  await import("../../../views/endeavor/mc-endeavor-hub-page/mc-endeavor-hub-page.types.js");
+const { startEndeavorHubScreen } = await import("./screen.js");
+
+const ROSTER = tierCHeroesOf();
+
+/** A run with a fixed seed: two Tier-C heroes, one of each starting Aspect, an empty shop and an empty roll log. */
+function aRun(spaces?: Shop["spaces"]): EndeavorRun {
+  const result = suitUp({
+    agents: [
+      { hero: ROSTER[0]!.id, aspect: "aggression" },
+      { hero: ROSTER[1]!.id, aspect: "protection" },
+    ],
+    seed: 4242,
+    now: "2026-12-08T12:00:00.000Z",
+    id: "run-1",
+    writeId: "write-1",
+  });
+  if (!result.ok) throw new Error("the fixture run did not build");
+  return spaces ? { ...result.run, shared: { ...result.run.shared, shop: { spaces } } } : result.run;
+}
+
+/** Freezes everything, so a screen that writes into the run it loaded fails loudly instead of drifting from storage. */
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === "object") {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+};
+
+beforeEach(() => {
+  h.loaded = deepFreeze(aRun());
+  h.loads = 0;
+  h.saves.length = 0;
+  h.requests.length = 0;
+  h.write = (run: unknown) => ({ ok: true, run: { ...(run as object), revision: 2, writeId: "write-2" } });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+function open() {
+  const visit = new RouteVisit();
+  const page = document.createElement("div") as unknown as HTMLElementTagNameMap["mc-endeavor-hub-page"];
+  const element = page as unknown as Record<string, unknown>;
+  element.scrollerFor = () => null;
+  const redraw = vi.fn();
+  const host = new RoutedCampaignHost<"mc-endeavor-hub-page">({
+    visit,
+    sceneUp: () => true,
+    element: page,
+    leases: new PictureLeases(),
+    frame: () => campaignFrameOf({ width: 1440, height: 900 }),
+    ready: () => true,
+    redraw,
+    settled: async (fn) => {
+      fn();
+      return true;
+    },
+    focus: {
+      focus: () => undefined,
+      get focused() {
+        return null;
+      },
+    },
+    stops: () => new Map(),
+  });
+  const view = startEndeavorHubScreen({
+    scene: {} as never,
+    data: { runId: "run-1" },
+    host,
+    screen: { launch: () => undefined, stopOwn: () => undefined, isActive: () => false } as never,
+    hints: { glyph: () => null } as never,
+  });
+  const model = () => {
+    view.paint(page, new PictureLeases(), campaignFrameOf({ width: 1440, height: 900 }));
+    return (page as unknown as { model: EndeavorHubPageModel }).model;
+  };
+  const press = (detail: object): void => void page.dispatchEvent(new CustomEvent(ENDEAVOR_HUB_EVENT, { detail }));
+  return { visit, host, view, page, model, press, redraw };
+}
+
+describe("the Helicarrier screen", () => {
+  it("reads the run and shows three unrestocked spaces without rolling anything", async () => {
+    const { model } = open();
+    await flush();
+    const shop = model().shop!;
+    expect(shop.spaces.map((space) => space.state)).toEqual(["unrestocked", "unrestocked", "unrestocked"]);
+    expect(shop.spaces.map((space) => space.cost)).toEqual(["250 XP", "500 XP", "1,000 XP"]);
+    expect(h.loads).toBe(1);
+    expect(h.saves).toEqual([]);
+    expect((h.loaded as EndeavorRun).shared.rolls).toEqual([]);
+  });
+
+  it("opens Restock's confirmation without rolling, and rolls only on the confirmed press", async () => {
+    const { model, press } = open();
+    await flush();
+    press({ type: "restock" });
+    await flush();
+    expect(model().confirmRestock?.heading).toBe("Restock the shop?");
+    expect(h.saves).toEqual([]);
+    expect((h.loaded as EndeavorRun).shared.rolls).toEqual([]);
+
+    press({ type: "confirm-restock" });
+    await flush();
+    // One write, the run as the package built it: the shop filled and the roll log grew by its draws.
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.shared.rolls.length).toBeGreaterThanOrEqual(3);
+    expect(saved.shared.shop).not.toEqual((h.loaded as EndeavorRun).shared.shop);
+    expect(model().confirmRestock).toBeNull();
+    expect(model().error).toBeNull();
+    expect(model().shop!.spaces.some((space) => space.state !== "unrestocked")).toBe(true);
+    // The run the screen loaded was never written into.
+    expect((h.loaded as EndeavorRun).shared.rolls).toEqual([]);
+  });
+
+  it("keep-shop closes the confirmation and writes nothing", async () => {
+    const { model, press } = open();
+    await flush();
+    press({ type: "restock" });
+    press({ type: "keep-shop" });
+    await flush();
+    expect(model().confirmRestock).toBeNull();
+    expect(h.saves).toEqual([]);
+  });
+
+  it("a conflict reloads the run and says so, keeping the newer record", async () => {
+    const { model, press } = open();
+    await flush();
+    // Another writer moved the run on: the save is refused, and the read after it answers the newer record.
+    h.write = () => ({ ok: false, reason: "conflict" });
+    const newer = aRun({
+      B: { tier: "B", state: "offered", aspect: "justice", cardId: cardId("01060") },
+      A: { tier: "A", state: "unrestocked" },
+      S: { tier: "S", state: "unrestocked" },
+    });
+    h.loaded = deepFreeze(newer);
+
+    press({ type: "restock" });
+    press({ type: "confirm-restock" });
+    await flush();
+    expect(h.loads).toBe(2);
+    expect(model().error).toBe("This run changed elsewhere. The shop was reloaded: check it before acting again.");
+    expect(model().confirmRestock).toBeNull();
+    expect(model().shop!.spaces[0]!.label).toBe("For Justice!");
+  });
+
+  it("opens 'Your Choice' only for a space that rolled a 6, and saves the answer it is given", async () => {
+    h.loaded = deepFreeze(
+      aRun({
+        B: { tier: "B", state: "unresolved" },
+        A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080") },
+        S: { tier: "S", state: "unrestocked" },
+      }),
+    );
+    const { model, press } = open();
+    await flush();
+    press({ type: "choose-aspect", tier: "A" });
+    await flush();
+    expect(model().choice).toBeNull();
+
+    press({ type: "choose-aspect", tier: "B" });
+    await flush();
+    expect(model().choice?.tier).toBe("B");
+
+    press({ type: "pick-aspect", tier: "B", aspect: "justice" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.shared.shop.spaces.B).toMatchObject({ state: "offered", aspect: "justice" });
+    expect(saved.shared.rolls).toHaveLength(1);
+    expect(model().choice).toBeNull();
+    expect(model().shop!.spaces[0]!.state).toBe("offered");
+  });
+
+  it("takes no answer for the delete question's shop action, and Back leaves once", async () => {
+    const { model, press } = open();
+    await flush();
+    press({ type: "delete-run" });
+    await flush();
+    press({ type: "restock" });
+    await flush();
+    expect(model().confirmRestock).toBeNull();
+    expect(model().shop!.spaces.every((space) => space.choose === null)).toBe(true);
+
+    press({ type: "keep-run" });
+    press({ type: "back" });
+    press({ type: "back" });
+    await flush();
+    expect(h.requests.map((request) => request.key)).toEqual(["EndeavorShelf"]);
+  });
+});

@@ -1,31 +1,65 @@
 /**
- * The run home's page model: the run's name, both Agents (hero, Aspect, deck size, XP) and the run's actions. The run
- * record is the authority; the card pool only names the heroes, and `view/endeavor-hub-model.ts` words the numbers.
+ * The run home's page model: the run's name, both Agents (hero, Aspect, deck size, XP), the Helicarrier shop and the run's
+ * actions. The run record is the authority; the card pool only names the heroes and the shop's offers, and
+ * `view/endeavor-hub-model.ts` words the numbers. Opening the screen only reads: `shopViewOf` draws nothing and advances
+ * no random stream, and the package is the only place a roll comes from.
  */
-import type { EndeavorAgent, EndeavorRun } from "@mc/endeavor";
-import type { HintGlyph } from "@mc/ui";
+import type { AnyCard } from "@mc/content";
+import {
+  POOL_ASPECTS,
+  type EndeavorAgent,
+  type EndeavorRun,
+  type ShopSpaceView,
+  type ShopTier,
+  type ShopView,
+} from "@mc/endeavor";
+import type { HintGlyph, PictureSource } from "@mc/ui";
+import { artFor } from "../../../art/art-source.js";
 import { currentCardsById } from "../../../content/pool.js";
 import { heroPictureOf } from "../../../dom/hero-picture.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
-import { deckSizeLabelOf, deckSizeOf, xpLabelOf } from "../../../view/endeavor-hub-model.js";
+import {
+  deckSizeLabelOf,
+  deckSizeOf,
+  shopCostLabelOf,
+  shopStateLabelOf,
+  shopTierLabelOf,
+  xpLabelOf,
+} from "../../../view/endeavor-hub-model.js";
 import { startingAspectLabelOf } from "../../../view/endeavor-suit-up-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import type {
   EndeavorAgentCardModel,
+  EndeavorChoiceModel,
   EndeavorHubPageModel,
+  EndeavorRestockConfirmModel,
+  EndeavorShopModel,
+  EndeavorShopSpaceModel,
 } from "../../../views/endeavor/mc-endeavor-hub-page/mc-endeavor-hub-page.types.js";
 
 /** What the run home holds while its screen is open. */
 export interface EndeavorHubState {
   run: EndeavorRun | null;
+  /** The shop as `shopViewOf` reads the run; null until the run is, and kept in step with every commit. */
+  shop: ShopView | null;
   loading: boolean;
   /** Why there is no run to show: gone (`missing`) or the read failed (`unreadable`); null while there is one. */
   failure: "missing" | "unreadable" | null;
   confirmingDelete: boolean;
+  /** The page is asking "Restock the shop?": a modal over the page, so nothing behind it is pressed. */
+  confirmingRestock: boolean;
+  /** The space whose "Your Choice" dialog is open, or null. */
+  choosingTier: ShopTier | null;
   error: string | null;
+}
+
+/** The glyphs the page's buttons carry (none on a touch screen). */
+export interface EndeavorHubGlyphs {
+  readonly back: HintGlyph | null;
+  readonly restock: HintGlyph | null;
 }
 
 function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgentCardModel {
@@ -44,11 +78,74 @@ function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgent
   };
 }
 
+/** A card scan for a space's offer, held through the visit's leases; a card this build cannot name has no picture. */
+function cardPictureOf(leases: PictureLeases, card: AnyCard | undefined): PictureSource {
+  const held = leases.image(artFor(card, { kind: "front" }));
+  return { src: held.src, missing: t("inspect.noScan"), ...(held.retry !== undefined ? { retry: held.retry } : {}) };
+}
+
+/** One shop space as the page shows it: the tier, its price, and the offer or the state that stands in for one. */
+function shopSpaceOf(space: ShopSpaceView, leases: PictureLeases, offerActions: boolean): EndeavorShopSpaceModel {
+  const offered = space.state === "offered";
+  const card = space.cardId === null ? undefined : currentCardsById().get(String(space.cardId));
+  return {
+    tier: space.tier,
+    tierLabel: shopTierLabelOf(space.tier),
+    cost: shopCostLabelOf(space.cost),
+    state: space.state,
+    // An offer this build cannot name still shows the id it came with, never a blank space.
+    label: offered ? (card ? cardDisplayName(card) : String(space.cardId)) : shopStateLabelOf(space.state),
+    cardId: offered ? String(space.cardId) : null,
+    picture: offered ? cardPictureOf(leases, card) : null,
+    aspect: space.aspect === null ? null : { id: space.aspect, label: t(`aspect.${space.aspect}`) },
+    // The delete question owns the page while it is up: the shop offers no action behind it.
+    choose: offerActions && space.state === "unresolved" ? { label: t("endeavor.helicarrier.choose") } : null,
+  };
+}
+
+function shopModelOf(
+  shop: ShopView,
+  leases: PictureLeases,
+  glyph: HintGlyph | null,
+  offerActions: boolean,
+): EndeavorShopModel {
+  return {
+    heading: t("endeavor.helicarrier.shop"),
+    spaces: shop.spaces.map((space) => shopSpaceOf(space, leases, offerActions)),
+    restock: { label: t("endeavor.helicarrier.restock"), glyph },
+  };
+}
+
+/** "Your Choice", for the one space waiting on its Agent; null when none is (or the run moved on under it). */
+function choiceOf(state: EndeavorHubState): EndeavorChoiceModel | null {
+  const tier = state.choosingTier;
+  if (tier === null) return null;
+  const space = state.shop?.spaces.find((candidate) => candidate.tier === tier);
+  if (!space || space.state !== "unresolved") return null;
+  return {
+    tier,
+    heading: t("endeavor.helicarrier.choiceHeading"),
+    intro: t("endeavor.helicarrier.choiceIntro", { tier }),
+    closeLabel: t("endeavor.helicarrier.choiceClose"),
+    aspects: POOL_ASPECTS.map((aspect) => ({ id: aspect, label: t(`aspect.${aspect}`) })),
+  };
+}
+
+function restockConfirmOf(state: EndeavorHubState): EndeavorRestockConfirmModel | null {
+  if (!state.confirmingRestock) return null;
+  return {
+    heading: t("endeavor.helicarrier.restockHeading"),
+    body: t("endeavor.helicarrier.restockBody"),
+    keepLabel: t("endeavor.helicarrier.keepShop"),
+    confirmLabel: t("endeavor.helicarrier.confirmRestock"),
+  };
+}
+
 export function hubPageModelOf(input: {
   readonly frame: CampaignFrame;
   readonly state: EndeavorHubState;
   readonly leases: PictureLeases;
-  readonly glyphs: { readonly back: HintGlyph | null };
+  readonly glyphs: EndeavorHubGlyphs;
 }): EndeavorHubPageModel {
   const { frame, state, leases, glyphs } = input;
   const run = state.run;
@@ -64,6 +161,9 @@ export function hubPageModelOf(input: {
     runName: run?.name ?? "",
     agentsHeading: t("endeavor.hub.agents"),
     agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
+    shop: run && state.shop ? shopModelOf(state.shop, leases, glyphs.restock, !state.confirmingDelete) : null,
+    confirmRestock: run ? restockConfirmOf(state) : null,
+    choice: run ? choiceOf(state) : null,
     deleteRun: run ? { label: t("endeavor.hub.deleteRun") } : null,
     confirmingDelete: state.confirmingDelete,
     ask: t("endeavor.hub.ask"),

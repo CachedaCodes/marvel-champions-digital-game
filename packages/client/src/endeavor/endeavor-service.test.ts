@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
-import { tierCHeroesOf } from "@mc/endeavor";
+import { restockShop, tierCHeroesOf } from "@mc/endeavor";
 import { EndeavorService } from "./endeavor-service.js";
 import { IdbEndeavorStorage } from "./idb-endeavor-storage.js";
 
@@ -73,5 +73,73 @@ describe("the Endeavor service lifecycle", () => {
     if (!first.ok || !second.ok) throw new Error("both legal runs should have been created");
     expect(first.run.id).not.toBe(second.run.id);
     expect(await service.listRuns()).toHaveLength(2);
+  });
+
+  test("restocks, saves, and reloads the same shop, roll log and RNG through a second service", async () => {
+    const factory = new IDBFactory();
+    const service = new EndeavorService({
+      storage: new IdbEndeavorStorage(factory),
+      now: () => NOW,
+      seed: () => 4242,
+    });
+    const created = await service.createRun(CHOICES);
+    if (!created.ok) throw new Error("the run should have been created");
+    // The shop is empty until a Restock: opening a run draws nothing (the package's own tests hold that half).
+    expect(created.run.shared.shop.spaces.B.state).toBe("unrestocked");
+    expect(created.run.shared.rolls).toEqual([]);
+
+    const restocked = restockShop(created.run);
+    if (!restocked.ok) throw new Error("a restock should always run");
+    const saved = await service.saveRun(restocked.run);
+    if (!saved.ok) throw new Error("the first save over the stored run should have matched");
+    expect(saved.run.revision).toBe(created.run.revision + 1);
+
+    // A second service over the same database is a reload: the shop, every roll and the random state come back as saved.
+    const reloaded = await new EndeavorService({ storage: new IdbEndeavorStorage(factory) }).loadRun(created.run.id);
+    expect(reloaded?.shared.shop).toEqual(saved.run.shared.shop);
+    expect(reloaded?.shared.rolls).toEqual(saved.run.shared.rolls);
+    expect(reloaded?.shared.rng).toEqual(saved.run.shared.rng);
+    expect(reloaded?.shared.rolls.length).toBeGreaterThanOrEqual(3);
+    expect(reloaded).toEqual(saved.run);
+  });
+
+  test("a save from a stale token reports a conflict and writes nothing", async () => {
+    const factory = new IDBFactory();
+    const service = new EndeavorService({ storage: new IdbEndeavorStorage(factory), now: () => NOW, seed: () => 7 });
+    const created = await service.createRun(CHOICES);
+    if (!created.ok) throw new Error("the run should have been created");
+    const first = await service.saveRun(created.run);
+    if (!first.ok) throw new Error("the first save over the stored run should have matched");
+
+    // The same object again is the token before the write: the newer record is left exactly as it was.
+    expect(await service.saveRun(created.run)).toEqual({ ok: false, reason: "conflict" });
+    expect(await service.loadRun(created.run.id)).toEqual(first.run);
+  });
+
+  test("deletes a run written by another schema on load, so it is never offered", async () => {
+    const factory = new IDBFactory();
+    const storage = new IdbEndeavorStorage(factory);
+    const service = new EndeavorService({ storage, now: () => NOW, seed: () => 1 });
+    const created = await service.createRun(CHOICES);
+    if (!created.ok) throw new Error("the run should have been created");
+    // Version 1 has no `shared`: a field this build reads on every draw, so the record is deleted rather than migrated.
+    await storage.put({ ...created.run, schemaVersion: 1 });
+
+    expect(await service.loadRun(created.run.id)).toBeNull();
+    expect(await storage.load(created.run.id)).toBeNull();
+    expect(await service.listRuns()).toEqual([]);
+  });
+
+  test("the shelf lists only this build's runs, deleting a stale row as it goes", async () => {
+    const factory = new IDBFactory();
+    const storage = new IdbEndeavorStorage(factory);
+    const service = new EndeavorService({ storage, now: () => NOW, seed: () => 1 });
+    const stale = await service.createRun(CHOICES);
+    const fresh = await service.createRun(CHOICES);
+    if (!stale.ok || !fresh.ok) throw new Error("both legal runs should have been created");
+    await storage.put({ ...stale.run, modeVersion: "1" });
+
+    expect((await service.listRuns()).map((run) => run.id)).toEqual([fresh.run.id]);
+    expect(await storage.load(stale.run.id)).toBeNull();
   });
 });
