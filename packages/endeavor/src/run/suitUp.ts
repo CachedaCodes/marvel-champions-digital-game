@@ -10,9 +10,11 @@
  * identical Suit-Ups produce identical runs (bar the ids, which a caller may supply).
  */
 import { PLAYABLE_CARDS, type CardId } from "@mc/content";
-import type { CardPool } from "@mc/engine";
+import { createRng, type CardPool } from "@mc/engine";
 import { STARTING_ASPECTS, type StartingAspect } from "../data/starterPackages.js";
 import { heroTierOf } from "../data/heroTiers.js";
+import { printedAssetPool } from "../rules/pool.js";
+import { unrestockedShop } from "../rules/shop.js";
 import { startingDeckFor } from "../rules/startingDeck.js";
 import { randomToken } from "./tokens.js";
 import { ENDEAVOR_MODE_VERSION, ENDEAVOR_RECORD_SCHEMA, type EndeavorAgent, type EndeavorRun } from "./types.js";
@@ -103,6 +105,13 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
     revision: 1,
     writeId: request.writeId ?? randomToken(),
     agents: [agentA, agentB],
+    // A run is complete the moment it exists: the pool is stocked, the shop is empty and the RNG sits at the seed.
+    shared: {
+      assetPool: printedAssetPool(),
+      shop: unrestockedShop(),
+      rng: createRng(request.seed),
+      rolls: [],
+    },
   };
   return { ok: true, run };
 }

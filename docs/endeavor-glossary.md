@@ -96,20 +96,29 @@ are shuffled back in.
 clearance. Distinct from Marvel Champions' card-type vocabulary — an Asset is an _ownership_ relationship
 over a player card, not a card type.
 
-**Asset Pool** — The campaign's unowned Assets, bucketed by (Card Tier, card id). Buying, R&D and rewards
-take an Asset out of its bucket; selling puts it back. Agents share one pool.
+**Asset Pool** — The campaign's unowned Assets, bucketed by (Aspect, Card Tier, card id). The rulebook gives each
+card one bucket, so the same card in two buckets is two different supplies. Buying, R&D and rewards take an Asset
+out of its bucket; selling puts it back. Agents share one pool.
 _Avoid_: stash, shared inventory.
+
+**Pool entry** — One line of the rulebook's Asset Pool: a card, its Aspect, its Card Tier and how many copies the
+pool starts with. The pool's whole supply is the sum of its entries.
 
 **General Assets** — The Assets one Agent owns that are not currently in that Agent's deck.
 
 **Card Tier** — C, B, A or S: the rarity band an Asset sits in, which fixes its shop price and its bucket.
 _Distinct from Loot Tier (how good a drop is) and Hero Tier (which heroes can be recruited where)._
 
-**Shop space** — One of the Helicarrier's three offer slots: one Tier-B, one Tier-A, one Tier-S. Buying
-empties it until the next Restock.
+**Shop space** — One of the Helicarrier's three offer slots: one Tier-B, one Tier-A, one Tier-S. A space is
+_unrestocked_, _unresolved_ (rolled a 6, waiting for the Agent's choice), _offered_ (it holds an Asset) or
+_empty_ (an Aspect was decided but the pool had no copy to offer). Buying empties it until the next Restock.
 
-**Restock** — Refilling the three shop spaces. Free; one D6 per space decides the offered Aspect; a 6 leaves
-the space to the Agent's choice.
+**Tier fallback** — What an offer does when the bucket its Aspect Roll names has no copies left: it draws from the
+same Aspect one Card Tier down (S→A→B→C, A→B→C, B→C). A fully drained chain leaves the space _empty_ and pays nothing:
+XP Compensation belongs to Loot Drops, and paying it here would mint XP from a free action.
+
+**Restock** — Refilling the three shop spaces. Carries no XP cost (the rulebook prices only Buy, Sell, Learn and
+R&D); one D6 per space decides the offered Aspect; a 6 leaves the space to the Agent's choice.
 
 **Aspect Roll** — The D6 that decides an offered Asset's Aspect: 1 Basic, 2 Protection, 3 Leadership,
 4 Aggression, 5 Justice, 6 the Agent's choice.

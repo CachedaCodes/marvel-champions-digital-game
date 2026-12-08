@@ -74,10 +74,13 @@ engine" but **how little of the upstream tree it has to touch**.
   `packages/client/src/views/**`, registered in `router/routes.ts` + `router/install-router.ts`. There is
   no generic "a game just ended" hook that a foreign mode can subscribe to.
 
-### 3.2 In the companion (reusable as data and as fixtures)
+### 3.2 In the companion (a cross-check, and fixtures for rules it encodes)
 
-- `app/data/assetPoolCatalog.ts` — **322 cards** keyed by MarvelCDB code with aspect, Card Tier and
-  starting quantity (S 104 / A 102 / B 94 / C 22). The game uses the same codes, so this is a table, not work.
+- `app/data/assetPoolCatalog.ts` — **not a table to port.** The Asset Pool is the rulebook's printed page 14
+  (330 entries, one bucket per card, 640 copies); ticket 03 (2026-12-08) diffed the companion's 322 entries
+  against it and found 31 entries the page does not print, 90 printed cards missing, 79 quantity
+  disagreements and 55 names repeated across buckets. Its **shape** — a MarvelCDB code, an Aspect, a Card Tier
+  and a quantity — is the same one the game uses, which is why it reads as a table at a glance.
 - `app/data/influenceDeckCatalog.ts` — 31 heroes with a Hero Tier (C 8 / B 8 / A 8 / S 7).
 - `app/data/starterDeck.ts` — the two fixed aspect starter packages (15 aspect + 10 basic) and the Tier-C hero
   lists; the hero's 15 signature cards come from the game's own `STARTER_DECKS` content.
@@ -97,21 +100,21 @@ engine" but **how little of the upstream tree it has to touch**.
 
 Each decision is recorded with the reason it went that way, so it is not re-litigated later.
 
-| #       | Decision                                                                                                                                                                                                                                           | Why                                                                                                                                                                                                                                                  |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **D1**  | Endeavor is a **first-class mode inside the game**: the run owns its state, every encounter is launched from the run, and rewards are settled from the engine's result — no manual ticking.                                                        | The engine already knows minion kills, side schemes, difficulty and outcome. Settling automatically is the only reason to bring the mode in rather than keep the companion.                                                                          |
-| **D2**  | **New `@mc/endeavor` package**, riding `CampaignGameInput` in and consuming a game result out, with **no edits inside `packages/engine` or `packages/content`**.                                                                                   | It is a fork: engine/content are the two packages most likely to change upstream, so divergence there is the most expensive kind. The contract is already generic enough to ride without changes (§3.1). Static tables live in the package.          |
-| **D3**  | Each **Agent owns a deck inside the run** (a copy), editable only through an Endeavor deck screen constrained to signature cards + their starter package + their General Assets.                                                                   | Cards are inventory in this mode, not a deck-building sandbox. A run must not change when the user edits a saved deck mid-campaign.                                                                                                                  |
-| **D4**  | A run always holds **two Agents**, and an encounter always **seats both in one local session**; solo means piloting both. Online co-op is out of scope.                                                                                            | Faithful to the mode, and it rides the game's existing multi-seat table and seat model. It keeps netcode off the critical path.                                                                                                                      |
-| **D5**  | First milestone is a **vertical slice**: Suit-Up → Helicarrier → Reality 01, DZ-1..3 → loot, shop and buy, recruit → one encounter launched and settled. Clearance, achievements, Mastery, Trade, R&D and the remaining five Realities come after. | Proves the whole spine end to end. The later systems add breadth, not new spine, and would delay the first real game.                                                                                                                                |
-| **D6**  | **All 60 DZ rows are transcribed now**, and a test asserts every referenced scenario exists in the pool.                                                                                                                                           | It is the one dataset nobody has, and a Drop Zone without its encounter list is not a Drop Zone. 60 rows is an afternoon, and it is better to find a missing scenario before anything is built on it.                                                |
-| **D7**  | **Every implemented hero is in the Influence Deck**, with a **curated hero→tier table** (the rulebook's 31 as written; the rest assigned and reviewed) and a coverage test.                                                                        | House rule: keeps the mode alive for later heroes. Written down as data so it is auditable and tunable, and a running campaign never silently changes tier when a pack lands.                                                                        |
-| **D8**  | The Asset Pool stays the **mode's 322-card catalog**, starting quantities included, as package data with a documented extension path.                                                                                                              | The starting quantities _are_ the economy (a Tier-S purchase is worth what its supply says). Extending the pool means inventing quantities, which is a balance change, not a data chore.                                                             |
-| **D9**  | Settlement is **automatic**, shown on a **provenance screen** ("3 minions → L-2/L-1/L-1; 2 side schemes → 100 XP; DZ-2 cleared → 250 XP + L-2/L-2/L-1"), committed when the player leaves it, and undoable from the run history.                   | Automatic and inspectable beats automatic and opaque. Undo covers the mis-attributed case without turning settlement into a form.                                                                                                                    |
-| **D10** | The run owns a **seeded RNG**; every roll (restock, aspect, loot, R&D, influence draw) is recorded with purpose and result.                                                                                                                        | Makes the run reproducible and a bug report ("roll #37 was wrong") actionable, and keeps the shop honest. Manual dice entry is a later, optional addition.                                                                                           |
-| **D11** | **Both Agents receive the +50 XP** for a completed side scheme. _House rule — the mode gives it to the Agent who completed it._                                                                                                                    | The engine's `schemeDefeated` event names no seat and the per-seat credit lives in the client. Doubling one reward is a bounded, documented economy inflation; a prompt on every side scheme would reinstate the tedium the mode is meant to delete. |
-| **D12** | **`MC-endeavor-companion` is left exactly as it is** — half-finished, a mine of information, not a dependency.                                                                                                                                     | Nothing in the game reads it at build or run time. Its tables are copied once, deliberately, and its tests are reused as fixtures. It is a reference, not a source of truth for anything the game does.                                              |
-| **D13** | One long-lived **fork branch** with `upstream` pointing at `quincarter/marvel-champions-digital-game`; Endeavor lives in `packages/endeavor` plus the registration files listed in §5.9. **No feature flag.**                                      | In a fork the mode is the product. A flag adds a second code path through every launch and settle for nobody's benefit.                                                                                                                              |
+| #       | Decision                                                                                                                                                                                                                                           | Why                                                                                                                                                                                                                                                                                                                                                                 |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **D1**  | Endeavor is a **first-class mode inside the game**: the run owns its state, every encounter is launched from the run, and rewards are settled from the engine's result — no manual ticking.                                                        | The engine already knows minion kills, side schemes, difficulty and outcome. Settling automatically is the only reason to bring the mode in rather than keep the companion.                                                                                                                                                                                         |
+| **D2**  | **New `@mc/endeavor` package**, riding `CampaignGameInput` in and consuming a game result out, with **no edits inside `packages/engine` or `packages/content`**.                                                                                   | It is a fork: engine/content are the two packages most likely to change upstream, so divergence there is the most expensive kind. The contract is already generic enough to ride without changes (§3.1). Static tables live in the package.                                                                                                                         |
+| **D3**  | Each **Agent owns a deck inside the run** (a copy), editable only through an Endeavor deck screen constrained to signature cards + their starter package + their General Assets.                                                                   | Cards are inventory in this mode, not a deck-building sandbox. A run must not change when the user edits a saved deck mid-campaign.                                                                                                                                                                                                                                 |
+| **D4**  | A run always holds **two Agents**, and an encounter always **seats both in one local session**; solo means piloting both. Online co-op is out of scope.                                                                                            | Faithful to the mode, and it rides the game's existing multi-seat table and seat model. It keeps netcode off the critical path.                                                                                                                                                                                                                                     |
+| **D5**  | First milestone is a **vertical slice**: Suit-Up → Helicarrier → Reality 01, DZ-1..3 → loot, shop and buy, recruit → one encounter launched and settled. Clearance, achievements, Mastery, Trade, R&D and the remaining five Realities come after. | Proves the whole spine end to end. The later systems add breadth, not new spine, and would delay the first real game.                                                                                                                                                                                                                                               |
+| **D6**  | **All 60 DZ rows are transcribed now**, and a test asserts every referenced scenario exists in the pool.                                                                                                                                           | It is the one dataset nobody has, and a Drop Zone without its encounter list is not a Drop Zone. 60 rows is an afternoon, and it is better to find a missing scenario before anything is built on it.                                                                                                                                                               |
+| **D7**  | **Every implemented hero is in the Influence Deck**, with a **curated hero→tier table** (the rulebook's 31 as written; the rest assigned and reviewed) and a coverage test.                                                                        | House rule: keeps the mode alive for later heroes. Written down as data so it is auditable and tunable, and a running campaign never silently changes tier when a pack lands.                                                                                                                                                                                       |
+| **D8**  | The Asset Pool is the **rulebook's printed page 14**: **330 entries, one bucket per card, 640 copies**, as package data with a documented extension path. The companion's 322-entry table is a cross-check, not the source.                        | The starting quantities _are_ the economy (a Tier-S purchase is worth what its supply says). The page is what a player physically takes, and the companion's drift (31 invented entries, 90 missing cards, 79 wrong quantities) would have shipped a different economy. Extending the pool means inventing quantities, which is a balance change, not a data chore. |
+| **D9**  | Settlement is **automatic**, shown on a **provenance screen** ("3 minions → L-2/L-1/L-1; 2 side schemes → 100 XP; DZ-2 cleared → 250 XP + L-2/L-2/L-1"), committed when the player leaves it, and undoable from the run history.                   | Automatic and inspectable beats automatic and opaque. Undo covers the mis-attributed case without turning settlement into a form.                                                                                                                                                                                                                                   |
+| **D10** | The run owns a **seeded RNG**; every roll (restock, aspect, loot, R&D, influence draw) is recorded with purpose and result.                                                                                                                        | Makes the run reproducible and a bug report ("roll #37 was wrong") actionable, and keeps the shop honest. Manual dice entry is a later, optional addition.                                                                                                                                                                                                          |
+| **D11** | **Both Agents receive the +50 XP** for a completed side scheme. _House rule — the mode gives it to the Agent who completed it._                                                                                                                    | The engine's `schemeDefeated` event names no seat and the per-seat credit lives in the client. Doubling one reward is a bounded, documented economy inflation; a prompt on every side scheme would reinstate the tedium the mode is meant to delete.                                                                                                                |
+| **D12** | **`MC-endeavor-companion` is left exactly as it is** — half-finished, a mine of information, not a dependency.                                                                                                                                     | Nothing in the game reads it at build or run time. Its rule fixtures are reused deliberately; its Asset catalogue is not, because the printed page and the companion disagree (ticket 03). It is a reference, not a source of truth for anything the game does.                                                                                                     |
+| **D13** | One long-lived **fork branch** with `upstream` pointing at `quincarter/marvel-champions-digital-game`; Endeavor lives in `packages/endeavor` plus the registration files listed in §5.9. **No feature flag.**                                      | In a fork the mode is the product. A flag adds a second code path through every launch and settle for nobody's benefit.                                                                                                                                                                                                                                             |
 
 ---
 
@@ -122,10 +125,12 @@ Each decision is recorded with the reason it went that way, so it is not re-liti
 ```
 packages/endeavor/
   src/
-    data/        assetPoolCatalog.ts, heroTiers.ts, starterPackages.ts,
-                 realities.ts (6 × 10 DZ rows), lootTable.ts, rewards.ts
-    run/         EndeavorRun, Agent, AssetPool, ShopSlot, RollLog, settlement reducer
-    rules/       loot, shop, pool buckets, deck legality, XP, influence, recruit
+    data/        assetPool.ts (rulebook p. 14, 330 entries), heroTiers.ts,
+                 starterPackages.ts, realities.ts (6 × 10 DZ rows), lootTable.ts, rewards.ts
+    run/         EndeavorRun, Agent, AssetPool, Shop, Roll and their storage contract
+    rules/       pool.ts (one bucket per card), shop.ts (restock, the Agent's choice,
+                 the tier chain), rolls.ts (the seeded draws and the log), loot,
+                 deck legality, XP, influence, recruit
     seam/        gameInput.ts (run → CampaignGameInput + seats),
                  settle.ts (finished game → run), resultView.ts (what the client hands in)
   GLOSSARY → ../docs/endeavor-glossary.md (linked, not duplicated)
@@ -184,21 +189,28 @@ launch; only the two highest-tier sets count, per the rulebook.
 
 ### 5.4 Run state (shape, not schema)
 
-`EndeavorRun` holds: `schemaVersion`, `modeVersion`, `poolVersion`, `seed`, `rng` (cursor), `agents[2]`,
-`shared { assetPool, shop, influenceDeck, candidatePool, achievements }`, `realities` progress
-(the matrix), `history[]` (settled games and every roll), `status`.
+`EndeavorRun` holds: `schemaVersion`, `modeVersion`, `poolVersion`, `seed`, `agents[2]`,
+`shared { assetPool, shop, rng, rolls }` — built by ticket 03 — and grows with `influenceDeck`,
+`candidatePool`, `achievements`, `realities` (the matrix), `history[]` (settled games) and `status`.
+
+`shared.assetPool` is `{ supplies }` keyed `(aspect, cardTier, cardId)`: **one bucket per card**, which is the
+rulebook's unit and the only key under which a purchase takes exactly one card's copy. `shared.shop` is the three
+spaces keyed by tier, each `unrestocked | unresolved | offered | empty`; `shared.rng` is the engine's `RngState`
+and `shared.rolls` is the append-only log (`n`, `purpose`, `value`, `result`).
 
 `Agent` holds: `id`, `tier` position and `reality`, `identityCardId`, `deck: DeckContents`,
 `generalAssets: OwnedAsset[]`, `xp`, `unlockedAspects[]`, `clearance: Record<Aspect, rank>`,
 `masteryUnits`, `masteryLoadout`, `shieldTech`.
 
-`OwnedAsset` records `(cardTier, cardId, aspect)` — the pool bucket identity, so a sold card returns to the
-right bucket. This is the one idea worth carrying over from the companion's ADR 0004 verbatim.
+`OwnedAsset` records `(cardTier, cardId)` — the pool bucket identity, so a sold card returns to the right bucket.
+That is the one idea worth carrying over from the companion's ADR 0004, with the Aspect added: the rulebook assigns
+the bucket, and a card can print in two Aspects.
 
 ### 5.5 Determinism
 
-One `Rng` per run, advanced only by mode rolls, never by UI. Every draw appends
-`{ n, purpose, result }` to `history`. A restock is therefore "rolls 41, 42, 43", inspectable and
+One RNG per run (`shared.rng`, the engine's mulberry32 `RngState`), advanced only by mode rolls, never by the UI.
+Every draw appends `{ n, purpose, value, result }` to `shared.rolls`, and advances the state exactly once —
+including a weighted draw over a single copy. A restock is therefore "rolls 41, 42, 43", inspectable and
 reproducible; the game's own seed is derived per attempt (`seed + attempt`) and stored with the launch
 config, so both halves of the run replay independently.
 
@@ -257,6 +269,11 @@ models in `view/` and colocated tests. The screens are Lit pages over the canvas
 5. The shared game-over path — one branch: a save whose `campaignId` is `"endeavor"` routes to the Endeavor
    aftermath instead of the standard post-game screen. **This is the only edit inside an existing flow, and
    the only one a reviewer should look at closely.**
+6. `packages/client/src/endeavor/endeavor-service.ts` and `idb-endeavor-storage.ts` — the mode's one doorway to
+   its runs (create, load, conditional save, delete) and its IndexedDB store (`mc-endeavor`/`runs`).
+7. `packages/client/src/i18n/en.ts` — the `endeavor.*` keys, English only (owner decision, 2026-12-08).
+8. `packages/client/src/view/endeavor-*.ts` and `packages/client/src/scenes/endeavor/**` — the screens' plain-TS
+   models and their scene modules, which hold no run state of their own.
 
 Everything else — rules, data, decks, settlement, screens, storage — lives in `packages/endeavor` and
 `packages/client/src/views/endeavor/**`.
@@ -268,17 +285,20 @@ Everything else — rules, data, decks, settlement, screens, storage — lives i
 Each milestone is independently verifiable; none of them requires an engine change.
 
 **M0 — Data (no UI).**
-Port the 322-card catalog, the hero→tier table, the two starter packages, the Reward Table, the 60 DZ rows
-and the reward rows. _Accept_: every catalog code exists in the pool; every referenced scenario exists;
-each of the 60 rows has XP + three Loot Tiers and a difficulty; the tier/quantity table matches the
-companion's fixtures exactly.
+Transcribe the printed Asset Pool (330 entries, one bucket per card), the hero→tier table, the two starter
+packages, the Reward Table, the 60 DZ rows and the reward rows. _Accept_: every one of the 330 entries resolves
+to a playable player card at the Aspect the page prints, and each of the sixteen printed buckets closes on its
+page-14 header (with the four overcounting headers recorded); every referenced scenario exists; each of the 60
+rows has XP + three Loot Tiers and a difficulty.
 
 **M1 — Rules core (no UI).**
 Run creation, seeded RNG + roll log, loot (Reward Table → aspect roll → card draw → downward fallback → XP
 compensation → Shawarma exhaustion), shop (restock, resolve an "agent's choice" space, buy with XP gated by
-unlocked Aspect) and pool buckets. _Accept_: the companion's shop/loot test cases pass as fixtures; two runs
-with the same seed produce identical roll logs; a purchase moves exactly one card from bucket to General
-Assets and decrements the bucket.
+unlocked Aspect) and pool buckets. _Accept_: **done for the shop by ticket 03** — the printed checksums are
+asserted, a fixed seed reproduces its shop and its roll log, a 6 waits for the Agent, the tier chain falls
+S→A→B→C with no XP for an empty space, and a restock reserves nothing. Still open in M1: loot, XP compensation,
+buying. The companion's shop/loot test cases remain fixtures where they assert a rule; a purchase moves exactly
+one card from bucket to General Assets and decrements the bucket.
 
 **M2 — Suit-Up.**
 Two different Tier-C heroes, one Aggression and one Protection, each into its 40-card starting deck (41 for

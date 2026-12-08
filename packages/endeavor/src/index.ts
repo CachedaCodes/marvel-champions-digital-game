@@ -12,8 +12,53 @@ export {
   type HeroTierEntry,
   type HeroTierSource,
 } from "./data/heroTiers.js";
+export {
+  ASSET_POOL_ENTRIES,
+  CARD_TIERS,
+  POOL_ASPECTS,
+  POOL_LISTED_COPIES,
+  POOL_PRINTED_COPIES,
+  POOL_PRINTED_TOTALS,
+  type BucketKey,
+  type CardTier,
+  type PoolAspect,
+  type PoolEntry,
+  type PrintedBucketKey,
+} from "./data/assetPool.js";
 export { STARTER_DECKS, starterDeckFor } from "./data/starterDecks.js";
 export { STARTING_ASPECTS, starterPackageOf, type StartingAspect } from "./data/starterPackages.js";
+export {
+  ALL_BUCKET_KEYS,
+  PRINTED_BUCKET_KEYS,
+  bucketKeyOf,
+  bucketSupply,
+  eligibleEntries,
+  emptyAssetPool,
+  entriesOfBucket,
+  poolCopies,
+  printedAssetPool,
+  printedBucketKeyOf,
+  returnToBucket,
+  supplyOf,
+  takeFromBucket,
+  type AssetPool,
+} from "./rules/pool.js";
+export { drawDie, drawPosition, withRoll } from "./rules/rolls.js";
+export {
+  ASPECT_OF_ROLL,
+  CHOICE_ROLL,
+  SHOP_COST,
+  SHOP_TIERS,
+  fallbackChainOf,
+  offeredBucketKeyOf,
+  resolveShopChoice,
+  restockShop,
+  shopViewOf,
+  unrestockedShop,
+  type ShopOutcome,
+  type ShopSpaceView,
+  type ShopView,
+} from "./rules/shop.js";
 export { startingDeckFor, type StartingDeckRequest, type StartingDeckResult } from "./rules/startingDeck.js";
 export { MemoryEndeavorStorage } from "./run/memoryStorage.js";
 export {
@@ -33,5 +78,10 @@ export {
   type AgentId,
   type EndeavorAgent,
   type EndeavorRun,
+  type EndeavorShared,
   type OwnedAsset,
+  type Roll,
+  type Shop,
+  type ShopSpace,
+  type ShopTier,
 } from "./run/types.js";
