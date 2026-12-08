@@ -140,10 +140,11 @@ clearance track reaching rank 09 or 10.
 **Mastery Card** — A card from Galaxy's Most Wanted's Market, equipped by spending Mastery Units and freely
 swapped between Encounters.
 
-**SHIELD Tech** — One-shot campaign cards taken after losing an Encounter and returned after winning one. A
+**SHIELD Tech** — Campaign cards taken after losing an Encounter and returned after winning one: temporary in
+the campaign's sense, but `permanent` in game terms, so they never count toward the deck's 40–50 range. A
 shared display holds all eight; each Agent may take one into their deck for the next Encounter, a second
 consecutive loss may upgrade it to its Enhanced side or swap it for another from the display, and no deck ever
-holds more than one. Permanent, so it never counts toward the deck's 40–50 range.
+holds more than one.
 
 **Clearance Level** — A per-Agent, per-Aspect track of ten ranks bought with XP, each rank granting a card
 and the top ranks granting a Mastery Unit.

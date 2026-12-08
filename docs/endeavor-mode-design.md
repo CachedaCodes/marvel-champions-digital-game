@@ -138,24 +138,24 @@ packages/endeavor/
 
 The run builds a `SessionConfig` whose `campaign` is a `CampaignGameInput` shaped like this:
 
-| Field                 | Endeavor supplies                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `campaignId`          | `"endeavor"` (the mode, not a box)                                                                                                    |
-| `nodeId`              | `"<reality>/<dz>/<attempt>"`, e.g. `R-01/DZ-2/3`                                                                                      |
-| `definitionVersion`   | the mode's data version; a change marks open attempts incompatible                                                                    |
-| `modes`               | `{ campaign: { campaignId: "endeavor" } }` + the DZ's difficulty as `expert` / `heroic`                                               |
-| `log`                 | the run's per-seat `fields` (xp, unlocked aspects) and the bits of shared state a card reads                                          |
-| `instructions`        | the grants: the S.H.I.E.L.D. Tech card while one is held, Mastery cards equipped, clearance rewards; only the Tech card in this slice |
-| `removedFromCampaign` | cards sold out of this run's decks                                                                                                    |
-| `seats`               | both Agents: identity + expanded deck + per-seat fields                                                                               |
-| `seed`                | drawn from the run's seeded RNG, one per attempt, so the attempt replays                                                              |
+| Field                 | Endeavor supplies                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `campaignId`          | `"endeavor"` (the mode, not a box)                                                                                              |
+| `nodeId`              | `"<reality>/<dz>/<attempt>"`, e.g. `R-01/DZ-2/3`                                                                                |
+| `definitionVersion`   | the mode's data version; a change marks open attempts incompatible                                                              |
+| `modes`               | `{ campaign: { campaignId: "endeavor" } }` + the DZ's difficulty as `expert` / `heroic`                                         |
+| `log`                 | the run's per-seat `fields` (xp, unlocked aspects) and the bits of shared state a card reads                                    |
+| `instructions`        | the grants: the SHIELD Tech card while one is held, Mastery cards equipped, clearance rewards; only the Tech card in this slice |
+| `removedFromCampaign` | cards sold out of this run's decks                                                                                              |
+| `seats`               | both Agents: identity + expanded deck + per-seat fields                                                                         |
+| `seed`                | drawn from the run's seeded RNG, one per attempt, so the attempt replays                                                        |
 
 The session then starts through the ordinary path (`store.start(config)`), and plays on the ordinary table.
 Deck legality is satisfied without touching the engine. The seat's deck is the run's own 40–50 card deck, so
 **every deck card whose Aspect is not the seat's chosen Aspect is declared as a `CampaignGrant` with
 `deckSize: "counted"`** (ticket 02, 2026-12-08): the engine waives the single-aspect restriction for granted
 copies while still counting them toward the range (§3.1). The pool's quantities are capped at 3 per card, so
-copy limits hold on their own. A held S.H.I.E.L.D. Tech card is granted with no `deckSize` rule — it is
+copy limits hold on their own. A held SHIELD Tech card is granted with no `deckSize` rule — it is
 permanent, so the RRG leaves it out of the count — and its Enhanced side arrives through `grantFaces`, which
 setup applies as a turn-over at setup.
 
@@ -208,8 +208,9 @@ config, so both halves of the run replay independently.
   (15 aspect + 10 basic from `data/starterPackages.ts`) = 40 — 41 for Valkyrie, whose identity set prints 16
   cards; the identity set is mandatory, so no package card is cut to force 40. It is then held to the base
   game's range (RRG v1.8 p. 49, settled by ticket 02): 40–50 counted cards, identity and permanents excluded,
-  the identity set at its printed quantities, at most 3 copies of a title. Assets are deck cards, so they count;
-  the identity set never leaves, and an Agent may remove owned starter cards down to the floor to make room.
+  the identity set at its printed quantities, at most 3 copies of a title. An Asset in the deck counts toward that
+  range, and one in the Agent's inventory does not; the identity set never leaves, and an Agent may remove owned starter
+  cards down to the floor to make room (that removal allowance is the owner's reading, not a quoted sentence).
 - Bought, looted and clearance cards enter **General Assets**; the deck screen moves them between General
   Assets and deck. A card enters the deck only if the Agent owns it and its Aspect is Basic, one the Agent has
   unlocked, or one the hero's own deckbuilding rule allows (Gamora, Adam Warlock and Spider-Woman keep their
@@ -220,7 +221,7 @@ config, so both halves of the run replay independently.
   judge a multi-Aspect deck. At seat level the assembled deck goes through `validateDeck` as a second opinion,
   with its off-aspect cards granted (§5.2).
 - Selling returns the card to its pool bucket; the deck screen refuses to sell a card that is in the deck.
-- At most one S.H.I.E.L.D. Tech card per Agent: taken from the shared 8-card display after a loss, upgradable or
+- At most one SHIELD Tech card per Agent: taken from the shared eight-card display after a loss, upgradable or
   swappable after a second consecutive loss, returned after a victory (§5.2, ticket 07). Being permanent, it
   never counts toward the range.
 
@@ -348,7 +349,7 @@ These deviate from the rulebook deliberately and are labelled as house rules eve
 ## 10. Open questions
 
 Each of these is settled by the transcription in §7 or needs a decision when it is reached; none blocks M0–M3.
-Deck size, Aspect gating and S.H.I.E.L.D. Tech were settled by ticket 02 (2026-12-08) and live in the spec's
+Deck size, Aspect gating and SHIELD Tech were settled by ticket 02 (2026-12-08) and live in the spec's
 "Rules settled by ticket 02" section; §5.2 and §5.6 follow them.
 
 1. **Heroic variants.** The mode's Heroic differs from the official one (only the first player takes extra

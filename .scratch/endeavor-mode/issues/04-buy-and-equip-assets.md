@@ -15,6 +15,7 @@
 - [ ] Buying one offer does not consume any other Agent's XP or alter that Agent's General Assets.
 - [ ] The Agent can move an owned Asset between General Assets and their deck.
 - [ ] The run deck is held to 40–50 counted cards, identity and permanents excluded (RRG v1.8 p. 49), keeps the identity set at its printed quantities and never holds more than 3 copies of a title.
-- [ ] A card enters the deck only if the Agent owns it and its Aspect is Basic, one the Agent has unlocked, or one the hero's own deckbuilding rule allows; buying stays gated by the unlocked Aspect.
+- [ ] A card enters the deck only if the Agent owns it and its Aspect is Basic, one the Agent has unlocked, or one the hero's own deckbuilding rule allows; buying stays gated by the Agent's unlocked Aspects (Basic is one of them from Suit-Up).
 - [ ] The flow refuses to sell, discard or equip a card in a way that would create an unowned copy or corrupt its Asset Pool identity.
+- [ ] An Agent may remove owned starter cards from the deck down to the 40-card floor to make room for Assets; the identity set never leaves.
 - [ ] Changes persist after reload and are recorded in the run history.

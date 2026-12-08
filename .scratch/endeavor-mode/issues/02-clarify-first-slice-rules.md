@@ -7,7 +7,6 @@
 **Status:** resolved
 
 - [x] Check the Endeavor rulebook v2.2 and the owner's transcribed notes for the deck-size rule that applies when an Agent adds Assets to their deck.
-- [x] Record that a hero whose identity set prints 16 cards (Valkyrie) starts at 41, and why the mandatory identity set wins over the rulebook's "40".
 - [x] Determine whether an Agent may equip an Asset whose Aspect is not unlocked, separately from whether the Agent may buy it.
 - [x] Determine whether SHIELD Tech after a loss is part of the first playable slice or explicitly deferred.
 - [x] Record the source-backed decision for each question in the Endeavor spec; if the source is ambiguous, record the required owner decision instead of guessing.
@@ -41,17 +40,17 @@ Aspect gating, which is why the base-game RRG settles the first and the rulebook
 
 ### Decisions this ticket records
 
-| Topic                          | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deck size                      | Endeavor decks are governed by RRG v1.8 Appendix I (p. 49), not by a new number: **40–50 cards**, identity and permanents excluded, identity set mandatory at its printed quantities, at most 3 copies of a title. The starter deck is 40 for a 15-card identity set (p. 3); Assets added later may take it to 50 and no further.                                                                                                                                       |
-| A 16-card identity set         | Valkyrie's starting deck is **41**, not 40. Her identity set prints 16 cards, the identity set is mandatory at its printed quantities (RRG v1.8 p. 49) and the package is a fixed 25, so forcing 40 would mean dropping an identity card — which the RRG forbids. 41 is legal inside 40–50, and no package card is cut to reach 40.                                                                                                                                     |
-| Assets may be deck cards       | The rulebook says rewards are "available to be used in the agents deck, sold, traded, or added to their inventory" (p. 5): an Asset in the deck counts toward 40–50, and one that is not sits in the Agent's inventory. Since they count, an Agent may also remove owned starter cards down to the 40-card floor to make room; the identity set never leaves. That Assets and starter cards are interchangeable this way is the owner's reading, not a quoted sentence. |
-| Aspect gating of deck-building | A card may enter the deck only if its Aspect is Basic, one the Agent has unlocked, or one the hero's own deckbuilding rule allows. Buying stays gated by the unlocked Aspect, as already specified. **This overturns the design document's "buy is gated, deck is not" assumption (§10.2).**                                                                                                                                                                            |
-| The three named heroes         | Gamora, Adam Warlock and Spider-Woman may include locked-Aspect cards that their own identity rule already allows (p. 15). The F.A.Q. waives Endeavor's unlock requirement, not the identity's printed rule, so the engine's own identity check stays in force.                                                                                                                                                                                                         |
-| A locked-Aspect reward         | A looted or bought card of an unlocked-out Aspect can be owned, sold or traded, but cannot enter a deck until that Aspect is unlocked (or the hero rule above admits it).                                                                                                                                                                                                                                                                                               |
-| SHIELD Tech is in the slice    | Not deferred. Losing is a normal outcome of the first three DZs, and p. 6 lists the Tech card on every loss row.                                                                                                                                                                                                                                                                                                                                                        |
-| SHIELD Tech lifecycle          | A shared 8-card displayed deck. After a loss each Agent may take one normal Tech card into their deck for the next Encounter; a second consecutive loss may flip it to its Enhanced side or swap it from the display; a victory returns it; never more than one per deck (p. 10).                                                                                                                                                                                       |
-| SHIELD Tech and deck size      | The Tech cards are permanent, so the RRG excludes them from the 40–50 count; a deck that is legal without them stays legal with one.                                                                                                                                                                                                                                                                                                                                    |
+| Topic                           | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deck size                       | Endeavor decks are governed by RRG v1.8 Appendix I (p. 49), not by a new number: **40–50 cards**, identity and permanents excluded, identity set mandatory at its printed quantities, at most 3 copies of a title. The starter deck is 40 for a 15-card identity set (p. 3); Assets added later may take it to 50 and no further.                                                                                                                                       |
+| Valkyrie's 16-card identity set | Valkyrie's starting deck is **41**, not 40. Her identity set prints 16 cards, the identity set is mandatory at its printed quantities (RRG v1.8 p. 49) and the package is a fixed 25, so forcing 40 would mean dropping an identity card — which the RRG forbids. 41 is legal inside 40–50, and no package card is cut to reach 40.                                                                                                                                     |
+| Assets may be deck cards        | The rulebook says rewards are "available to be used in the agents deck, sold, traded, or added to their inventory" (p. 5): an Asset in the deck counts toward 40–50, and one that is not sits in the Agent's inventory. Since they count, an Agent may also remove owned starter cards down to the 40-card floor to make room; the identity set never leaves. That Assets and starter cards are interchangeable this way is the owner's reading, not a quoted sentence. |
+| Aspect gating of deck-building  | A card may enter the deck only if its Aspect is Basic, one the Agent has unlocked, or one the hero's own deckbuilding rule allows. Buying stays gated by the Agent's unlocked Aspects — Basic is one of them from Suit-Up — as already specified. **This overturns the design document's "buy is gated, deck is not" assumption (§10.2).**                                                                                                                              |
+| The three named heroes          | Gamora, Adam Warlock and Spider-Woman may include locked-Aspect cards that their own identity rule already allows (p. 15). The F.A.Q. waives Endeavor's unlock requirement, not the identity's printed rule, so the engine's own identity check stays in force.                                                                                                                                                                                                         |
+| A locked-Aspect reward          | A looted card of an Aspect the Agent has not unlocked can be owned, sold or traded, but cannot enter a deck until that Aspect is unlocked (or the hero rule above admits it). A purchase already requires the unlocked Aspect, so a bought card is never in that position.                                                                                                                                                                                              |
+| SHIELD Tech is in the slice     | Not deferred. Losing is a normal outcome of the first three DZs, and p. 6 lists the Tech card on every loss row.                                                                                                                                                                                                                                                                                                                                                        |
+| SHIELD Tech lifecycle           | A shared eight-card Tech display. After a loss each Agent may take one normal Tech card into their deck for the next Encounter; a second consecutive loss may flip it to its Enhanced side or swap it from the display; a victory returns it; never more than one per deck (p. 10).                                                                                                                                                                                     |
+| SHIELD Tech and deck size       | The Tech cards are permanent, so the RRG excludes them from the 40–50 count; a deck that is legal without them stays legal with one.                                                                                                                                                                                                                                                                                                                                    |
 
 ### Seams later tickets must use
 
@@ -119,11 +118,13 @@ implemented: this ticket changed documents, and no file under `packages/` was to
 - `docs/endeavor-mode-design.md` — §3.1's exemption bullet now notes `deckSize: "counted"`; §5.2 hands the aspect waiver
   to grants that still count toward size, and its `instructions` row holds the Tech grant instead of "empty for the
   slice"; §5.6 splits run-level validation (the module's) from seat-level validation (the engine's), adds the Tech card
-  and the 41-card case; the M2 milestone says "starting deck"; §10 items 1–3 resolved and the rest renumbered.
+  and the 41-card case; the M2 milestone says "starting deck"; §10 items 1 and 2 resolved and the rest renumbered.
 - `docs/endeavor-glossary.md` — the SHIELD Tech entry now carries the shared eight-card display, the one-per-deck cap and
-  the permanence; a new **Starting deck** entry records 40 (41 for Valkyrie) and that the identity set is never cut.
+  the permanence; a new **Starting deck** entry records 40 (41 for Valkyrie) and that the identity set is never cut. The
+  new entry is beyond the plan's Step 3, which named only the SHIELD Tech entry; it was added because the 41-card case
+  needs a term the other documents can point at.
 - Tickets 04 and 07 — their ticket-02 pointers replaced with the concrete rules; 04 gained the range/identity/copy-limit
-  and unlock-gate lines.
+  and unlock-gate lines, and a line for removing starter cards to make room.
 
 **Checked**
 
@@ -139,7 +140,8 @@ implemented: this ticket changed documents, and no file under `packages/` was to
   `packages/content/src/data/sm/cards.ts`, each `aspect: "basic"`, `setup` + `permanent`, `deckLimit: 1`, with a
   `flipSide` and `specificTo` the `shield_tech` campaign set.
 - Grepped the spec, design document, glossary and tickets for the retired wording; the only hits are this ticket's own
-  instructions, and no remaining claim contradicts the decisions.
+  instructions and the design document's deliberately qualified §3.1 sentence ("exempt … unless their grant says
+  otherwise"), and no remaining claim contradicts the decisions.
 
 **Corrected when the citations were re-verified**
 
@@ -153,6 +155,23 @@ implemented: this ticket changed documents, and no file under `packages/` was to
   identity set prints 16 cards, the identity set is mandatory at its printed quantities (RRG p. 49) and the package is a
   fixed 25, so 41 is the legal answer and no package card is cut to force 40. Story 5, the design document's §5.6 and M2,
   and the glossary all say so.
+
+**Corrected in review**
+
+- The decisions table said "a looted **or bought** card of an unlocked-out Aspect can be owned, sold or traded", which
+  contradicts "buying stays gated by the unlocked Aspect" and ticket 04's own refusal. A bought card can never be in that
+  position; the row now says looted, and says so.
+- Story 6 said "only for Aspects that Agent has unlocked", which dropped Basic and the Gamora / Adam Warlock /
+  Spider-Woman exceptions that decision 2 grants. It now names all three cases.
+- The design document said "Assets are deck cards, so they count" — absolute, and at odds with the inventory case. It now
+  says an Asset in the deck counts and one in the inventory does not.
+- The "owner's reading, not a quoted sentence" flag on removing starter cards stopped at this ticket. It now appears in
+  the spec's item 1 and the design document's §5.6 as well.
+- The Basic case is spelled out: Basic is in `unlockedAspects` from Suit-Up (ticket 01), so a Basic offer is buyable and
+  "gated by the unlocked Aspect" does not exclude it.
+- The earlier wording claimed "§10 items 1–3 resolved"; only items 1 and 2 were, and item 3 (Heroic variants) is now item 1.
+- The glossary's SHIELD Tech entry read as a contradiction ("one-shot … returned after winning" beside "Permanent"): the
+  card is temporary in the campaign sense and `permanent` in game terms, and the entry now says both.
 
 **Still open elsewhere, deliberately**
 

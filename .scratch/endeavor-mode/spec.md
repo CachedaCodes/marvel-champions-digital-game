@@ -23,7 +23,7 @@ The first playable slice covers Suit-Up, the Helicarrier's restock and purchase 
 3. As a player creating a run, I want one Agent to start with Aggression and the other with Protection, so that the initial Aspects follow Suit-Up rules.
 4. As a player creating a run, I want both starting choices to be required before the run is created, so that I cannot leave a half-configured campaign as an active run.
 5. As a player, I want each Agent's initial deck to combine that hero's signature cards with the chosen Endeavor starter package, so that both start with the intended 40-card deck (41 for a hero whose identity set prints 16 cards, as Valkyrie's does).
-6. As a player, I want to edit each Agent's deck using only their signature cards, starter cards and owned Assets, within the game's 40–50 card range and only for Aspects that Agent has unlocked, so that the deck cannot contain cards the Agent does not own or cannot play.
+6. As a player, I want to edit each Agent's deck using only their signature cards, starter cards and owned Assets, within the game's 40–50 card range and only with Basic cards, Aspects that Agent has unlocked, or cards their hero's own deckbuilding rule allows, so that the deck cannot contain cards the Agent does not own or cannot play.
 7. As a player, I want the two Agents' decks to be stored as part of the Endeavor run, so that editing a saved deck elsewhere cannot silently change a campaign in progress.
 8. As a player, I want to see separate XP, unlocked Aspects, General Assets and progression for each Agent, so that I can make decisions for the correct Agent.
 9. As a player, I want the Asset Pool, shop, Influence Deck and Candidate Pool shared by the two Agents, so that campaign resources are not accidentally duplicated per Agent.
@@ -66,7 +66,7 @@ The first playable slice covers Suit-Up, the Helicarrier's restock and purchase 
 37. As a player, I want both Agents to receive the selected modular-set rewards in the Encounter settlement, so that additional challenge is reflected in their XP and Loot.
 38. As an Agent, I want a credited minion defeat to grant that Agent a Loot Drop based on the minion's printed health (2–4: L-1; 5–7: L-2; 8 or more: L-3), so that the game settles the per-Agent reward automatically.
 39. As a player, I want a completed side scheme to grant 50 XP to both Agents, so that the implemented house rule is applied consistently and visibly.
-40. As a player, I want both Agents to receive the loss XP and Loot Drop for the Encounter's difficulty (Standard I: 150 XP/L-2; Standard II: 200 XP/L-3; Expert I: 250 XP/L-4; Expert II and above: 300 XP/L-5), and to be offered one S.H.I.E.L.D. Tech card from the shared display for that Agent's deck, so that a loss still advances the campaign as specified.
+40. As a player, I want both Agents to receive the loss XP and Loot Drop for the Encounter's difficulty (Standard I: 150 XP/L-2; Standard II: 200 XP/L-3; Expert I: 250 XP/L-4; Expert II and above: 300 XP/L-5), and to be offered one SHIELD Tech card from the shared eight-card display for that Agent's deck, so that a loss still advances the campaign as specified.
 41. As a player, I want a lost Encounter not to mark its DZ complete or mark an Influence Slot, so that only a win advances H.E.R.O. progression.
 42. As a player, I want an Aftermath view to itemize each settlement line by its source, so that I can understand the XP, drops and progression awarded.
 43. As a player, I want settlement to commit when I leave the Aftermath view, so that reviewing the result does not award it repeatedly.
@@ -102,7 +102,7 @@ The first playable slice covers Suit-Up, the Helicarrier's restock and purchase 
 - Preserve Asset identity by `(Card Tier, card identity)` so the same card in different Card Tier buckets has independent supply. Copy the companion's 322-entry catalog, quantities, Reward Table, starter packages and existing test expectations into the new package as data/fixtures; resolve its identifiers against game content or explicitly represent a documented legacy/special entry. Do not silently drop entries or make the game depend on the Nuxt application.
 - Include every Reality × DZ record (60 total) in mode data. A coverage check must ensure each catalog entry is either mapped to a game card or explicitly classified as a legacy/special entry, every hero resolves to game content, and each DZ encounter reference resolves to a playable scenario. Only Reality 01 DZ-1 through DZ-3 are available in the first playable slice.
 - Keep the rulebook's 31 Hero Tier assignments. Add every other implemented hero through a curated, reviewed Hero Tier table; do not infer tiers at runtime.
-- Give each Agent a 40-card starting deck — 41 when the hero's identity set prints 16 cards, as Valkyrie's does, because the identity set is mandatory and the package is fixed: hero signature cards plus the fixed 25-card Aggression or Protection starter package. The two starting Aspects must differ as Suit-Up specifies. The run-owned deck is then held to the base game's 40–50 range (RRG v1.8, p. 49) with its identity set mandatory and at most 3 copies of a title. Bought or awarded cards enter General Assets and can be moved into the deck only if the Agent owns them and their Aspect is Basic, one the Agent has unlocked, or one the hero's own deckbuilding rule allows.
+- Give each Agent a 40-card starting deck — 41 when the hero's identity set prints 16 cards, as Valkyrie's does, because the identity set is mandatory and the package is fixed: hero signature cards plus the fixed 25-card Aggression or Protection starter package. The two starting Aspects must differ as Suit-Up specifies. The run-owned deck is then held to the base game's 40–50 range (RRG v1.8, p. 49) with its identity set mandatory and at most 3 copies of a title. Bought or awarded cards enter General Assets and can be moved into the deck only if the Agent owns them and their Aspect is Basic, one the Agent has unlocked, or one the hero's own deckbuilding rule allows; an Asset moved into the deck counts toward that range.
 - The shop has one Tier-B, one Tier-A and one Tier-S space, costs 250/500/1,000 XP, uses an Aspect D6 per space and persists its offers. A Restock does not reserve pool cards; a purchase does. Buying is gated by XP and the Agent's unlocked Aspect.
 - Use one seeded RNG stream per Endeavor run for mode rolls, with each draw recorded by sequence, purpose and result. The game attempt has a deterministic seed stored with its launch configuration.
 - Settle from the game outcome, per-seat minion-defeat summary, completed side schemes, selected modular sets and the DZ record. Settlement is visible as provenance lines and is committed once when the player leaves Aftermath; history must support undoing the latest settlement.
@@ -113,7 +113,7 @@ The first playable slice covers Suit-Up, the Helicarrier's restock and purchase 
 
 ### Rules settled by ticket 02 (2026-12-08)
 
-The three questions that would otherwise have forced a later slice to invent behavior. Printed page numbers are the
+The questions that would otherwise have forced a later slice to invent behavior. Printed page numbers are the
 rulebook's own; the base game's rules come from RRG v1.8 Appendix I.
 
 | Question                              | Source                 | Wording                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Page  |
@@ -132,12 +132,14 @@ rulebook's own; the base game's rules come from RRG v1.8 Appendix I.
    is 40 when the identity set is 15 cards; Valkyrie's identity set prints 16, so her starting deck is 41 — the identity
    set wins over the rulebook's "40", and 41 is legal inside the range. Assets added later may take the deck to 50.
    Because Assets count, an Agent may also remove owned starter cards down to the floor to make room. The identity set
-   never leaves.
+   never leaves. (That removal allowance is the owner's reading of "available to be used in the agents deck", not a
+   quoted sentence.)
 2. **Aspect gating of deck-building.** A card may enter the deck only if its Aspect is Basic, one the Agent has unlocked,
-   or one the hero's own deckbuilding rule allows. Buying stays gated by the unlocked Aspect. This replaces the design
-   document's assumption that buying is gated and deck-building is not. Gamora, Adam Warlock and Spider-Woman keep their
-   printed exceptions; the rulebook's F.A.Q. waives the unlock requirement, not their identity rule.
-3. **SHIELD Tech is in the first slice.** A shared 8-card displayed deck. After a loss each Agent may take one normal Tech
+   or one the hero's own deckbuilding rule allows. Buying stays gated by the Agent's unlocked Aspects (Basic is one of
+   them from Suit-Up). This replaces the design document's assumption that buying is gated and deck-building is not.
+   Gamora, Adam Warlock and Spider-Woman keep their printed exceptions; the rulebook's F.A.Q. waives the unlock
+   requirement, not their identity rule.
+3. **SHIELD Tech is in the first slice.** A shared eight-card Tech display. After a loss each Agent may take one normal Tech
    card into their deck for the next Encounter; a second consecutive loss may flip it to its Enhanced side or swap it from
    the display; a victory returns it. Never more than one per deck, and as a permanent it never counts toward 40–50.
 
@@ -150,7 +152,7 @@ grants in 05, and the Tech state and settlement in 07) are recorded in ticket 02
 - **Primary headless lifecycle integration:** drive the public Endeavor flow from Suit-Up through shop/Loot and DZ selection, build a real game configuration, run a deterministic Encounter through the existing engine test harness, settle its actual outcome/events/summary, persist and reload the run, and assert the resulting Agent state, rewards, progression and history. Cover a victory path through DZ-1 to DZ-3 and Recruit, plus a loss path and per-Agent minion credit. Use fixed seeds so failures reproduce.
 - **Browser acceptance:** one Playwright user journey creates the two-Agent run, visits the Helicarrier, enters an Encounter, sees its Aftermath and returns to the saved run; reload once to verify visible campaign state persists. Assert visible outcomes and navigation, not Lit internals.
 - **Mode data and economy coverage:** exercise the public catalog/data boundary to ensure all 60 DZ records are complete, scenario IDs resolve, all implemented heroes have a curated tier, each Asset identifier is resolved or explicitly classified, pool quantities and bucket identity are preserved, and all supplied companion fixtures for Loot/fallback/shop behavior match.
-- **Rule examples at the run boundary:** verify shop costs and gating, no reservation before purchase, Loot Table and Aspect Roll outcomes, lower-tier fallback and XP Compensation, Shawarma exhaustion, minion health bands, side-scheme house-rule XP, loss rewards, seeded replay, idempotent settlement and undo.
+- **Rule examples at the run boundary:** verify shop costs and gating, no reservation before purchase, Loot Table and Aspect Roll outcomes, lower-tier fallback and XP Compensation, Shawarma exhaustion, minion health bands, side-scheme house-rule XP, loss rewards, the deck's 40–50 range and its Aspect gate, the one-SHIELD-Tech-per-deck cap, seeded replay, idempotent settlement and undo.
 - Prior art is the game's official campaign end-to-end tests, which compose between-game state, build and play a real game, then fold the outcome back into a campaign; the deterministic headless game driver; existing client campaign-service tests; and the client Playwright suite.
 - The two agreed seams are the headless lifecycle integration and one Playwright journey. Do not multiply tests across lower-level implementation seams unless a concrete failure cannot be localized through these boundaries.
 
