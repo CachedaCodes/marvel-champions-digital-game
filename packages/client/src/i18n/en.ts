@@ -3052,6 +3052,8 @@ export const en = {
   "saveData.summary.decks_other": "{count} decks",
   "saveData.summary.campaigns_one": "{count} campaign",
   "saveData.summary.campaigns_other": "{count} campaigns",
+  "saveData.summary.endeavorRuns_one": "{count} Endeavor run",
+  "saveData.summary.endeavorRuns_other": "{count} Endeavor runs",
   "saveData.summary.unlocks": "unlocks and points",
   "saveData.summary.settings": "settings",
   "saveData.summary.nothing": "nothing saved",

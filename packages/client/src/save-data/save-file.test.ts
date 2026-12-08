@@ -89,9 +89,24 @@ describe("summary", () => {
   });
 
   test("an empty file says so", () => {
-    const empty = { exportedAt: 0, appVersion: "x", games: 0, decks: 0, campaigns: 0, unlocks: false, settings: false };
+    const empty = {
+      exportedAt: 0,
+      appVersion: "x",
+      games: 0,
+      decks: 0,
+      campaigns: 0,
+      endeavorRuns: 0,
+      unlocks: false,
+      settings: false,
+    };
     expect(describeSaveFileSummary(empty)).toBe("nothing saved");
     expect(describeSaveFileSummary({ ...empty, campaigns: 1 })).toBe("1 campaign");
+  });
+
+  test("names Endeavor runs where the file holds them", () => {
+    const file = { exportedAt: 0, appVersion: "x", games: 0, decks: 0, campaigns: 0, unlocks: false, settings: false };
+    expect(describeSaveFileSummary({ ...file, endeavorRuns: 1 })).toBe("1 Endeavor run");
+    expect(describeSaveFileSummary({ ...file, endeavorRuns: 3 })).toBe("3 Endeavor runs");
   });
 
   test("names settings where the file holds them", () => {

@@ -35,6 +35,7 @@ describe("Settings' sub-sheets in Spanish", () => {
         games: 2,
         decks: 1,
         campaigns: 0,
+        endeavorRuns: 0,
         unlocks: true,
         settings: false,
         exportedAt: 0,

@@ -47,6 +47,8 @@ export interface SaveFileSummary {
   readonly games: number;
   readonly decks: number;
   readonly campaigns: number;
+  /** Endeavor runs (`mc-endeavor`): the fan-made mode keeps its campaigns apart from the box campaigns. */
+  readonly endeavorRuns: number;
   /** Whether it carries unlock picks and points (`mc-unlocks`). */
   readonly unlocks: boolean;
   /** Whether it carries the player's settings (`mc-settings`). */
@@ -152,6 +154,7 @@ export function saveFileSummaryOf(file: SaveFile): SaveFileSummary {
     games: countOf(file, "mc-saves", "games"),
     decks: countOf(file, "mc-decks", "decks"),
     campaigns: countOf(file, "mc-campaigns", "campaigns"),
+    endeavorRuns: countOf(file, "mc-endeavor", "runs"),
     unlocks: "mc-unlocks" in file.localStorage,
     settings: "mc-settings" in file.localStorage,
   };
@@ -163,6 +166,7 @@ export function describeSaveFileSummary(summary: SaveFileSummary, locale?: strin
     summary.games ? tPlural("saveData.summary.games", summary.games) : null,
     summary.decks ? tPlural("saveData.summary.decks", summary.decks) : null,
     summary.campaigns ? tPlural("saveData.summary.campaigns", summary.campaigns) : null,
+    summary.endeavorRuns ? tPlural("saveData.summary.endeavorRuns", summary.endeavorRuns) : null,
     summary.unlocks ? t("saveData.summary.unlocks") : null,
     summary.settings ? t("saveData.summary.settings") : null,
   ].filter((part): part is string => part !== null);

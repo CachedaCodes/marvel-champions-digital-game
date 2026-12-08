@@ -12,6 +12,7 @@ const summary = (over: Partial<SaveFileSummary>): SaveFileSummary => ({
   games: 0,
   decks: 0,
   campaigns: 0,
+  endeavorRuns: 0,
   unlocks: false,
   settings: false,
   ...over,
