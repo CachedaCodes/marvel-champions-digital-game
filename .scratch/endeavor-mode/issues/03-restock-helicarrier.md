@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 — Create and resume a two-Agent run
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The shared Asset Pool starts with the rulebook's printed catalogue on page 14 - 330 entries and 640 copies,
       every printed header recorded as a checksum (four of them overcount their own lines; see the comment below) - with

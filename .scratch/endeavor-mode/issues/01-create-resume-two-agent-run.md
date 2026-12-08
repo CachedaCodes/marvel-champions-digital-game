@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The Title screen shows an "Endeavor" button directly below "New game" and above "Decks & Collection", in the same tall button shape, filled with the deep blue (`--mc-fill-cost`) and light text; pressing it opens the Endeavor shelf.
 - [x] An Endeavor shelf lets the player create a run or resume an existing run without confusing it with an official box campaign; it shows each run's name, heroes and date, and offers Open and Delete.
