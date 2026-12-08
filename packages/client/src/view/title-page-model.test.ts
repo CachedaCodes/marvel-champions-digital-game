@@ -39,6 +39,7 @@ describe("titlePageInputOf", () => {
   it("lists the menu in reading order, with Campaign alone where the Play online panel stands in", () => {
     expect(keys(titlePageInputOf(facts()))).toEqual([
       "new-game",
+      "endeavor",
       "decks",
       "campaign",
       "extras",
@@ -52,6 +53,15 @@ describe("titlePageInputOf", () => {
     const wide = titlePageInputOf(facts());
     expect(wide.menu.rows.find((row) => row.key === "campaign")!.width).toBe("full");
     expect(wide.promo?.variant).toBe("art");
+    // Endeavor sits directly under New game, in the same tall shape but in the mode's own blue.
+    const rows = wide.menu.rows;
+    expect(rows[rows.findIndex((row) => row.key === "new-game") + 1]!.key).toBe("endeavor");
+    expect(rows.find((row) => row.key === "endeavor")).toMatchObject({
+      kind: "accent",
+      tall: true,
+      display: true,
+      width: "full",
+    });
   });
 
   it("pairs Campaign with a Play online button on a phone, which has no panel, and no top row extras", () => {
@@ -67,7 +77,7 @@ describe("titlePageInputOf", () => {
       "how-to-play",
       "mod-store",
     ]);
-    expect(rows.every((row) => row.key === "new-game" || row.kind === "onInk")).toBe(true);
+    expect(rows.every((row) => row.key === "new-game" || row.key === "endeavor" || row.kind === "onInk")).toBe(true);
     expect(phone.promo).toBeNull();
     expect(phone.icons.buttons.map((button) => button.key)).toEqual([
       "chrome:theme",
@@ -106,6 +116,7 @@ describe("titlePageInputOf", () => {
     expect(rows.find((row) => row.key === "mod-store")!.badge).toBe("2");
     expect(rows.find((row) => row.key === "continue")).toMatchObject({ disabled: true, tall: true, kind: "primary" });
     expect(rows.find((row) => row.key === "new-game")!.disabled).toBe(true);
+    expect(rows.find((row) => row.key === "endeavor")!.disabled).toBe(true);
   });
 
   it("hangs the press glyph under the focused icon and on the notice bar only while they have focus", () => {

@@ -492,6 +492,7 @@ export function titleMenuFocusOrder(input: {
     ...gamesListFocusOrder(input.gameIds ?? [], input.removeConfirm === true),
     ...(input.gamesRow ? ["games-row"] : []),
     "new-game",
+    "endeavor",
     "decks",
     "campaign",
     ...(input.onlinePanel ? [] : ["play-online"]),

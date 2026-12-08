@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
+import { IdbEndeavorStorage } from "../endeavor/idb-endeavor-storage.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { IdbDeckStorage } from "../engine/idb-deck-storage.js";
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
@@ -29,6 +30,7 @@ describe("SAVED_DATABASES", () => {
     await new IdbGameStorage(factory).list();
     await new IdbDeckStorage(factory).list();
     await new IdbCampaignStorage(factory).list();
+    await new IdbEndeavorStorage(factory).list();
 
     const created = await factory.databases();
     expect(created.map((db) => db.name).sort()).toEqual(SAVED_DATABASES.map((db) => db.name).sort());

@@ -112,6 +112,18 @@ describe("mc-button", () => {
     expect(presses()).toBe(1);
     element.remove();
   });
+
+  it("is a mode's accent call to action as kind accent: the deep blue fill with the light ink", async () => {
+    const { element, presses } = await button();
+    element.kind = "accent";
+    element.label = "New run";
+    await element.updateComplete;
+    expect(element.getAttribute("kind")).toBe("accent");
+    element.dispatchEvent(pointer("pointerdown", 10, 10));
+    element.dispatchEvent(pointer("pointerup", 10, 10));
+    expect(presses()).toBe(1);
+    element.remove();
+  });
 });
 
 describe("mc-button tap height", () => {
@@ -131,6 +143,14 @@ describe("mc-button tap height", () => {
     expect(css).toMatch(
       /:host\(\[kind="primary"\]\[display\]\) \.label\s*\{\s*font-size:\s*var\(--mc-primary-label-size,\s*22px\)/,
     );
+  });
+
+  it("draws the accent kind in the deep blue with the light ink, and dims it to paper while unavailable", () => {
+    const css = McButtonStyles.cssText;
+    expect(css).toMatch(
+      /:host\(\[kind="accent"\]\)\s*\{[^}]*--fill:\s*var\(--mc-fill-cost\)[^}]*--ink:\s*var\(--mc-text-paper\)[^}]*--line:\s*var\(--mc-line-cost\)/,
+    );
+    expect(css).toMatch(/\[kind="accent"\]\[disabled\][^}]*--fill:\s*var\(--mc-fill-paper\)/);
   });
 
   it("a compact control opts out with --mc-button-min-height: 0", async () => {

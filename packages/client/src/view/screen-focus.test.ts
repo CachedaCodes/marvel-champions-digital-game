@@ -660,9 +660,10 @@ describe("screen focus routes", () => {
     expect(gamesListFocusOrder([], false)).toEqual([]);
   });
 
-  test("the Title menu (W2's D01) is Continue (when there's one), New game, Decks, Campaign, Extras, Settings, then the footer's Release notes link", () => {
+  test("the Title menu (W2's D01) is Continue (when there's one), New game, Endeavor, Decks, Campaign, Extras, Settings, then the footer's Release notes link", () => {
     expect(titleMenuFocusOrder({ continuable: false })).toEqual([
       "new-game",
+      "endeavor",
       "decks",
       "campaign",
       "play-online",
@@ -678,6 +679,7 @@ describe("screen focus routes", () => {
     expect(titleMenuFocusOrder({ continuable: true })).toEqual([
       "continue",
       "new-game",
+      "endeavor",
       "decks",
       "campaign",
       "play-online",
@@ -767,6 +769,7 @@ describe("screen focus routes", () => {
     expect(titleMenuFocusOrder({ continuable: true, updateActions: ["update-notes", "update-download"] })).toEqual([
       "continue",
       "new-game",
+      "endeavor",
       "decks",
       "campaign",
       "play-online",

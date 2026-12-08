@@ -43,6 +43,15 @@ describe("the tokens stylesheet", () => {
     expect(main.split('import "@mc/ui/tokens.css";')).toHaveLength(2);
     expect(pkg.exports["./tokens.css"]).toBe("./src/shared/styles/tokens.css");
   });
+
+  it("leaves the accent button's deep blue and light ink alone in dark mode, so the pair keeps its contrast", () => {
+    const light = declarationsOf(TOKENS_CSS, ":root");
+    const dark = declarationsOf(TOKENS_CSS, ':root[data-theme="dark"]');
+    expect(light["--mc-fill-cost"]).toBe("#1f5fa8");
+    expect(light["--mc-text-paper"]).toBe("#f4efe3");
+    expect(dark["--mc-fill-cost"]).toBeUndefined();
+    expect(dark["--mc-text-paper"]).toBeUndefined();
+  });
 });
 
 function stylesFiles(dir: string, out: string[] = []): string[] {

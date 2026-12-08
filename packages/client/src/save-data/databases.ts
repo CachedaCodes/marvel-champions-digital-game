@@ -33,6 +33,8 @@ export const SAVED_DATABASES: readonly DatabaseSpec[] = [
   { name: "mc-decks", version: 1, stores: [{ name: "decks", keyPath: "id" }] },
   // `engine/idb-campaign-storage.ts`: campaign runs.
   { name: "mc-campaigns", version: 1, stores: [{ name: "campaigns", keyPath: "id" }] },
+  // `endeavor/idb-endeavor-storage.ts`: Endeavor campaign runs, the mode's own database.
+  { name: "mc-endeavor", version: 1, stores: [{ name: "runs", keyPath: "id" }] },
 ];
 
 /**

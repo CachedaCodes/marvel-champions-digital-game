@@ -265,6 +265,15 @@ export function menuRowsOf(facts: TitleFacts): readonly TitleMenuRow[] {
       size: typeRole.barTitle.size,
       disabled: facts.starting,
     }),
+    // The fan-made mode's own entry: the same tall shape as New game, in the mode's blue (owner decision, 2026-12-08).
+    row("endeavor", t("title.endeavor"), {
+      kind: "accent",
+      tall: true,
+      plain: false,
+      display: true,
+      size: typeRole.barTitle.size,
+      disabled: facts.starting,
+    }),
     row("decks", t("title.decks")),
   );
   // A phone: Campaign and Play online share a row. A wide screen has the Play online panel, and Campaign takes the row.

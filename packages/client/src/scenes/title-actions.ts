@@ -79,6 +79,8 @@ export function titleActionsOf(
   if (save) actions.set("continue", () => host.resume(save));
   actions.set("games-row", host.openGamesList);
   actions.set("new-game", () => newGame(host));
+  // Endeavor: the fan-made mode's own shelf, a screen of its own beside the box campaigns.
+  actions.set("endeavor", goTo(SCENES.endeavorShelf));
   actions.set("decks", goTo(SCENES.decks));
   actions.set("campaign", goTo(SCENES.campaignSaga));
   // "Play online" (#880): an entry point only. Nothing online starts, and nothing is loaded, until its own screen is used.

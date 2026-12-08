@@ -12,7 +12,8 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * its own: the game's focus route (keyboard and pad) presses it through the scene.
  *
  * @element mc-button
- * @attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected)
+ * @attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected) | accent (a
+ *   screen's own colour as a call to action: the deep blue fill with the light ink)
  * @attr selected - The control's on / chosen state.
  * @attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
  * @attr still - No label slide when a glyph makes room (reduced motion).

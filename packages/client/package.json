@@ -42,6 +42,7 @@
     "@lit-labs/signals": "^0.3.0",
     "@mc/cards": "workspace:*",
     "@mc/content": "workspace:*",
+    "@mc/endeavor": "workspace:*",
     "@mc/engine": "workspace:*",
     "@mc/mod-sdk": "workspace:*",
     "@mc/sync-worker": "workspace:*",

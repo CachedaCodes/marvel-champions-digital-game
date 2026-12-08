@@ -1,0 +1,22 @@
+/**
+ * What each Endeavor screen is started with — the contract between screens built by different hands, the way
+ * `scenes/campaign/routes.ts` is the campaign's.
+ *
+ * Every screen loads its own state through `endeavorService()`: the run home is started with a run id, never with a
+ * copy of the record, so a run is read from its one store and never from a stale hand-off.
+ *
+ *   Title ─▶ Shelf ─▶ Suit-Up ─▶ Run home
+ *              ▲                    │
+ *              └────────────────────┘
+ */
+
+/** `/endeavor`. No start data: the shelf is read from storage (the route is `standalone`). */
+export type EndeavorShelfData = Record<string, never>;
+
+/** `/endeavor/suit-up`. No start data: the eight Tier-C heroes come from the package's tier table. */
+export type EndeavorSuitUpData = Record<string, never>;
+
+/** `/endeavor/hub`. The run to show; ticket 3 grows the screen into the Helicarrier without moving the route. */
+export interface EndeavorHubData {
+  readonly runId: string;
+}

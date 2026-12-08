@@ -71,6 +71,9 @@ importers:
       '@mc/content':
         specifier: workspace:*
         version: link:../content
+      '@mc/endeavor':
+        specifier: workspace:*
+        version: link:../endeavor
       '@mc/engine':
         specifier: workspace:*
         version: link:../engine

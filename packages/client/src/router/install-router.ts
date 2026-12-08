@@ -15,6 +15,9 @@ import "../views/cover/mc-cover-route/mc-cover-route.js";
 import "../views/deck-builder/mc-deck-builder-route/mc-deck-builder-route.js";
 import "../views/decks/mc-decks-route/mc-decks-route.js";
 import "../views/dossier/mc-dossier-route/mc-dossier-route.js";
+import "../views/endeavor/mc-endeavor-hub-route/mc-endeavor-hub-route.js";
+import "../views/endeavor/mc-endeavor-shelf-route/mc-endeavor-shelf-route.js";
+import "../views/endeavor/mc-endeavor-suit-up-route/mc-endeavor-suit-up-route.js";
 import "../views/extras/mc-extras-route/mc-extras-route.js";
 import "../views/finale/mc-finale-route/mc-finale-route.js";
 import "../views/frozen-deck/mc-frozen-deck-route/mc-frozen-deck-route.js";
@@ -153,6 +156,9 @@ export function installRouting(
       ["campaign-frozen-deck", () => html`<mc-frozen-deck-route></mc-frozen-deck-route>`],
       ["campaign-deck", () => html`<mc-deck-edit-route></mc-deck-edit-route>`],
       ["campaign-issue", () => html`<mc-issue-route></mc-issue-route>`],
+      ["endeavor", () => html`<mc-endeavor-shelf-route></mc-endeavor-shelf-route>`],
+      ["endeavor-suit-up", () => html`<mc-endeavor-suit-up-route></mc-endeavor-suit-up-route>`],
+      ["endeavor-hub", () => html`<mc-endeavor-hub-route></mc-endeavor-hub-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
   syncCanvas();

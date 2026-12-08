@@ -175,6 +175,16 @@ export const McButtonStyles = css`
     --line: var(--mc-line-red);
   }
 
+  /* The accent call to action: the deep blue fill with the light ink, the one main action of a screen that carries a
+     mode's own colour. Neither the fill nor the paper ink is remapped by dark mode (as with primary's red), so the same
+     pair is drawn on the charcoal ground and on the light one. */
+  :host([kind="accent"]) {
+    --stroke: 3px;
+    --fill: var(--mc-fill-cost);
+    --ink: var(--mc-text-paper);
+    --line: var(--mc-line-cost);
+  }
+
   /* A tab cell in a recessed rail: parchment at rest, the active tab an ink fill (never an underline). */
   :host([kind="rail"]) {
     --stroke: 2px;
@@ -207,6 +217,11 @@ export const McButtonStyles = css`
     --ink: var(--mc-text-ink);
     --line: var(--mc-line-ink);
   }
+  :host([kind="accent"][disabled]) {
+    --fill: var(--mc-fill-paper);
+    --ink: var(--mc-text-ink);
+    --line: var(--mc-line-ink);
+  }
   :host([kind="onInk"][disabled]) {
     --fill: var(--mc-fill-ink);
     --line: var(--mc-line-paper);
@@ -235,6 +250,9 @@ export const McButtonStyles = css`
     :host([kind="primary"]:hover:not([disabled])) {
       --fill: var(--mc-fill-red-deep);
       --line: var(--mc-line-red-deep);
+    }
+    :host([kind="accent"]:hover:not([disabled])) {
+      --fill: color-mix(in srgb, var(--mc-fill-cost) 85%, var(--mc-fill-ink));
     }
     :host([kind="onInk"]:hover:not([disabled])) {
       --fill: var(--mc-fill-red);
