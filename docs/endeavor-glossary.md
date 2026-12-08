@@ -92,9 +92,15 @@ are shuffled back in.
 
 ## Cards and economy
 
-**Asset** — A campaign card a player owns: bought in the shop, won from a Loot Drop, or granted by
-clearance. Distinct from Marvel Champions' card-type vocabulary — an Asset is an _ownership_ relationship
-over a player card, not a card type.
+**Asset** — A campaign card a player owns: dealt with the starter package at **Suit-Up**, bought in the shop,
+won from a Loot Drop, or granted by clearance. Distinct from Marvel Champions' card-type vocabulary — an Asset
+is an _ownership_ relationship over a player card, not a card type.
+
+**Package card** — A card an Agent is dealt with its Aspect's starter package at **Suit-Up**. It is an ordinary
+**Asset** from then on, but it never came out of the **Asset Pool**: the pool keeps its printed quantities, so an
+Agent may own a copy of a title the pool also holds. A package card that leaves the deck stays in **General
+Assets** and is never returned to the pool, because returning it would inflate a supply it was never part of.
+_Avoid_: starter card, free card, basic card.
 
 **Asset Pool** — The campaign's unowned Assets, bucketed by (Aspect, Card Tier, card id). The rulebook gives each
 card one bucket, so the same card in two buckets is two different supplies. Buying, R&D and rewards take an Asset
@@ -110,8 +116,9 @@ pool starts with. The pool's whole supply is the sum of its entries.
 _Distinct from Loot Tier (how good a drop is) and Hero Tier (which heroes can be recruited where)._
 
 **Shop space** — One of the Helicarrier's three offer slots: one Tier-B, one Tier-A, one Tier-S. A space is
-_unrestocked_, _unresolved_ (rolled a 6, waiting for the Agent's choice), _offered_ (it holds an Asset) or
-_empty_ (an Aspect was decided but the pool had no copy to offer). Buying empties it until the next Restock.
+_unrestocked_, _unresolved_ (rolled a 6, waiting for the Agent's choice), _offered_ (it holds an Asset),
+_sold_ (its Asset was bought) or _empty_ (an Aspect was decided but the pool had no copy to offer). A bought
+space stays _sold_ until the next **Restock**.
 
 **Tier fallback** — What an offer does when the bucket its Aspect Roll names has no copies left: it draws from the
 same Aspect one Card Tier down (S→A→B→C, A→B→C, B→C). A fully drained chain leaves the space _empty_ and pays nothing:
@@ -165,7 +172,13 @@ and the top ranks granting a Mastery Unit.
 ## The record
 
 **Run log** — The ordered history of a run: every settled Encounter, every purchase, every roll, each with
-its cause. It is the run's audit trail and what makes a settlement inspectable.
+its cause. It is the run's audit trail and what makes a settlement inspectable. Two records compose it: the
+**Roll** log for draws, and the **Run event** log for what was decided.
+
+**Run event** — One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, and
+(from the settlement ticket on) a settled Encounter. It carries its sequence, when it happened, which Agent and what
+changed.
+_Avoid_: action, command, transaction.
 
 **Roll** — One draw from the run's seeded RNG, recorded with its purpose and result. A run's rolls are
 replayable; a roll is never re-made silently.

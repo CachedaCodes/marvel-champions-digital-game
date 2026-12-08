@@ -129,8 +129,10 @@ packages/endeavor/
                  starterPackages.ts, realities.ts (6 × 10 DZ rows), lootTable.ts, rewards.ts
     run/         EndeavorRun, Agent, AssetPool, Shop, Roll and their storage contract
     rules/       pool.ts (one bucket per card), shop.ts (restock, the Agent's choice,
-                 the tier chain), rolls.ts (the seeded draws and the log), loot,
-                 deck legality, XP, influence, recruit
+                 the tier chain, Buy), rolls.ts (the seeded draws and the log),
+                 deck.ts (the run deck: ownership, moves, legality), events.ts (the
+                 run's decision log), problems.ts (typed refusals), loot, XP,
+                 influence, recruit
     seam/        gameInput.ts (run → CampaignGameInput + seats),
                  settle.ts (finished game → run), resultView.ts (what the client hands in)
   GLOSSARY → ../docs/endeavor-glossary.md (linked, not duplicated)
@@ -191,7 +193,8 @@ launch; only the two highest-tier sets count, per the rulebook.
 
 `EndeavorRun` holds: `schemaVersion`, `modeVersion`, `poolVersion`, `seed`, `agents[2]`,
 `shared { assetPool, shop, rng, rolls }` — built by ticket 03 — and grows with `influenceDeck`,
-`candidatePool`, `achievements`, `realities` (the matrix), `history[]` (settled games) and `status`.
+`candidatePool`, `achievements`, `realities` (the matrix), `history[]` (every purchase and deck move, ticket 04) and
+`status`.
 
 `shared.assetPool` is `{ supplies }` keyed `(aspect, cardTier, cardId)`: **one bucket per card**, which is the
 rulebook's unit and the only key under which a purchase takes exactly one card's copy. `shared.shop` is the three
@@ -199,10 +202,13 @@ spaces keyed by tier, each `unrestocked | unresolved | offered | empty`; `shared
 and `shared.rolls` is the append-only log (`n`, `purpose`, `value`, `result`).
 
 `Agent` holds: `id`, `tier` position and `reality`, `identityCardId`, `deck: DeckContents`,
-`generalAssets: OwnedAsset[]`, `xp`, `unlockedAspects[]`, `clearance: Record<Aspect, rank>`,
-`masteryUnits`, `masteryLoadout`, `shieldTech`.
+`deckAssets: OwnedAsset[]` (the owned Assets in it), `generalAssets: OwnedAsset[]`, `xp`,
+`unlockedAspects[]`, `clearance: Record<Aspect, rank>`, `masteryUnits`, `masteryLoadout`, `shieldTech`.
+The stored `deck` is the identity set plus `deckAssets`, rebuilt after every move, so a game reads one
+`DeckContents` and never derives a deck at play time.
 
-`OwnedAsset` records `(cardTier, cardId)` — the pool bucket identity, so a sold card returns to the right bucket.
+`OwnedAsset` records `(cardTier, cardId, source)`: the pool bucket identity plus where the copy came from
+(`"pool"` or `"package"`), so a sold card returns to the right bucket and a package card never returns to any.
 That is the one idea worth carrying over from the companion's ADR 0004, with the Aspect added: the rulebook assigns
 the bucket, and a card can print in two Aspects.
 
@@ -223,6 +229,9 @@ config, so both halves of the run replay independently.
   the identity set at its printed quantities, at most 3 copies of a title. An Asset in the deck counts toward that
   range, and one in the Agent's inventory does not; the identity set never leaves, and an Agent may remove owned starter
   cards down to the floor to make room (that removal allowance is the owner's reading, not a quoted sentence).
+  **The package is dealt as owned Assets, never taken from the pool** (`source: "package"`, no bucket), so the pool keeps
+  its printed quantities and an Agent may own a title the pool also holds. Every move refuses to leave the deck illegal,
+  so a stored run is always a legal deck.
 - Bought, looted and clearance cards enter **General Assets**; the deck screen moves them between General
   Assets and deck. A card enters the deck only if the Agent owns it and its Aspect is Basic, one the Agent has
   unlocked, or one the hero's own deckbuilding rule allows (Gamora, Adam Warlock and Spider-Woman keep their
@@ -251,21 +260,22 @@ conditional write — a conflict is reported and reloaded, never overwritten.
 
 ### 5.8 UI surface
 
-| Screen                            | Job                                                                 |
-| --------------------------------- | ------------------------------------------------------------------- |
-| Endeavor shelf (`/endeavor`)      | runs: resume, new, export/delete                                    |
-| Suit-Up (`/endeavor/suit-up`)     | two Tier-C heroes, one Aggression + one Protection; creates the run |
-| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the DZ picker       |
-| HERO document (`/endeavor/hero`)  | Reality × Hero-Tier matrix, influence slots, candidates, recruit    |
-| Deck (`/endeavor/deck`)           | signature + starter + owned assets, per Agent                       |
-| Aftermath (`/endeavor/aftermath`) | the provenance screen from §5.3, then back to the hub               |
+| Screen                            | Job                                                                                                                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Endeavor shelf (`/endeavor`)      | runs: resume, new, export/delete                                                                                                                                                                                         |
+| Suit-Up (`/endeavor/suit-up`)     | two Tier-C heroes, one Aggression + one Protection; creates the run                                                                                                                                                      |
+| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the DZ picker                                                                                                                                                            |
+| HERO document (`/endeavor/hero`)  | Reality × Hero-Tier matrix, influence slots, candidates, recruit                                                                                                                                                         |
+| Deck (`/endeavor/deck`)           | one Agent at a time: a tab per Agent, the identity set and owned Assets in the deck, General Assets, a live counted size and one legality line; each row's single Equip/Unequip is dimmed with the package's own refusal |
+| Aftermath (`/endeavor/aftermath`) | the provenance screen from §5.3, then back to the hub                                                                                                                                                                    |
 
 Views follow the existing pattern: `views/<screen>/mc-<screen>-page/**` + a `RouteDef`, with plain-TS
 models in `view/` and colocated tests. The screens are Lit pages over the canvas, like the campaign ones.
 
 ### 5.9 The complete list of files touched outside the package
 
-1. `packages/client/src/router/routes.ts` — the six `RouteDef`s.
+1. `packages/client/src/router/routes.ts` — the Endeavor `RouteDef`s (shelf, Suit-Up, run home, deck; the HERO and
+   Aftermath screens join them as they land).
 2. `packages/client/src/router/install-router.ts` — the page map entries.
 3. `packages/client/src/save-data/databases.ts` — `mc-endeavor`.
 4. `packages/client/src/scenes/keys.ts` — scene keys for the Endeavor screens.
