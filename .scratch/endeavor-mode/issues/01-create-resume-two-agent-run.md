@@ -6,19 +6,19 @@
 
 **Status:** ready-for-agent
 
-- [ ] The Title screen shows an "Endeavor" button directly below "New game" and above "Decks & Collection", in the same tall button shape, filled with the deep blue (`--mc-fill-cost`) and light text; pressing it opens the Endeavor shelf.
-- [ ] An Endeavor shelf lets the player create a run or resume an existing run without confusing it with an official box campaign; it shows each run's name, heroes and date, and offers Open and Delete.
-- [ ] Deleting a run asks for confirmation first; creating another run does not overwrite an existing one.
-- [ ] A run cannot be created until two different Tier-C heroes and one Aggression plus one Protection starting Aspect have been chosen; the create action is unavailable until the choices are valid.
-- [ ] Suit-Up offers exactly the eight Tier-C heroes from the Endeavor rulebook, read from a hero-to-tier table that holds the rulebook's 31 tiered heroes.
-- [ ] Each Agent starts with the chosen hero's signature cards and the matching fixed 25-card starter package, for an initial 40-card deck that passes the game's standard deck validation (all sixteen hero × package combinations).
-- [ ] Each Agent's identity, starting Aspect and deck are owned by the run and do not change if a saved deck is edited elsewhere.
-- [ ] Runs are named automatically from the two heroes and the date.
-- [ ] Opening a run lands on a run home page showing both Agents (hero, Aspect, deck, XP); this page later grows into the Helicarrier.
-- [ ] Runs persist across reloads in their own database, which is registered so runs travel with save-file export/import and device sync like the other stores.
-- [ ] Endeavor screens use English text; a player using Spanish sees English fallback while card names follow the card-language setting.
-- [ ] Blue is the Endeavor accent: one reusable button style in the shared UI package, used for the main action on every Endeavor screen.
-- [ ] A headless lifecycle test verifies Suit-Up output, validation of both starting decks, save, reload, resumption and deletion through the public run boundary.
+- [x] The Title screen shows an "Endeavor" button directly below "New game" and above "Decks & Collection", in the same tall button shape, filled with the deep blue (`--mc-fill-cost`) and light text; pressing it opens the Endeavor shelf.
+- [x] An Endeavor shelf lets the player create a run or resume an existing run without confusing it with an official box campaign; it shows each run's name, heroes and date, and offers Open and Delete.
+- [x] Deleting a run asks for confirmation first; creating another run does not overwrite an existing one.
+- [x] A run cannot be created until two different Tier-C heroes and one Aggression plus one Protection starting Aspect have been chosen; the create action is unavailable until the choices are valid.
+- [x] Suit-Up offers exactly the eight Tier-C heroes from the Endeavor rulebook, read from a hero-to-tier table that holds the rulebook's 31 tiered heroes.
+- [x] Each Agent starts with the chosen hero's signature cards and the matching fixed 25-card starter package, for an initial deck that passes the game's standard deck validation (all sixteen hero × package combinations; every Tier-C hero but Valkyrie is 40 cards, hers is 41 because her kit prints 16).
+- [x] Each Agent's identity, starting Aspect and deck are owned by the run and do not change if a saved deck is edited elsewhere.
+- [x] Runs are named automatically from the two heroes and the date.
+- [x] Opening a run lands on a run home page showing both Agents (hero, Aspect, deck, XP); this page later grows into the Helicarrier.
+- [x] Runs persist across reloads in their own database, which is registered so runs travel with save-file export/import and device sync like the other stores, and are named in the export summary.
+- [x] Endeavor screens use English text; a player using Spanish sees English fallback while card names follow the card-language setting.
+- [x] Blue is the Endeavor accent: one reusable button style in the shared UI package, used for the main action on every Endeavor screen.
+- [x] A headless lifecycle test verifies Suit-Up output, validation of both starting decks, save, reload, resumption and deletion through the public run boundary.
 
 ## Plan
 
@@ -88,3 +88,30 @@ _Decisions below were settled with the owner on 2026-12-08 and are not open for 
 - Asset Pool, shop, Influence Deck and H.E.R.O. progress, and launching a game — tickets 03, 05 and 08.
 - Spanish text for Endeavor screens.
 - Any change to the engine or content packages.
+
+## Comments
+
+### 2026-12-08 — implemented, verified, committed
+
+Four commits on `endeavor`: groundwork, the package, the client screens, and the export-summary fix.
+
+**Verification actually run**
+
+- `typecheck` clean for `@mc/endeavor`, `@mc/ui` and `@mc/client`.
+- `@mc/endeavor`: 22 tests. `@mc/ui`: 609 tests (all 110 files). Client, targeted to the affected surface: 117 tests across the Endeavor service and storage, the three page tests, the shelf and Suit-Up view models, the route table, the Title menu, the saved-databases list, screen focus and the token stylesheet, plus 74 in `save-data`, i18n and the site summary.
+- `oxlint` and `oxfmt --check` clean on everything touched.
+
+**Deliberately not run: the full root `pnpm test`.** It runs every package project in one shared worker pool, and the client alone is 1,880 test files; with 3.3 GB of free RAM this machine froze on it. The affected surface above is covered by targeted runs instead. Re-run the full suite on an idle machine before this branch is pushed.
+
+**Review (self-review against the plan's Brief C)**
+
+- No edits inside `packages/engine` or `packages/content`; the mode rides `CampaignGameInput` and the engine's own `validateDeck`.
+- One upstream divergence in a shared package: a new `accent` button kind in `@mc/ui` (`--mc-fill-cost`), used as the mode's main action.
+- Fixed during review: the save-file summary counted games, decks and campaigns but silently omitted Endeavor runs, so an exported file's one-line description did not mention them. The summary now names them, with plural English text.
+- Kept as written: the three routes are registered in the route table, the page map, the scene keys, the scene table and the scene order; the pages hold no run state (the scene modules own it and go through the service), and no control uses a bare `pointerup`.
+
+**Known edges, not defects**
+
+- The store's `list()` reads every run with `getAll()`: fine at a shelf's scale, worth revisiting if a run ever grows large.
+- `IdbEndeavorStorage` caches its connection and does not reopen on `versionchange`; the same shape the deck and campaign stores use.
+- `/endeavor/hub` is not cold-loadable (it needs a run id), so a bare address falls back to Title, like every other hand-off route.
