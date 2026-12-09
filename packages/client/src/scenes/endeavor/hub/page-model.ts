@@ -25,6 +25,7 @@ import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { encounterNameOf } from "../../../view/endeavor-map-model.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
+  currentAgentLabelOf,
   deckSizeLabelOf,
   deckSizeOf,
   shopBuyLabelOf,
@@ -96,7 +97,7 @@ function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgent
   const hero = heroPictureOf(identity, leases, "tile");
   return {
     agent: agent.id,
-    title: t("endeavor.suitUp.agent", { number: agent.id === "A1" ? 1 : 2 }),
+    title: currentAgentLabelOf(agent.id),
     heroName: identity ? cardDisplayName(identity) : String(agent.identityCardId),
     cardId: String(agent.identityCardId),
     picture:
@@ -143,7 +144,7 @@ function shopSpaceOf(input: {
           label: shopBuyerLabelOf(),
           options: run.agents.map((agent) => ({
             agent: agent.id,
-            label: t("endeavor.suitUp.agent", { number: agent.id === "A1" ? 1 : 2 }),
+            label: currentAgentLabelOf(agent.id),
             selected: agent.id === buyer,
           })),
         }
@@ -178,9 +179,6 @@ function shopModelOf(
     restock: { label: t("endeavor.helicarrier.restock"), glyph },
   };
 }
-
-/** The Agent an AgentId names, as "Agent 1" / "Agent 2". */
-const agentLabelOf = (agent: AgentId): string => t("endeavor.suitUp.agent", { number: agent === "A1" ? 1 : 2 });
 
 /** "Your Choice", for the one space waiting on its Agent; null when none is (or the run moved on under it). */
 function choiceOf(state: EndeavorHubState): EndeavorChoiceModel | null {
@@ -219,7 +217,7 @@ function buyConfirmOf(state: EndeavorHubState): EndeavorBuyConfirmModel | null {
     heading: t("endeavor.helicarrier.buyHeading"),
     body: t("endeavor.helicarrier.buyBody", {
       card: card ? cardDisplayName(card) : String(space.cardId),
-      agent: agentLabelOf(state.buyer[tier]),
+      agent: currentAgentLabelOf(state.buyer[tier]),
       cost: shopCostLabelOf(space.cost),
     }),
     keepLabel: t("endeavor.helicarrier.keepBuy"),

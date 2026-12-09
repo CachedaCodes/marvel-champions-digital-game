@@ -61,6 +61,7 @@ const model = (over: Partial<EndeavorAftermathPageModel> = {}): EndeavorAftermat
     difficulty: "Standard",
     seed: "Seed 12345",
     rolls: "Rolls 9-14",
+    clearedLabel: "Drop Zone cleared",
   },
   agentsHeading: "Agents",
   agents: [
@@ -98,6 +99,7 @@ describe("mc-endeavor-aftermath-page", () => {
     expect(words).toContain("Reality 01 · DZ-1 · Attempt 1");
     expect(words).toContain("Seed 12345");
     expect(words).toContain("Rolls 9-14");
+    expect(words).toContain("Drop Zone cleared");
     expect(words).toContain("0 XP → 250 XP (+250)");
     expect(words).toContain("Med Team (Protection Tier C)");
     expect(words).toContain("5 of 6 drops resolved");

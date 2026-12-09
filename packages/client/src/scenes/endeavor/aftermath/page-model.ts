@@ -267,8 +267,9 @@ export function aftermathPageModelOf(input: {
           rolls: aftermath.rolls
             ? t("endeavor.aftermath.rolls", { from: aftermath.rolls.from, to: aftermath.rolls.to })
             : null,
+          clearedLabel: aftermath.cleared ? t("endeavor.aftermath.cleared") : null,
         }
-      : { name: "", line: "", difficulty: "", seed: "", rolls: null },
+      : { name: "", line: "", difficulty: "", seed: "", rolls: null, clearedLabel: null },
     agentsHeading: t("endeavor.aftermath.agentsHeading"),
     agents: aftermath ? agentsOf(aftermath) : [],
     linesHeading: t("endeavor.aftermath.linesHeading"),

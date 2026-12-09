@@ -311,3 +311,19 @@ What landed, against the plan above:
   pass, both to run on an idle machine before pushing. The spec is written but was not executed in this session.
 - **Unticketed gap, recorded not absorbed:** undo of a settlement (spec story 44). The `settle` event carries every gain
   and every copy it took, so the action is a reversible subtraction, but no ticket owns building it.
+
+### Review fixes (2026-12-09, on top of `a7d3bcc95`)
+
+A read-only review found no blockers and two should-fixes, both taken:
+
+- **The Aftermath now says the Drop Zone is cleared.** `aftermathOf` already carried `cleared`, but no client read it;
+  the encounter card now shows a **Drop Zone cleared** chip, and the page-model test pins the label.
+- **The Playwright journey asserts what it claims.** Its exit check read a stop that is always present (only `disabled`
+  changes), and its title claimed a second-settlement refusal the spec never checked. It now waits for the leave block to
+  disappear, asserts the **Drop Zone cleared** line, drops the unsupported title claim, and after the reload checks the
+  stored run: one `settle` event, no draft, no attempt, and every awarded Asset present in General Assets.
+
+Nits taken: restored `gameOver.campaignMissing`'s em dash, the page-model test asserts the literal "Breakout", the
+aspect validation reuses `POOL_ASPECTS`, the hub's duplicate Agent label now uses `currentAgentLabelOf`, the
+out-of-order refusal says a resolved drop is resolved, four unused i18n keys were removed, and the spec attributes the
+one-tier fallback to the project's reading rather than to a sentence the page does not print.

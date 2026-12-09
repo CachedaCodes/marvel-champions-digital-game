@@ -18,9 +18,7 @@ const stopWithPrefix = async (page: Parameters<typeof routeStops>[0], scene: str
   return keys.find((key) => key.startsWith(prefix)) ?? null;
 };
 
-test("a won Endeavor Encounter settles once, survives a reload, and refuses a second settlement", async ({
-  page,
-}, info) => {
+test("a won Endeavor Encounter settles once and its visible state survives a reload", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "one form factor is enough for the settlement hand-off");
   test.setTimeout(300_000);
   const errors = trackErrors(page);
@@ -113,7 +111,14 @@ test("a won Endeavor Encounter settles once, survives a reload, and refuses a se
     }
     break;
   }
-  await expect(await stopWithPrefix(page, "EndeavorAftermath", "leave")).not.toBeNull();
+  // The exit is open only once nothing is left to answer, and the screen says the Drop Zone is cleared.
+  await waitFor(
+    async () =>
+      (await findVisibleText(page, "Resolve every drop first.", "EndeavorAftermath")).length === 0 ? true : null,
+    "every drop resolved and the exit open",
+    15_000,
+  );
+  expect(await findVisibleText(page, "Drop Zone cleared", "EndeavorAftermath")).not.toHaveLength(0);
   await clickStop(page, "leave", "EndeavorAftermath");
   await waitForScene(page, "EndeavorHub", 30_000);
 
@@ -145,6 +150,31 @@ test("a won Endeavor Encounter settles once, survives a reload, and refuses a se
   const afterReload = (await findVisibleText(page, "XP ", "EndeavorHub")).map((match) => match.text);
   expect(afterReload.filter((line) => /XP 0(?!\d)/.test(line))).toEqual([]);
   expect(await findVisibleText(page, "Helicarrier shop", "EndeavorHub")).not.toHaveLength(0);
+
+  // The stored run tells the same story: one settlement, and neither the draft nor the attempt is left behind.
+  const stored = await page.evaluate(async () => {
+    const mod = await import("/src/endeavor/endeavor-service.ts");
+    const service = mod.endeavorService();
+    const [summary] = await service.listRuns();
+    if (!summary) return null;
+    const run = await service.loadRun(summary.id);
+    if (!run) return null;
+    const settlements = run.history.filter((event: { kind: string }) => event.kind === "settle");
+    const detail = settlements[0]?.detail as { cards?: Record<string, unknown[]> } | undefined;
+    const settledCards = detail?.cards
+      ? Object.values(detail.cards).reduce((count, list) => count + list.length, 0)
+      : 0;
+    return {
+      pendingSettlement: run.pendingSettlement !== null,
+      activeAttempt: run.activeAttempt !== null,
+      settlements: settlements.length,
+      generalAssets: run.agents.reduce((count, agent) => count + agent.generalAssets.length, 0),
+      settledCards,
+    };
+  });
+  expect(stored).toMatchObject({ pendingSettlement: false, activeAttempt: false, settlements: 1 });
+  // Every Asset the settlement awarded is in General Assets after the reload: nothing was lost on the way to storage.
+  expect(stored?.generalAssets).toBe(stored?.settledCards);
 
   expect(errors).toEqual([]);
 });

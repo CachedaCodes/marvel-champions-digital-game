@@ -13,7 +13,6 @@ import {
 } from "@mc/endeavor";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
-import { encounterNameOf } from "../../../view/endeavor-map-model.js";
 import { aftermathPageModelOf, aftermathStateFor, type EndeavorAftermathState } from "./page-model.js";
 
 const ROSTER = tierCHeroesOf();
@@ -97,10 +96,11 @@ describe("the Aftermath page model", () => {
   it("names the Encounter, both Agents' XP, the lines and the six drops", () => {
     const run = withDraft(launchedRun(), [...DRAFT]);
     const model = modelOf(state(run));
-    expect(model.encounter.name).toBe(encounterNameOf("breakout"));
+    expect(model.encounter.name).toBe("Breakout");
     expect(model.encounter.line).toBe("Reality 01 · DZ-1 · Attempt 1");
     expect(model.encounter.difficulty).toBe("Standard");
     expect(model.encounter.rolls).toBe("Rolls 1-4");
+    expect(model.encounter.clearedLabel).toBe("Drop Zone cleared");
     expect(model.agents.map((agent) => agent.title)).toEqual(["Agent 1", "Agent 2"]);
     expect(model.agents[0]!.xp).toBe("0 XP → 200 XP (+200)");
     expect(model.agents[1]!.xp).toBe("0 XP → 250 XP (+250)");

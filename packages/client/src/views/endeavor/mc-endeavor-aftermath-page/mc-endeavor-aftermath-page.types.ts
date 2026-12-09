@@ -20,6 +20,8 @@ export interface EndeavorAftermathEncounterModel {
   readonly seed: string;
   /** "Rolls 9-14", or null when the draft drew nothing. */
   readonly rolls: string | null;
+  /** "Drop Zone cleared", the progression change a settled victory made; null while there is no draft. */
+  readonly clearedLabel: string | null;
 }
 
 /** One Agent's XP around the settlement. */
@@ -42,7 +44,7 @@ export interface EndeavorAftermathLineModel {
   readonly description: string;
   /** "+200 XP" for an XP line; empty for a card. */
   readonly amount: string;
-  /** The card the line names, so its face opens the hover; null when it names none. */
+  /** The card the line names, for a screen that wants to show its face; null when it names none. */
   readonly cardId: string | null;
 }
 

@@ -84,6 +84,11 @@ export const McEndeavorAftermathPageStyles = css`
     outline: 1.5px solid var(--mc-line-ink);
     outline-offset: -1.5px;
   }
+  .fact.cleared {
+    color: var(--mc-text-paper);
+    background: var(--mc-fill-cost);
+    outline-color: var(--mc-fill-cost);
+  }
   .agents {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

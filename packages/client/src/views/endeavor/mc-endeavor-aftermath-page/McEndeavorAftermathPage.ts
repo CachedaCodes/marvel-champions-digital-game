@@ -184,6 +184,7 @@ export class McEndeavorAftermathPage extends LitElement {
           <span class="fact">${m.encounter.difficulty}</span>
           <span class="fact">${m.encounter.seed}</span>
           ${m.encounter.rolls ? html`<span class="fact">${m.encounter.rolls}</span>` : nothing}
+          ${m.encounter.clearedLabel ? html`<span class="fact cleared">${m.encounter.clearedLabel}</span>` : nothing}
         </p>
       </section>
       <p class="section-heading">${m.agentsHeading}</p>

@@ -18,7 +18,7 @@
 import type { CardId } from "@mc/content";
 import { dropZoneOf, type LootTier } from "../data/realities.js";
 import { REWARD_CARD_TIER, needsAspectRoll, rewardTypeOf } from "../data/rewardTable.js";
-import type { CardTier, PoolAspect } from "../data/assetPool.js";
+import { POOL_ASPECTS, type CardTier, type PoolAspect } from "../data/assetPool.js";
 import { SHAWARMA_CARD_ID } from "../data/shawarma.js";
 import type {
   AgentId,
@@ -118,6 +118,9 @@ function orderProblem(drops: readonly SettlementDrop[], n: number): EndeavorProb
   if (!drop) return { code: "unknown_drop", message: `The settlement has no drop ${n}.` };
   const next = nextUnresolved(drops);
   if (next && next.n !== n) {
+    if (drop.state === "resolved") {
+      return { code: "out_of_order", message: `Drop ${n} is already resolved; drop ${next.n} is next.` };
+    }
     return {
       code: "out_of_order",
       message: `Drop ${next.n} (${agentLabelOf(next.agent)}) must be resolved before drop ${n}.`,
@@ -261,14 +264,11 @@ export function nameDropAspect(run: EndeavorRun, n: number, aspect: PoolAspect):
       `Drop ${n} is ${drop.state === "resolved" ? "already resolved" : "not waiting for an Aspect"}.`,
     );
   }
-  if (!ASPECTS.includes(aspect)) {
+  if (!POOL_ASPECTS.includes(aspect)) {
     return refuse("invalid_aspect", `${String(aspect)} is not one of the pool's five Aspects.`);
   }
   return { ok: true, run: withDrop(run, n, (current) => ({ ...current, aspect, state: "card" })) };
 }
-
-/** The five pool Aspects, in the Aspect Roll's order (the values `ASPECT_OF_ROLL` can name). */
-const ASPECTS: readonly PoolAspect[] = ["basic", "protection", "leadership", "aggression", "justice"];
 
 /**
  * Reaches drop `n`. A card drop whose whole fallback chain is empty has nothing to pick, so it resolves as XP
