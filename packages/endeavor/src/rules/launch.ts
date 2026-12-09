@@ -30,7 +30,7 @@ import {
   type PlayModes,
 } from "@mc/content";
 import { nextUint32, validateDeck, type CampaignGameInput, type CampaignSeatInput, type CardPool } from "@mc/engine";
-import { dropZoneOf, type DropZoneRecord, type EndeavorDifficulty } from "../data/realities.js";
+import { ENCOUNTER_MODULAR_SETS, dropZoneOf, type DropZoneRecord, type EndeavorDifficulty } from "../data/realities.js";
 import { ENDEAVOR_MODE_VERSION, type EndeavorAgent, type EndeavorAttempt, type EndeavorRun } from "../run/types.js";
 import { withEvent } from "./events.js";
 import type { EndeavorProblem, LaunchProblemCode } from "./problems.js";
@@ -121,9 +121,10 @@ export function attemptNumberOf(run: EndeavorRun, reality: number, dz: number): 
 
 /**
  * The printed difficulty as the game plays it. `Standard II`/`Expert II` are The Hood's alternative Standard/Expert
- * sets; Heroic I–III map to the engine's heroic level, with the mode's own Heroic difference (only the first player
- * takes the extra cards) still the open question recorded in the design document §10. Reality 01's first three DZs are
- * all Standard, so the slice never reaches a Heroic row.
+ * sets; Heroic I–III are the rulebook's "Heroic Mode (using Expert II)" — expert mode with both alternative sets plus
+ * the engine's heroic level, though the mode's own Heroic difference (only the first player takes the extra cards) is
+ * still the open question recorded in the design document §10. Reality 01's first three DZs are all Standard, so the
+ * slice never reaches a Heroic row.
  */
 export function gameDifficultyOf(difficulty: EndeavorDifficulty): EndeavorGameDifficulty {
   switch (difficulty) {
@@ -140,11 +141,23 @@ export function gameDifficultyOf(difficulty: EndeavorDifficulty): EndeavorGameDi
         difficultySets: { standard: encounterSetId("standard_ii"), expert: encounterSetId("expert_ii") },
       };
     case "heroic-i":
-      return { difficulty: "standard", modes: { heroic: 1 } };
+      return {
+        difficulty: "expert",
+        modes: { expert: true, heroic: 1 },
+        difficultySets: { standard: encounterSetId("standard_ii"), expert: encounterSetId("expert_ii") },
+      };
     case "heroic-ii":
-      return { difficulty: "standard", modes: { heroic: 2 } };
+      return {
+        difficulty: "expert",
+        modes: { expert: true, heroic: 2 },
+        difficultySets: { standard: encounterSetId("standard_ii"), expert: encounterSetId("expert_ii") },
+      };
     case "heroic-iii":
-      return { difficulty: "standard", modes: { heroic: 3 } };
+      return {
+        difficulty: "expert",
+        modes: { expert: true, heroic: 3 },
+        difficultySets: { standard: encounterSetId("standard_ii"), expert: encounterSetId("expert_ii") },
+      };
   }
 }
 
@@ -248,6 +261,17 @@ export function launchCheck(
   const unique = new Set(choice.modularSetIds);
   if (unique.size !== choice.modularSetIds.length) {
     return refuse("modular_mismatch", "A modular set is listed twice.");
+  }
+  // The first-play rule is the printed sets only: a launch must send exactly the encounter's own list (its required
+  // count), never a shorter or different one. The client builds it from the same data; this is the seat-level check.
+  const printed = ENCOUNTER_MODULAR_SETS[choice.scenarioId] ?? [];
+  if (choice.modularSetIds.length !== printed.length || printed.some((id) => !unique.has(id))) {
+    return refuse(
+      "modular_mismatch",
+      `${choice.scenarioId} brings ${printed.length === 0 ? "no modular sets" : printed.join(", ")}; the launch sent ${
+        choice.modularSetIds.length === 0 ? "none" : choice.modularSetIds.join(", ")
+      }.`,
+    );
   }
   if (new Set(choice.rewardModularSetIds).size !== choice.rewardModularSetIds.length) {
     return refuse("modular_mismatch", "A reward set is listed twice.");

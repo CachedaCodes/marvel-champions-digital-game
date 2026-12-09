@@ -217,8 +217,8 @@ the bucket, and a card can print in two Aspects.
 One RNG per run (`shared.rng`, the engine's mulberry32 `RngState`), advanced only by mode rolls, never by the UI.
 Every draw appends `{ n, purpose, value, result }` to `shared.rolls`, and advances the state exactly once —
 including a weighted draw over a single copy. A restock is therefore "rolls 41, 42, 43", inspectable and
-reproducible; the game's own seed is derived per attempt (`seed + attempt`) and stored with the launch
-config, so both halves of the run replay independently.
+reproducible. A launch draws the attempt's seed from the same stream (one `launch:seed:<node id>` roll), stores it on the
+run's `activeAttempt` and in the game's own config, so both halves of the run replay independently.
 
 ### 5.6 Decks and Assets
 

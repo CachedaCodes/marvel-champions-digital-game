@@ -20,10 +20,11 @@ describe("the modular-set checklist", () => {
     ]);
   });
 
-  it("files each checklist set under exactly one tier", () => {
-    const ids = [...MODULAR_SET_TIERS.keys()];
-    expect(new Set(ids).size).toBe(ids.length);
+  it("files each checklist set under exactly one tier, with the checklist's own counts", () => {
     expect(MODULAR_SET_TIERS.size).toBe(47);
+    const counts = { "M-1": 0, "M-2": 0, "M-3": 0, "M-4": 0, "M-5": 0 };
+    for (const tier of MODULAR_SET_TIERS.values()) counts[tier] += 1;
+    expect(counts).toEqual({ "M-1": 7, "M-2": 8, "M-3": 11, "M-4": 11, "M-5": 10 });
     expect(modularTierOf("bomb_scare")).toBe("M-1");
     expect(modularTierOf("exper_weapon")).toBe("M-2");
     expect(modularTierOf("mot")).toBe("M-3");

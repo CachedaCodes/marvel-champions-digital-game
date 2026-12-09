@@ -30,6 +30,7 @@ export { STARTING_ASPECTS, starterPackageOf, type StartingAspect } from "./data/
 export {
   DROP_ZONES,
   ENCOUNTER_GROUPS,
+  ENCOUNTER_MODULAR_SETS,
   INFLUENCE_SLOTS,
   PLAYABLE_DZS,
   PLAYABLE_REALITY,

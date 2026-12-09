@@ -7,6 +7,7 @@
 import type { CardId, DeckContents } from "@mc/content";
 import type { RngState } from "@mc/engine";
 import type { BucketKey, CardTier, PoolAspect } from "../data/assetPool.js";
+import type { EndeavorDifficulty } from "../data/realities.js";
 import type { AssetPool } from "../rules/pool.js";
 import type { StartingAspect } from "../data/starterPackages.js";
 
@@ -167,7 +168,7 @@ export interface EndeavorAttempt {
   readonly dz: number;
   readonly attempt: number;
   readonly scenarioId: string;
-  readonly difficulty: string;
+  readonly difficulty: EndeavorDifficulty;
   readonly modularSetIds: readonly string[];
   readonly rewardModularSetIds: readonly string[];
   readonly seed: number;

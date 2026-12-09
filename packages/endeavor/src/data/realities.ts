@@ -87,8 +87,7 @@ export const PLAYABLE_REALITY: RealityNumber = 1;
 /** The DZs of `PLAYABLE_REALITY` this slice can launch. */
 export const PLAYABLE_DZS: readonly DropZoneNumber[] = [1, 2, 3];
 
-/**
- * The five printed encounter lists (H.E.R.O. document, printed pp. 9A–9B). Names are the document's; the ids are the
+/** The five printed encounter lists (H.E.R.O. document, printed pp. 9A–9B). Names are the document's; the ids are the
  * game's scenarios. Two of the document's lines are printed with their Collector shorthand:
  * "Collector #2: E.T.M." is Escape the Museum and "Collector #1: I.T.M." is Infiltrate the Museum.
  */
@@ -118,6 +117,46 @@ export const ENCOUNTER_GROUPS: Readonly<Record<1 | 2 | 3 | 4 | 5, EncounterGroup
     scenarioIds: ["infiltrate-the-museum", "loki", "nebula", "red-skull", "thanos", "venom-goblin"],
     optionalScenarioIds: ["ronan-the-accuser"],
   },
+};
+
+/**
+ * The modular sets each printed encounter brings (the game's own `Scenario.recommendedModularSetIds`, transcribed here
+ * because the mode package does not read the scenario records). The rulebook's first-play rule is "the recommended
+ * modular sets only", so this is exactly the list a launch must send; where a scenario requires three sets the reward
+ * sets choose two of them. A client data test compares every entry with the app's scenario records, so the two cannot
+ * drift apart.
+ */
+export const ENCOUNTER_MODULAR_SETS: Readonly<Record<string, readonly string[]>> = {
+  // Tier-C influence (DZ-1..3).
+  "risky-business": ["power_drain"],
+  rhino: ["bomb_scare"],
+  breakout: [],
+  "absorbing-man": ["hydra_patrol"],
+  crossbones: ["hydra_assault", "weap_master", "legions_of_hydra"],
+  sandman: ["down_to_earth"],
+  "sinister-six": [],
+  taskmaster: ["weap_master"],
+  "the-hood": [],
+  "brotherhood-of-badoon": ["band_of_badoon"],
+  "ebony-maw": ["armies_of_titan", "black_order"],
+  klaw: ["masters_of_evil"],
+  kang: ["temporal"],
+  ultron: ["under_attack"],
+  venom: ["down_to_earth"],
+  // Tier-B influence (DZ-4..5).
+  "escape-the-museum": ["menagerie_medley"],
+  hela: ["legions_of_hel", "frost_giants"],
+  "mutagen-formula": ["goblin_gimmicks"],
+  mysterio: ["whispers_of_paranoia"],
+  "tower-defense": ["armies_of_titan"],
+  zola: ["under_attack"],
+  "infiltrate-the-museum": ["menagerie_medley"],
+  loki: ["enchantress", "frost_giants"],
+  nebula: ["space_pirates"],
+  "red-skull": ["hydra_assault", "hydra_patrol"],
+  thanos: ["black_order", "children_of_thanos"],
+  "venom-goblin": ["goblin_gear"],
+  "ronan-the-accuser": ["kree_militant"],
 };
 
 /** The encounter group a DZ carries: DZ-1..5 are their own, DZ-6..10 repeat DZ-1..5. */

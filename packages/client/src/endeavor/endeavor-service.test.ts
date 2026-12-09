@@ -1,4 +1,4 @@
-﻿import "fake-indexeddb/auto";
+import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import {

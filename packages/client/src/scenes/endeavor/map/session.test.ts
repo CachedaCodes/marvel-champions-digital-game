@@ -1,5 +1,7 @@
 ﻿import { describe, expect, it } from "vitest";
 import { launchEncounter, suitUp, tierCHeroesOf } from "@mc/endeavor";
+import { MemoryGameStorage } from "../../../engine/game-storage.js";
+import { EngineSessionCore } from "../../../engine/session-core.js";
 import { sessionConfigOf } from "./session.js";
 
 const ROSTER = tierCHeroesOf();
@@ -70,5 +72,20 @@ describe("the launch plan as a SessionConfig", () => {
     );
     if (!launched.ok) throw new Error("unreachable");
     expect("modularSetIds" in sessionConfigOf(launched.plan)).toBe(false);
+  });
+
+  it("builds a real game from the plan, with both granted seats", async () => {
+    const { plan } = launchedRun();
+    const core = new EngineSessionCore({ storage: new MemoryGameStorage(), newId: () => "game-1" });
+    const started = await core.start(sessionConfigOf(plan));
+    const state = started.snapshot.state;
+    expect(state.players).toHaveLength(2);
+    expect(state.step.phase).toBe("setup");
+    expect(state.campaign?.campaignId).toBe("endeavor");
+    expect(state.campaign?.nodeId).toBe(plan.nodeId);
+    // Both seats are the run's own identities, and the game knows the scenario's required sets.
+    expect(state.players.map((player) => String(player.identity.cardId))).toEqual(
+      plan.seats.map((seat) => String(seat.identityCardId)),
+    );
   });
 });

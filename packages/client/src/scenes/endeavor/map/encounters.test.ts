@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DROP_ZONES, MODULAR_SET_TIERS } from "@mc/endeavor";
+import { DROP_ZONES, ENCOUNTER_MODULAR_SETS, MODULAR_SET_TIERS, modularTierOf } from "@mc/endeavor";
 import { POOL_ENCOUNTER_SETS, POOL_SCENARIOS } from "../../../content/pool.js";
 
 /**
@@ -21,6 +21,22 @@ describe("the Reality × DZ data against the app's pools", () => {
   it("resolves every modular set to an encounter set in the pool", () => {
     const missing = [...MODULAR_SET_TIERS.keys()].filter((id) => !sets.has(id));
     expect(missing).toEqual([]);
+  });
+
+  it("keeps every encounter's printed modular list equal to the app's scenario record", () => {
+    for (const [scenarioId, ids] of Object.entries(ENCOUNTER_MODULAR_SETS)) {
+      const scenario = POOL_SCENARIOS.find((candidate) => (candidate.id as string) === scenarioId);
+      expect(scenario, scenarioId).toBeDefined();
+      expect(ids, scenarioId).toEqual(scenario!.recommendedModularSetIds.map(String));
+    }
+  });
+
+  it("gives every printed modular set an Endeavor tier for the playable encounters", () => {
+    const playable = DROP_ZONES.filter((row) => row.playable);
+    const printed = new Set(
+      playable.flatMap((row) => row.scenarioIds.flatMap((id) => ENCOUNTER_MODULAR_SETS[id] ?? [])),
+    );
+    expect([...printed].filter((id) => modularTierOf(id) === null)).toEqual([]);
   });
 
   it("names every encounter of the first playable slice", () => {

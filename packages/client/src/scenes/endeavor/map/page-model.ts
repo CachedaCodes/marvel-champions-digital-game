@@ -9,8 +9,10 @@
 import type { Scenario } from "@mc/content";
 import {
   DROP_ZONES,
+  ENCOUNTER_MODULAR_SETS,
   REALITIES,
   dropZoneOf,
+  influenceTierOf,
   launchCheck,
   modularTierOf,
   rewardModularSetsOf,
@@ -38,13 +40,14 @@ import type {
 } from "../../../views/endeavor/mc-endeavor-map-page/mc-endeavor-map-page.types.js";
 import type { HintGlyph } from "@mc/ui";
 
-/** The band order and width of the four Hero-Tier columns over the ten DZ columns. */
-const TIER_BANDS: readonly { tier: "C" | "B" | "A" | "S"; span: number }[] = [
-  { tier: "C", span: 3 },
-  { tier: "B", span: 2 },
-  { tier: "A", span: 3 },
-  { tier: "S", span: 2 },
-];
+/** The band order and width of the four Hero-Tier columns over the ten DZ columns, read from the same tier rule. */
+const ALL_DZ = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const TIER_BANDS: readonly { tier: "C" | "B" | "A" | "S"; span: number }[] = (["C", "B", "A", "S"] as const).map(
+  (tier) => ({
+    tier,
+    span: ALL_DZ.filter((dz) => influenceTierOf(dz) === tier).length,
+  }),
+);
 
 /** What the map holds while its screen is open. */
 export interface EndeavorMapScreenState {
@@ -84,8 +87,7 @@ function scenarioOf(id: string): Scenario | undefined {
 /** The sets the scenario brings, in its printed order: what is in play for that encounter. */
 export function modularSetIdsOf(scenarioId: string | null): readonly string[] {
   if (scenarioId === null) return [];
-  const scenario = scenarioOf(scenarioId);
-  return scenario === undefined ? [] : scenario.recommendedModularSetIds.map(String);
+  return ENCOUNTER_MODULAR_SETS[scenarioId] ?? [];
 }
 
 /** The default reward sets for an encounter: the two highest M tiers, per the spec's automatic reading. */
@@ -156,7 +158,10 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
   const launchable = check?.ok === true && !state.launching;
 
   return {
-    heading: t("endeavor.map.dialogHeading", { reality: open.reality, dz: open.dz }),
+    heading: t("endeavor.map.dialogHeading", {
+      reality: String(open.reality).padStart(2, "0"),
+      dz: open.dz,
+    }),
     difficulty: endeavorDifficultyLabelOf(row.difficulty),
     reward: dzRewardLabelOf(row),
     encountersHeading: t("endeavor.map.encounters"),

@@ -117,7 +117,13 @@ describe("the Spanish terms follow the official guide", () => {
 
   it("leaves nothing of the app text in English: every key the English has, the Spanish has", async () => {
     const { en } = await import("./en.js");
-    const missing = Object.keys(en).filter((key) => (es as Record<string, string | undefined>)[key] === undefined);
+    // Endeavor's screens are English-only by the owner's decision (2026-12-08): the mode is fan-made and not a
+    // translated product, so its keys are the one sanctioned gap. Every other key still has to be translated.
+    const isEndeavorKey = (key: string): boolean =>
+      key.startsWith("endeavor.") || key === "title.endeavor" || key.startsWith("saveData.summary.endeavorRuns");
+    const missing = Object.keys(en).filter(
+      (key) => (es as Record<string, string | undefined>)[key] === undefined && !isEndeavorKey(key),
+    );
     expect(missing).toEqual([]);
   });
 });

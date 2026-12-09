@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+﻿// @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import { findAll, mount, stopsOf, wordsOf } from "../../../../components/campaign/test-support.js";
@@ -31,7 +31,7 @@ const cells = (reality: number) =>
   });
 
 const dialog = (over: Partial<EndeavorLaunchDialogModel> = {}): EndeavorLaunchDialogModel => ({
-  heading: "Reality 1 · DZ-2",
+  heading: "Reality 01 · DZ-2",
   difficulty: "Standard",
   reward: "250 XP · L-2 · L-2 · L-1",
   encountersHeading: "Encounter",
@@ -137,7 +137,7 @@ describe("mc-endeavor-map-page", () => {
     expect(stops).toContain("reward:hydra_assault");
     expect(stops).toContain("launch");
     expect(stops).toContain("close-map");
-    expect(wordsOf(el)).toContain("Reality 1 · DZ-2");
+    expect(wordsOf(el)).toContain("Reality 01 · DZ-2");
     expect(wordsOf(el)).toContain("250 XP · L-2 · L-2 · L-1");
     expect(wordsOf(el)).toContain("Tier M-2");
     expect(wordsOf(el)).toContain("Every printed set is in play.");

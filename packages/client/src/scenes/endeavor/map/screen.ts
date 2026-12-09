@@ -59,6 +59,7 @@ export function startEndeavorMapScreen(
 
   /** Opens a playable DZ with its first printed encounter and the two highest reward sets preselected. */
   const openDz = (reality: number, dz: number): void => {
+    if (state.launching) return;
     const row = dropZoneOf(reality, dz);
     if (!row || !row.playable) return;
     const first = row.scenarioIds[0] ?? row.optionalScenarioIds[0] ?? null;
@@ -71,6 +72,7 @@ export function startEndeavorMapScreen(
 
   /** Chooses an encounter of the open DZ; its modular sets and their default rewards follow. */
   const pickEncounter = (scenarioId: string): void => {
+    if (state.launching) return;
     const open = state.openDz;
     const row = open === null ? undefined : dropZoneOf(open.reality, open.dz);
     if (!row || (!row.scenarioIds.includes(scenarioId) && !row.optionalScenarioIds.includes(scenarioId))) return;
@@ -86,6 +88,7 @@ export function startEndeavorMapScreen(
    * rulebook rewards "2 of those sets".
    */
   const toggleRewardSet = (setId: string): void => {
+    if (state.launching) return;
     const inPlay = modularSetIdsOf(state.encounterId);
     if (inPlay.length <= 2 || !inPlay.includes(setId)) return;
     const selected = state.rewardSetIds;
@@ -100,6 +103,7 @@ export function startEndeavorMapScreen(
   };
 
   const close = (): void => {
+    if (state.launching) return;
     state.openDz = null;
     state.encounterId = null;
     state.rewardSetIds = [];
@@ -125,6 +129,11 @@ export function startEndeavorMapScreen(
     const stop = (message: string): void => {
       launching = false;
       state.launching = false;
+      // The dialog covers the page, so an error behind it would never be read: close it and let the page say what
+      // happened. The choice is not lost from the record (a refused launch wrote nothing; a conflict reloaded the run).
+      state.openDz = null;
+      state.encounterId = null;
+      state.rewardSetIds = [];
       if (!host.alive) return;
       state.error = message;
       host.draw();
@@ -168,8 +177,18 @@ export function startEndeavorMapScreen(
       );
       return;
     }
-    const accepted = await go(SCENES.setupDeal);
-    if (!accepted && host.alive) stop(t("endeavor.map.launchFailed"));
+    if (await go(SCENES.setupDeal)) return;
+    if (!host.alive) return;
+    // The game is already running, so the only safe outcomes are the board or a message: never a second seed.
+    if (await go(SCENES.board)) return;
+    if (!host.alive) return;
+    launching = false;
+    state.launching = false;
+    state.openDz = null;
+    state.encounterId = null;
+    state.rewardSetIds = [];
+    state.error = t("endeavor.map.launchFailed");
+    host.draw();
   };
 
   const heard = (detail: EndeavorMapEvent): void => {

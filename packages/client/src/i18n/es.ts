@@ -271,6 +271,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "gameOver.noTurningPoint": "Nada en el registro destacó como punto de inflexión.",
   "gameOver.derived": "Sacado del registro de la partida, sin usar información oculta",
   "gameOver.continueCampaign": "Continuar la campaña ▸",
+  "gameOver.continueEndeavor": "Continuar la partida de Endeavor ▸",
   "gameOver.setupMissing": "la configuración de esta partida no está disponible",
   "gameOver.campaignMissing":
     "No se encontró esta campaña: puede que se haya abandonado o que se hayan borrado sus datos.",

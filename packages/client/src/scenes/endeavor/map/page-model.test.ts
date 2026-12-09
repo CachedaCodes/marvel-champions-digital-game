@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { suitUp, tierCHeroesOf } from "@mc/endeavor";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
 import { defaultRewardSetIdsOf, mapPageModelOf, mapStateFor, modularSetIdsOf } from "./page-model.js";
@@ -70,7 +70,7 @@ describe("the Reality map", () => {
   it("opens a DZ with its first encounter and its printed modular sets", () => {
     const model = mapPageModelOf({ frame, state: openState(), glyph: null });
     const dialog = model.dialog!;
-    expect(dialog.heading).toBe("Reality 1 · DZ-1");
+    expect(dialog.heading).toBe("Reality 01 · DZ-1");
     expect(dialog.difficulty).toBe("Standard");
     expect(dialog.encounters.map((option) => option.name)).toEqual(["Risky Business", "Rhino", "Breakout"]);
     expect(dialog.encounters.find((option) => option.selected)?.id).toBe("rhino");
@@ -108,9 +108,7 @@ describe("the Reality map", () => {
       "hydra_assault",
       "legions_of_hydra",
     ]);
-    expect(dialog.modularHint).toBe(
-      "Every printed set is in play. Up to two pay Endeavor rewards; the highest tiers are chosen for you.",
-    );
+    expect(dialog.modularHint).toBe("Every printed set is in play. Up to two pay Endeavor rewards.");
   });
 
   it("dims Launch with the package's own refusal when no encounter is chosen", () => {

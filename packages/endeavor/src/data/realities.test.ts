@@ -76,6 +76,22 @@ describe("the 60 Reality × DZ rows", () => {
     expect(isPlayableDropZone(1, 4)).toBe(false);
     expect(isPlayableDropZone(2, 1)).toBe(false);
   });
+
+  it("repeats each Reality's DZ-6..10 row as the next Reality's DZ-1..5, as the chart prints it", () => {
+    // The chart's vertical arrows: Reality 01's Standard II block is Reality 02's Standard II block, and so on down
+    // the page. Only Reality 06's Heroic III block has no successor.
+    for (let reality = 1; reality < 6; reality++) {
+      for (let dz = 1; dz <= 5; dz++) {
+        const upper = dropZoneOf(reality, dz + 5)!;
+        const lower = dropZoneOf(reality + 1, dz)!;
+        expect({ xp: lower.xp, difficulty: lower.difficulty, loot: lower.loot }, `${reality}+/${dz}`).toEqual({
+          xp: upper.xp,
+          difficulty: upper.difficulty,
+          loot: upper.loot,
+        });
+      }
+    }
+  });
 });
 
 describe("the printed encounter lists", () => {
@@ -121,8 +137,17 @@ describe("the influence columns", () => {
     for (const tier of ["C", "B", "A", "S"] as const) {
       expect(INFLUENCE_SLOTS.filter((slot) => slot.tier === tier).map((slot) => slot.slot)).toEqual([1, 2, 3]);
     }
+    // The slot list and the DZ tier rule are two statements of one fact: every DZ belongs to a slot of its own tier,
+    // and the middle B/S slots deliberately accept two DZs. A slot that named DZ-6 under Tier B would fail here.
+    for (const slot of INFLUENCE_SLOTS) {
+      for (const dz of slot.dzs) expect(influenceTierOf(dz)).toBe(slot.tier);
+    }
     for (let dz = 1; dz <= 10; dz++) {
-      expect(influenceTierOf(dz as DropZoneNumber)).toBe(dz <= 3 ? "C" : dz <= 5 ? "B" : dz <= 8 ? "A" : "S");
+      const slots = INFLUENCE_SLOTS.filter((slot) => slot.dzs.includes(dz as DropZoneNumber));
+      expect(slots.length, `DZ-${dz}`).toBeGreaterThanOrEqual(1);
+      expect(new Set(slots.map((slot) => slot.tier)), `DZ-${dz}`).toEqual(
+        new Set([influenceTierOf(dz as DropZoneNumber)]),
+      );
     }
   });
 

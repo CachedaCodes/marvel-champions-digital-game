@@ -37,12 +37,14 @@ _Ticket 05 has no plan section of its own in the tracker (01–04 do); this reco
 
 - **Only Reality 01 DZ-1..3 launch.** Every row is data; `playable` is true only for those three. The map draws the
   rest dimmed with "Not in this build", so the full campaign is visible without offering a game the slice cannot run.
-- **The printed modular sets are all in play.** A scenario's `recommendedModularSetIds` are its required picks (the
-  game's own `modularSetCount` matches them for every DZ-1..3 encounter). Endeavor rewards "up to 2 sets": the two
-  highest M tiers are the default (`rewardModularSetsOf`), and when an encounter brings three (Crossbones) the dialog
-  lets the player swap which pair counts. All printed sets still go to the game.
+- **The printed modular sets are all in play.** A launch sends exactly the encounter's printed list
+  (`ENCOUNTER_MODULAR_SETS`, equal to the scenario's `recommendedModularSetIds`, which match the game's own
+  `modularSetCount` for every DZ-1..3 encounter). Endeavor rewards "up to 2 sets": the two highest M tiers are the
+  default (`rewardModularSetsOf`), and when an encounter brings three (Crossbones) the dialog lets the player swap which
+  pair counts.
 - **Heroic is data-only.** The mode's Heroic differs from the engine's official rule (design doc §10). Reality 01 is
-  all Standard, so `gameDifficultyOf` maps the labels for completeness but no Heroic row is reachable in this slice.
+  all Standard, so `gameDifficultyOf` maps Heroic I–III as Expert II plus the heroic level (the rulebook's own "Heroic
+  Mode (using Expert II)") but no Heroic row is reachable in this slice.
 
 ### Shape of the change
 
@@ -86,3 +88,32 @@ level with the mode's own Heroic difference still open.
 **Deliberately not in this ticket:** the Aftermath fold (06), which is why a finished Endeavor game currently returns to
 the run home; SHIELD Tech grants (07); H.E.R.O. progression and Recruit (08); and unlocking Aspects. The Heroic rows
 are data-only until §10's discrepancy is settled.
+
+### Review fixes (2026-12-09, on top of `31848391d`)
+
+A read-only review found no blockers and these should-fixes, all taken:
+
+- **Run-scoped node ids.** `nodeId` is now `<run id>/R-01/DZ-1/1`, not `R-01/DZ-1/1`: two runs both launching their
+  first attempt at the same DZ would otherwise share one key and Game over could settle the wrong run.
+- **Heroic uses Expert II.** `gameDifficultyOf` now maps Heroic I–III to expert mode with Standard II and Expert II
+  plus the heroic level, per the rulebook's "Heroic Mode (using Expert II)"; the mode's own Heroic variant stays the
+  open §10 question.
+- **Modular sets are validated by the package.** `ENCOUNTER_MODULAR_SETS` transcribes each printed encounter's sets,
+  `launchCheck` requires exactly that list, and the map reads the same data. A client test keeps it equal to the app's
+  scenario records. (A missing/extra set would have been refused by the game builder _after_ the attempt was saved.)
+- **Errors are visible.** A launch failure closes the dialog before saying so (the dialog covered the error line);
+  launch controls ignore input while a launch is in flight; after a started game, a refused navigation tries the board
+  instead of re-enabling Launch.
+- **i18n parity.** `gameOver.continueEndeavor` is translated; the parity test now exempts Endeavor's own keys by the
+  owner's English-only decision, so the suite is green instead of 139 keys red.
+- **Tests strengthened.** A real `EngineSessionCore` game is built from the plan (both seats, granted copies, campaign
+  context); the chart's 25 "Reality R DZ+5 = Reality R+1 DZ" pairs are asserted; every playable encounter's printed
+  sets are checked against the pool and the M-tier checklist; the influence slots are cross-checked against
+  `influenceTierOf`; and the screen's conflict/failed-start paths are still covered.
+- **Small corrections:** `EndeavorAttempt.difficulty` is the printed union rather than `string`; the dialog heading pads
+  Reality to `01`; the intro no longer hardcodes which DZs are playable; the hint no longer claims the highest tiers stay
+  chosen after a swap; dead keys were removed; `runForNode` uses one pass over storage; `ENDEAVOR_CAMPAIGN_ID` replaced
+  the literal; BOMs and the `/endeavor/map` cold-start case were fixed.
+
+Left as a deliberate choice: a new launch replaces the run's `activeAttempt` (one local session, one game at a time),
+so the previous attempt is abandoned rather than settled; ticket 06 settles the latest.

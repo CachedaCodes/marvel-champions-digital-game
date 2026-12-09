@@ -10,6 +10,7 @@ import {
   ENDEAVOR_MODE_VERSION,
   ENDEAVOR_RECORD_SCHEMA,
   MemoryEndeavorStorage,
+  runForNode,
   suitUp,
   type EndeavorPutOutcome,
   type EndeavorRun,
@@ -131,11 +132,17 @@ export class EndeavorService {
    * ticket 06 settles the run it finds and clears the attempt.
    */
   async runForNode(nodeId: string): Promise<EndeavorRun | null> {
-    for (const summary of await this.listRuns()) {
-      const run = await this.loadRun(summary.id);
-      if (run?.activeAttempt?.nodeId === nodeId) return run;
+    const current: EndeavorRun[] = [];
+    for (const summary of await this.#storage.list()) {
+      const run = await this.#storage.load(summary.id);
+      if (run === null) continue;
+      if (!isCurrentRun(run)) {
+        await this.#discard(summary.id);
+        continue;
+      }
+      current.push(run);
     }
-    return null;
+    return runForNode(current, nodeId);
   }
 
   /** Deletes a run this build cannot read. A delete that fails leaves the row for its next read to try again. */

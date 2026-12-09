@@ -160,7 +160,7 @@ describe("the Reality map screen", () => {
     press({ type: "open-dz", reality: 1, dz: 2 });
     await flush();
     const dialog = model().dialog!;
-    expect(dialog.heading).toBe("Reality 1 · DZ-2");
+    expect(dialog.heading).toBe("Reality 01 · DZ-2");
     expect(dialog.encounters.find((option) => option.selected)?.id).toBe("absorbing-man");
     expect(dialog.launch.enabled).toBe(true);
     expect(h.saves).toEqual([]);

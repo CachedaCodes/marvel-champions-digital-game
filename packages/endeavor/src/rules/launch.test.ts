@@ -1,6 +1,7 @@
 ﻿import { describe, expect, it } from "vitest";
 import { cardId, type CardId } from "@mc/content";
 import { ASSET_POOL_ENTRIES } from "../data/assetPool.js";
+import { ENCOUNTER_MODULAR_SETS } from "../data/realities.js";
 import { tierCHeroesOf } from "../data/heroTiers.js";
 import { suitUp } from "../run/suitUp.js";
 import type { EndeavorAgent, EndeavorRun } from "../run/types.js";
@@ -51,6 +52,18 @@ const RHINO = {
   rewardModularSetIds: ["bomb_scare"],
 } as const;
 
+/** A legal choice for a playable encounter: the printed sets, the first two counted as rewards. */
+function choiceFor(dz: 1 | 2 | 3, scenarioId: string, rewardModularSetIds?: readonly string[]) {
+  const modularSetIds = ENCOUNTER_MODULAR_SETS[scenarioId] ?? [];
+  return {
+    reality: 1,
+    dz,
+    scenarioId,
+    modularSetIds,
+    rewardModularSetIds: rewardModularSetIds ?? modularSetIds.slice(0, 2),
+  };
+}
+
 describe("node ids and attempts", () => {
   it("names the attempt the way the campaign input does", () => {
     expect(nodeIdOf("run-1", 1, 2, 3)).toBe("run-1/R-01/DZ-2/3");
@@ -88,27 +101,25 @@ describe("the printed difficulty", () => {
       modes: { expert: true },
       difficultySets: { standard: "standard_ii", expert: "expert_ii" },
     });
-    expect(gameDifficultyOf("heroic-i").modes).toEqual({ heroic: 1 });
-    expect(gameDifficultyOf("heroic-ii").modes).toEqual({ heroic: 2 });
-    expect(gameDifficultyOf("heroic-iii").modes).toEqual({ heroic: 3 });
-    expect(gameDifficultyOf("heroic-iii").difficulty).toBe("standard");
+    expect(gameDifficultyOf("heroic-i")).toEqual({
+      difficulty: "expert",
+      modes: { expert: true, heroic: 1 },
+      difficultySets: { standard: "standard_ii", expert: "expert_ii" },
+    });
+    expect(gameDifficultyOf("heroic-ii").modes).toEqual({ expert: true, heroic: 2 });
+    expect(gameDifficultyOf("heroic-iii").modes).toEqual({ expert: true, heroic: 3 });
+    // The rulebook's "Heroic Mode (using Expert II)": Heroic is Expert II plus the heroic level, never plain Standard.
+    expect(gameDifficultyOf("heroic-iii").difficulty).toBe("expert");
+    expect(gameDifficultyOf("heroic-iii").difficultySets).toEqual({ standard: "standard_ii", expert: "expert_ii" });
   });
 });
 
 describe("launchCheck", () => {
   it("accepts Reality 01 DZ-1..3", () => {
     const run = aRun();
-    for (const dz of [1, 2, 3]) {
-      const scenario = dz === 1 ? "rhino" : dz === 2 ? "crossbones" : "klaw";
-      const check = launchCheck(run, {
-        ...RHINO,
-        dz,
-        scenarioId: scenario,
-        modularSetIds: [],
-        rewardModularSetIds: [],
-      });
-      expect(check, `DZ-${dz}`).toEqual({ ok: true });
-    }
+    expect(launchCheck(run, choiceFor(1, "rhino"))).toEqual({ ok: true });
+    expect(launchCheck(run, choiceFor(2, "absorbing-man"))).toEqual({ ok: true });
+    expect(launchCheck(run, choiceFor(3, "klaw"))).toEqual({ ok: true });
   });
 
   it("refuses a DZ the chart does not print, and one the slice cannot run", () => {
@@ -135,7 +146,20 @@ describe("launchCheck", () => {
       problems: [{ code: "unknown_encounter" }],
     });
     // Klaw is a DZ-3 encounter, and DZ-3 is playable.
-    expect(launchCheck(aRun(), { ...RHINO, dz: 3, scenarioId: "klaw" })).toEqual({ ok: true });
+    expect(launchCheck(aRun(), choiceFor(3, "klaw"))).toEqual({ ok: true });
+  });
+
+  it("refuses a modular list that is not the encounter's own printed list", () => {
+    const run = aRun();
+    // Crossbones brings three sets; a Rhino launch's one is not one of them.
+    expect(
+      launchCheck(run, { ...choiceFor(2, "crossbones"), modularSetIds: ["bomb_scare"], rewardModularSetIds: [] }),
+    ).toMatchObject({ ok: false, problems: [{ code: "modular_mismatch" }] });
+    // A shorter list is refused too: the game's own modular count would refuse it after the attempt was saved.
+    expect(launchCheck(run, { ...choiceFor(1, "rhino"), modularSetIds: [], rewardModularSetIds: [] })).toMatchObject({
+      ok: false,
+      problems: [{ code: "modular_mismatch" }],
+    });
   });
 
   it("refuses duplicate modular sets, a reward set out of play, and more than two reward sets", () => {
@@ -150,10 +174,7 @@ describe("launchCheck", () => {
     });
     expect(
       launchCheck(run, {
-        ...RHINO,
-        dz: 2,
-        scenarioId: "crossbones",
-        modularSetIds: ["hydra_assault", "weap_master", "legions_of_hydra"],
+        ...choiceFor(2, "crossbones"),
         rewardModularSetIds: ["hydra_assault", "weap_master", "legions_of_hydra"],
       }),
     ).toMatchObject({ ok: false, problems: [{ code: "too_many_reward_sets" }] });
@@ -163,7 +184,7 @@ describe("launchCheck", () => {
 describe("the launch itself", () => {
   it("seats both Agents with their run decks and carries the DZ, campaign context and seed", () => {
     const run = aRun(77);
-    const launched = launchEncounter(run, { ...RHINO, dz: 2, scenarioId: "crossbones" }, NOW, undefined);
+    const launched = launchEncounter(run, choiceFor(2, "crossbones"), NOW, undefined);
     expect(launched.ok).toBe(true);
     if (!launched.ok) return;
     const { plan } = launched;
