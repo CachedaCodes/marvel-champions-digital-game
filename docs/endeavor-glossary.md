@@ -38,6 +38,11 @@ added to it, and a difficulty. Winning it completes the Drop Zone.
 attempt is settled separately. The run stores the attempt it is waiting on (`activeAttempt`), whose node id
 (`R-01/DZ-2/1`) is what a finished game carries back.
 
+**Void Encounter** — An Attempt that ended without a result: a concession, or a game the players left. It is
+released with no XP, no Loot, no **SHIELD Tech**, and marks no Drop Zone; it is recorded so the run's history
+names every Attempt. Not a loss: it neither pays the **Loss row** nor advances the consecutive-loss count.
+_Avoid_: abandoned, cancelled, forfeit.
+
 **Reward set** — Among the modular sets an Encounter brings, the (up to) two whose M tiers pay Endeavor
 rewards. They default to the two highest tiers; where an Encounter brings three the player chooses another pair.
 Every printed set is still in the game: the reward set decides pay, never play.
@@ -54,6 +59,11 @@ per Reality; a recruited hero is locked to one.
 list of Encounters plus a difficulty plus a reward row. _Not_ a mission, a level or a scenario: it is a
 place on the map, and it may be cleared more than once.
 _Avoid_: "mission" (used loosely in the mode's prose, but it names the same thing as an Encounter).
+
+**Loss row** — What a lost Encounter pays both Agents, by the Encounter's difficulty: Standard I 150 XP/L-2,
+Standard II 200/L-3, Expert I 250/L-4, Expert II and every Heroic 300/L-5. It is additional to the **SHIELD
+Tech** card, and a loss completes no Drop Zone.
+_Avoid_: defeat compensation, consolation.
 
 **Reward row** — The XP and three Loot Tiers a Drop Zone pays when cleared. DZ-6/1 … DZ-10/5 are
 equivalence notations between adjacent Realities (the same villains and the same rewards), **not** hybrid
@@ -132,6 +142,11 @@ XP Compensation belongs to Loot Drops, and paying it here would mint XP from a f
 **Restock** — Refilling the three shop spaces. Carries no XP cost (the rulebook prices only Buy, Sell, Learn and
 R&D); one D6 per space decides the offered Aspect; a 6 leaves the space to the Agent's choice.
 
+**Debrief** — The step between Encounters, just before the next mission, where the Helicarrier's shop is reset:
+after a won Encounter the **Restock** is owed, after a lost one the Agents choose whether to reset it. It is
+not the **Aftermath**, which is the settlement screen a finished Encounter opens.
+_Avoid_: reset, downtime, "post-game".
+
 **Aspect Roll** — The D6 that decides an offered Asset's Aspect: 1 Basic, 2 Protection, 3 Leadership,
 4 Aggression, 5 Justice, 6 the Agent's choice.
 
@@ -172,6 +187,17 @@ shared display holds all eight; each Agent may take one into their deck for the 
 consecutive loss may upgrade it to its Enhanced side or swap it for another from the display, and no deck ever
 holds more than one.
 
+**Tech display** — The Helicarrier's shared row of the eight **SHIELD Tech** cards. It is never consumed: a
+card is either in the display or in one Agent's deck, and the two Agents can never hold the same one, so it is
+tracked by what each Agent holds rather than by a stored list. Taking one is a loss-time choice, not a
+purchase, so it carries no XP cost.
+_Avoid_: tech shop, tech slot, tech market.
+
+**Enhanced Tech** — The other face of a **SHIELD Tech** card, reached by flipping it after a second
+consecutive loss, or by taking another card from the display instead. It is the same card, not a second one,
+and the eight-card display therefore never grows.
+_Avoid_: upgraded card, tier-2 tech.
+
 **Clearance Level** — A per-Agent, per-Aspect track of ten ranks bought with XP, each rank granting a card
 and the top ranks granting a Mastery Unit.
 
@@ -186,8 +212,8 @@ its cause. It is the run's audit trail and what makes a settlement inspectable. 
 **Roll** log for draws, and the **Run event** log for what was decided.
 
 **Run event** — One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, an
-Encounter being launched, or a finished Encounter being settled. It carries its sequence, when it happened, which
-Agent (`"shared"` for a launch or a settlement) and what changed.
+Encounter being launched, a finished Encounter being settled, or a settlement being undone. It carries its sequence,
+when it happened, which Agent (`"shared"` for a launch or a settlement) and what changed.
 _Avoid_: action, command, transaction.
 
 **Roll** — One draw from the run's seeded RNG, recorded with its purpose and result. A run's rolls are
@@ -204,10 +230,11 @@ _Avoid_: pending settlement, uncommitted rewards.
 
 **Settlement** — Applying a **Settlement draft** to the run: both Agents' XP, the Assets won, the copies taken out of
 the Asset Pool, the Shawarma supply and one **Run event**. It happens once, and only a draft whose every line is
-resolved can be applied.
+resolved can be applied. The latest one can be undone as a whole from the run's log: the **Run event** names the
+settlement and every stored effect is reversed, while the **Roll** log keeps its draws.
 _Avoid_: claim, finalize.
 
 **Aftermath** — The screen after an Endeavor Encounter, where the **Settlement draft** is shown with its
 **Settlement lines** and resolved. Leaving it settles the run. It is not the box campaigns' Aftermath scene, which
 belongs to their own story.
-_Avoid_: debrief, results screen.
+_Avoid_: debrief (that is the step before the next Encounter, not this screen), results screen.
