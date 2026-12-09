@@ -69,6 +69,8 @@ export {
   rewardTypeOf,
 } from "./data/rewardTable.js";
 export { SHAWARMA_CARD_ID, SHAWARMA_SUPPLY } from "./data/shawarma.js";
+export { LOSS_ROWS, lossRowOf, type LossRow } from "./data/lossRewards.js";
+export { TECH_DISPLAY, isTechCard } from "./data/tech.js";
 export {
   ALL_BUCKET_KEYS,
   PRINTED_BUCKET_KEYS,
@@ -87,7 +89,19 @@ export {
   type AssetPool,
 } from "./rules/pool.js";
 export { drawDie, drawPosition, withRoll } from "./rules/rolls.js";
-export { withEvent } from "./rules/events.js";
+export { latestSettlement, settledEvents, withEvent, withUndoEvent } from "./rules/events.js";
+export { SIDE_SCHEME_XP, lootTierOfMinionHealth, minionHealthOf } from "./rules/minions.js";
+export {
+  applyTech,
+  chooseTech,
+  displayFor,
+  heldTechInDeck,
+  otherAgentTechOf,
+  settledTechOf,
+  techOfferFor,
+  type TechOutcome,
+} from "./rules/tech.js";
+export { debriefOf, performDebrief, type DebriefOutcome, type DebriefView } from "./rules/debrief.js";
 export {
   COMPENSATION_XP,
   TIER_C_COMPENSATION_XP,
@@ -108,6 +122,7 @@ export {
   openDrop,
   settleEncounter,
   takeDropCard,
+  undoLatestSettlement,
   type AftermathAgent,
   type AftermathLine,
   type AftermathLineSource,
@@ -118,6 +133,7 @@ export {
   type OpenDropOutcome,
   type SettleOutcome,
   type SettleRequest,
+  type UndoOutcome,
 } from "./rules/settlement.js";
 export {
   countedCardsOf,
@@ -194,11 +210,14 @@ export {
   ENDEAVOR_RECORD_SCHEMA,
   type AgentId,
   type AssetSource,
+  type Debrief,
+  type DropSource,
   type EndeavorAgent,
   type EndeavorAttempt,
   type EndeavorRun,
   type EndeavorSettlement,
   type EndeavorShared,
+  type HeldTech,
   type LaunchDetail,
   type MoveDetail,
   type OwnedAsset,
@@ -208,7 +227,12 @@ export {
   type RunEvent,
   type SettlementDetail,
   type SettlementDrop,
+  type SettlementXpLine,
   type Shop,
   type ShopSpace,
   type ShopTier,
+  type TechDecision,
+  type TechOffer,
+  type UnbandedMinion,
+  type UndoDetail,
 } from "./run/types.js";

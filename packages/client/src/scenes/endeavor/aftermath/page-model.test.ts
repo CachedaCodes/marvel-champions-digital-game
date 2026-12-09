@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import {
+  TECH_DISPLAY,
   emptyAssetPool,
   entriesOfBucket,
   launchEncounter,
@@ -46,7 +47,7 @@ function drop(
   reward: SettlementDrop["reward"],
   over: Partial<SettlementDrop> = {},
 ): SettlementDrop {
-  return { n, agent, lootTier, d6: 1, reward, state: "card", ...over };
+  return { n, agent, source: "dz", lootTier, d6: 1, reward, state: "card", ...over };
 }
 
 function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[], pool = printedAssetPool()): EndeavorRun {
@@ -57,8 +58,13 @@ function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[], pool = pr
     outcome: "win",
     reason: "villainDefeated",
     settledAt: NOW,
-    dzXp: 200,
+    xp: [
+      { agent: "A1", source: "dz", amount: 200 },
+      { agent: "A2", source: "dz", amount: 200 },
+    ],
     drops,
+    tech: [],
+    unbandedMinions: [],
     rolls: { from: 1, to: 4 },
   };
   return { ...run, pendingSettlement: draft, shared: { ...run.shared, assetPool: pool } };
@@ -183,5 +189,53 @@ describe("the Aftermath page model", () => {
     expect(model.loading).toBe(true);
     expect(model.drops).toEqual([]);
     expect(model.encounter.name).toBe("");
+  });
+});
+
+describe("a loss's Aftermath", () => {
+  it("words the loss, the side schemes, the minions and the Tech chooser", () => {
+    const run = launchedRun();
+    const attempt = run.activeAttempt!;
+    const draft: EndeavorSettlement = {
+      nodeId: attempt.nodeId,
+      attempt,
+      outcome: "loss",
+      reason: "mainSchemeCompleted",
+      settledAt: NOW,
+      xp: [
+        { agent: "A1", source: "loss", amount: 150, difficulty: "standard" },
+        { agent: "A1", source: "sideScheme", amount: 100, sideSchemes: 2 },
+        { agent: "A2", source: "loss", amount: 150, difficulty: "standard" },
+        { agent: "A2", source: "sideScheme", amount: 100, sideSchemes: 2 },
+      ],
+      drops: [
+        drop(1, "A1", "L-2", "nothing", { source: "loss", state: "resolved" }),
+        drop(2, "A1", "L-1", "nothing", {
+          source: "minion",
+          state: "resolved",
+          minion: { cardId: "01120" as never, hp: 3 },
+        }),
+        drop(3, "A2", "L-2", "nothing", { source: "loss", state: "resolved" }),
+      ],
+      tech: [
+        { agent: "A1", kind: "take", cardIds: [TECH_DISPLAY[0]!], decision: { kind: "none" } },
+        { agent: "A2", kind: "upgrade", cardIds: [TECH_DISPLAY[2]!], decision: { kind: "keep" } },
+      ],
+      unbandedMinions: [{ agent: "A1", cardId: "51034" as never, hp: 1 }],
+      rolls: { from: 1, to: 2 },
+    };
+    const model = modelOf(state({ ...run, pendingSettlement: draft }));
+    expect(model.encounter.clearedLabel).toBeNull();
+    expect(model.lines.map((line) => line.source)).toContain("loss");
+    expect(model.lines.map((line) => line.source)).toContain("sideScheme");
+    expect(model.lines.map((line) => line.source)).toContain("minion");
+    expect(model.drops[1]!.sourceLabel).toBe("Minion defeat");
+    expect(model.tech).toHaveLength(2);
+    expect(model.tech[0]!.state).toBe("take");
+    expect(model.tech[0]!.chosen).toBe("Skip");
+    expect(model.tech[0]!.cards[0]!.cardId).toBe(String(TECH_DISPLAY[0]));
+    expect(model.tech[0]!.actions.map((action) => action.id)).toEqual(["none"]);
+    expect(model.tech[1]!.state).toBe("upgrade");
+    expect(model.tech[1]!.actions.map((action) => action.id)).toEqual(["keep", "enhance"]);
   });
 });

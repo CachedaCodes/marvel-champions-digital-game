@@ -42,8 +42,10 @@ import { endStateOf, type EndStateCounters } from "./summary-end-state.js";
  * - 6: each seat's deck (`starterDeckId`, `deckId`, `deckName`) and the cards it drew (`drawnCards`), for the per-deck
  *   views of every seat at the table (#756).
  * - 7: the multiplayer achievements' counters (#909): `together`, `feats`, `boosts` and `endState`.
+ * - 8: each seat's defeated minions by card id (`feats.defeatedMinions`, ticket 07's Endeavor settlement), so a
+ *   finished game pays the minion Loot bands.
  */
-export const SUMMARY_VERSION = 7;
+export const SUMMARY_VERSION = 8;
 
 /**
  * Why a game was lost, in the terms the "Read the Room" and "Respawn Pending" achievements care about. `competitive`:

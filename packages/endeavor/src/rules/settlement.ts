@@ -1,61 +1,86 @@
 /**
- * Settling a finished Endeavor Encounter: the Settlement draft, its drop-by-drop resolution, the one commit, and the
- * Aftermath the page shows.
+ * Settling a finished Endeavor Encounter: the Settlement draft, its drop-by-drop resolution, the one commit, the undo,
+ * and the Aftermath the page shows.
  *
  * The seam is one pure function of `(run, what the game ended as, the caller's timestamp)`; the caller saves the run it
  * returns. Nothing here reads a clock, the live game or storage, so the same run plus the same result always produces the
  * same draft — the draws come from the run's recorded `shared.rng` and append to `shared.rolls` exactly once.
  *
  * The draft is computed and stored **before** anything is awarded (owner decision, 2026-12-09). That is what makes a
- * reload safe: the six Reward Table rolls and the Aspect Rolls already happened, so reopening the Aftermath never draws
+ * reload safe: the Reward Table rolls and the Aspect Rolls already happened, so reopening the Aftermath never draws
  * again. What is deliberately left until each drop is reached is the **card**: the bucket is read against the pool minus
  * this draft's own earlier picks, so two drops cannot claim one last copy and compensation is never paid against a
  * supply an earlier pick already spent.
  *
- * Scope is victory only. A loss or a concession writes nothing (ticket 07 settles those, with the loss row and SHIELD
- * Tech); it returns `kind: "loss"` and leaves `activeAttempt` in place for that ticket.
+ * Three outcomes, one mechanism (ticket 07):
+ *
+ * - a **win** pays the DZ row, the counted modular rows, the side schemes and every credited minion defeat;
+ * - a **loss** pays the loss row, the side schemes, every credited minion defeat and a SHIELD Tech card;
+ * - a **concession** (or a `teams` game) is a **void**: the attempt is released with one recorded line and no award, so
+ *   conceding can never become the cheapest XP-and-Tech farm in the mode.
+ *
+ * The void is not a draft. A win and a loss are the same draft with different `outcome`, which is why the Aftermath never
+ * needs to know which kind it opened.
  */
-import type { CardId } from "@mc/content";
+import { PLAYABLE_CARDS, type CardId } from "@mc/content";
+import type { CardPool } from "@mc/engine";
 import { dropZoneOf, type LootTier } from "../data/realities.js";
 import { REWARD_CARD_TIER, needsAspectRoll, rewardTypeOf } from "../data/rewardTable.js";
 import { POOL_ASPECTS, type CardTier, type PoolAspect } from "../data/assetPool.js";
 import { SHAWARMA_CARD_ID } from "../data/shawarma.js";
+import { lossRowOf } from "../data/lossRewards.js";
+import { modularRewardOf, modularTierOf, type ModularTier } from "../data/modularSets.js";
 import type {
   AgentId,
+  DropSource,
   EndeavorAgent,
   EndeavorRun,
   EndeavorSettlement,
+  HeldTech,
   OwnedAsset,
   RewardType,
   SettlementDrop,
+  SettlementXpLine,
 } from "../run/types.js";
-import { takeFromBucketKey } from "./pool.js";
+import { ASSET_POOL_ENTRIES } from "../data/assetPool.js";
+import { returnToBucket, takeFromBucketKey } from "./pool.js";
 import { compensationOf, dropOf, openBucketOf } from "./loot.js";
 import type { EndeavorProblem, SettlementProblemCode } from "./problems.js";
-import { withEvent } from "./events.js";
+import { latestSettlement, withEvent, withUndoEvent } from "./events.js";
 import { drawDie, withRoll } from "./rolls.js";
 import { ASPECT_OF_ROLL } from "./shop.js";
+import { deckOf } from "./deck.js";
+import { lootTierOfMinionHealth, minionHealthOf, SIDE_SCHEME_XP } from "./minions.js";
+import { settledTechOf, techOfferFor } from "./tech.js";
 
-/** The result the finished game carries: only `win` settles in this ticket. */
+/** The result the finished game carries. */
 export interface EncounterOutcome {
   readonly result: "win" | "loss" | "conceded" | "teams";
   readonly reason: string;
 }
 
-/** What a caller hands the settler: the game's node id and its own outcome. */
+/** What a caller hands the settler: the game's node id, its outcome, and the facts the settlement pays from. */
 export interface SettleRequest {
   readonly nodeId: string;
   readonly outcome: EncounterOutcome;
+  /** Credited minion defeats by Agent, in the order they happened (the feat fold's reading). */
+  readonly minionsDefeated: Readonly<Record<AgentId, readonly CardId[]>>;
+  /** Side schemes defeated this game, both seats together. */
+  readonly sideSchemesDefeated: number;
 }
 
 /**
- * What settling a finished Encounter came to. `win` carries the run (already holding the draft) and the draft itself;
- * `existing` says the run already had this draft and nothing was drawn. `loss` is a winless result this ticket leaves
- * untouched for ticket 07.
+ * What settling a finished Encounter came to. `draft` carries the run (already holding the draft) and the draft itself;
+ * `existing` says the run already had this draft and nothing was drawn. `void` released a winless, lossless attempt.
  */
 export type SettleOutcome =
-  | { readonly kind: "win"; readonly run: EndeavorRun; readonly draft: EndeavorSettlement; readonly existing: boolean }
-  | { readonly kind: "loss"; readonly run: EndeavorRun }
+  | {
+      readonly kind: "draft";
+      readonly run: EndeavorRun;
+      readonly draft: EndeavorSettlement;
+      readonly existing: boolean;
+    }
+  | { readonly kind: "void"; readonly run: EndeavorRun }
   | { readonly kind: "refused"; readonly problems: readonly EndeavorProblem<SettlementProblemCode>[] };
 
 /** The result of one drop's resolution step: the run to store, or why the step was refused. */
@@ -71,6 +96,11 @@ export type OpenDropOutcome =
 /** The one commit: `committed: false` is the successful no-op of a second exit from the Aftermath. */
 export type CommitOutcome =
   | { readonly ok: true; readonly run: EndeavorRun; readonly committed: boolean }
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<SettlementProblemCode>[] };
+
+/** Undoing the latest settlement: the run with the reversal applied and one `undo` event, or why it was refused. */
+export type UndoOutcome =
+  | { readonly ok: true; readonly run: EndeavorRun }
   | { readonly ok: false; readonly problems: readonly EndeavorProblem<SettlementProblemCode>[] };
 
 const refuse = <Code extends string>(code: Code, message: string) => ({
@@ -142,11 +172,124 @@ function withDrop(run: EndeavorRun, n: number, next: (drop: SettlementDrop) => S
   };
 }
 
+/** One drop's card or nothing: the draws are described by plain data before any of them happens. */
+interface DrawnDrop {
+  readonly agent: AgentId;
+  readonly source: DropSource;
+  readonly lootTier: LootTier;
+  readonly minion?: { readonly cardId: CardId; readonly hp: number };
+  readonly modularSet?: { readonly setId: string; readonly tier: ModularTier };
+}
+
+/**
+ * The drops a draft owes, in draw order: per Agent, the DZ row's printed tiers, then the counted modular rows
+ * (highest tier first), then the credited minion defeats in game order, then the loss row. A loss has no DZ or modular
+ * rows and exactly one loss-row drop.
+ */
+function dropsToDraw(
+  run: EndeavorRun,
+  outcome: "win" | "loss",
+  request: SettleRequest,
+  pool: CardPool,
+): { readonly drops: readonly DrawnDrop[]; readonly unbanded: EndeavorSettlement["unbandedMinions"] } {
+  const attempt = run.activeAttempt;
+  if (!attempt) throw new Error("unreachable: a draft is worked out over a launched attempt");
+  const drops: DrawnDrop[] = [];
+  const unbanded: { agent: AgentId; cardId: CardId; hp: number }[] = [];
+
+  const modularCounted =
+    outcome === "win"
+      ? attempt.rewardModularSetIds
+          .map((setId) => ({ setId, tier: modularTierOf(setId) }))
+          .filter((entry): entry is { setId: string; tier: ModularTier } => entry.tier !== null)
+          .sort((left, right) => Number(right.tier.slice(2)) - Number(left.tier.slice(2)))
+      : [];
+
+  for (const agent of run.agents) {
+    if (outcome === "win") {
+      const row = dropZoneOf(attempt.reality, attempt.dz);
+      if (!row) throw new Error(`unreachable: ${attempt.reality}/DZ-${attempt.dz} has no printed rewards row`);
+      for (const lootTier of row.loot) drops.push({ agent: agent.id, source: "dz", lootTier });
+    } else {
+      drops.push({ agent: agent.id, source: "loss", lootTier: lossRowOf(attempt.difficulty).loot });
+    }
+    for (const set of modularCounted) {
+      drops.push({ agent: agent.id, source: "modular", lootTier: modularRewardOf(set.tier).loot, modularSet: set });
+    }
+    for (const cardId of request.minionsDefeated[agent.id]) {
+      const hp = minionHealthOf(cardId, pool);
+      if (hp === null) {
+        throw new InvalidGameFacts(`${String(cardId)} is not a minion in the card pool.`);
+      }
+      const lootTier = lootTierOfMinionHealth(hp);
+      if (lootTier === null) {
+        unbanded.push({ agent: agent.id, cardId, hp });
+        continue;
+      }
+      drops.push({ agent: agent.id, source: "minion", lootTier, minion: { cardId, hp } });
+    }
+  }
+  return { drops, unbanded };
+}
+
+/** Thrown inside the draft builder for facts no payment can represent; `settleEncounter` turns it into a refusal. */
+class InvalidGameFacts extends Error {}
+
+/** The XP lines a draft owes, per Agent, in payout order: the row first, then the modular sum, then the side schemes. */
+function xpLinesToPay(run: EndeavorRun, outcome: "win" | "loss", request: SettleRequest): readonly SettlementXpLine[] {
+  const attempt = run.activeAttempt;
+  if (!attempt) throw new Error("unreachable: a draft is worked out over a launched attempt");
+  const lines: SettlementXpLine[] = [];
+  const modular =
+    outcome === "win"
+      ? attempt.rewardModularSetIds
+          .map((setId) => ({ setId, tier: modularTierOf(setId) }))
+          .filter((entry): entry is { setId: string; tier: ModularTier } => entry.tier !== null)
+      : [];
+  for (const agent of run.agents) {
+    if (outcome === "win") {
+      const row = dropZoneOf(attempt.reality, attempt.dz);
+      if (!row) throw new Error(`unreachable: ${attempt.reality}/DZ-${attempt.dz} has no printed rewards row`);
+      lines.push({ agent: agent.id, source: "dz", amount: row.xp });
+    } else {
+      lines.push({
+        agent: agent.id,
+        source: "loss",
+        amount: lossRowOf(attempt.difficulty).xp,
+        difficulty: attempt.difficulty,
+      });
+    }
+    if (modular.length > 0) {
+      lines.push({
+        agent: agent.id,
+        source: "modular",
+        amount: modular.reduce((sum, entry) => sum + modularRewardOf(entry.tier).xp, 0),
+        modularSets: modular,
+      });
+    }
+    if (request.sideSchemesDefeated > 0) {
+      lines.push({
+        agent: agent.id,
+        source: "sideScheme",
+        amount: request.sideSchemesDefeated * SIDE_SCHEME_XP,
+        sideSchemes: request.sideSchemesDefeated,
+      });
+    }
+  }
+  return lines;
+}
+
 /**
  * Work out the run's Settlement draft for a finished Encounter, without awarding anything. Refused when the run is not
- * waiting on that Encounter; idempotent when it already holds that Encounter's draft (no new draw, no new rolls).
+ * waiting on that Encounter; idempotent when it already holds that Encounter's draft (no new draw, no new rolls). A
+ * concession or a `teams` result is a void: one event and no draft.
  */
-export function settleEncounter(run: EndeavorRun, request: SettleRequest, at: string): SettleOutcome {
+export function settleEncounter(
+  run: EndeavorRun,
+  request: SettleRequest,
+  at: string,
+  pool: CardPool = PLAYABLE_CARDS,
+): SettleOutcome {
   if (run.pendingSettlement !== null) {
     if (run.pendingSettlement.nodeId !== request.nodeId) {
       return refuseSettle(
@@ -154,7 +297,7 @@ export function settleEncounter(run: EndeavorRun, request: SettleRequest, at: st
         `The run is holding a settlement for ${run.pendingSettlement.nodeId}, not ${request.nodeId}.`,
       );
     }
-    return { kind: "win", run, draft: run.pendingSettlement, existing: true };
+    return { kind: "draft", run, draft: run.pendingSettlement, existing: true };
   }
   if (run.activeAttempt === null) {
     return refuseSettle("no_active_attempt", "The run is not waiting on any Encounter.");
@@ -165,11 +308,27 @@ export function settleEncounter(run: EndeavorRun, request: SettleRequest, at: st
       `The run is waiting on ${run.activeAttempt.nodeId}, not ${request.nodeId}.`,
     );
   }
-  if (request.outcome.result !== "win") return { kind: "loss", run };
+  if (!Number.isInteger(request.sideSchemesDefeated) || request.sideSchemesDefeated < 0) {
+    return refuseSettle(
+      "invalid_game_facts",
+      `The game reported ${request.sideSchemesDefeated} completed side schemes; a count is a non-negative integer.`,
+    );
+  }
 
   const attempt = run.activeAttempt;
-  const row = dropZoneOf(attempt.reality, attempt.dz);
-  if (!row) throw new Error(`unreachable: ${attempt.reality}/DZ-${attempt.dz} has no printed rewards row`);
+  if (request.outcome.result === "conceded" || request.outcome.result === "teams") {
+    return { kind: "void", run: voidRun(run, request, at) };
+  }
+  const outcome = request.outcome.result === "win" ? "win" : "loss";
+
+  let drawn: { readonly drops: readonly DrawnDrop[]; readonly unbanded: EndeavorSettlement["unbandedMinions"] };
+  try {
+    drawn = dropsToDraw(run, outcome, request, pool);
+  } catch (error) {
+    if (error instanceof InvalidGameFacts) return refuseSettle("invalid_game_facts", error.message);
+    throw error;
+  }
+  const xp = xpLinesToPay(run, outcome, request);
 
   let rng = run.shared.rng;
   let rolls = run.shared.rolls;
@@ -177,69 +336,78 @@ export function settleEncounter(run: EndeavorRun, request: SettleRequest, at: st
   let shawarmaLeft = run.shared.shawarma;
   const drops: SettlementDrop[] = [];
 
-  for (const agent of run.agents) {
-    for (const lootTier of row.loot) {
-      const n = drops.length + 1;
-      const [face, afterReward] = drawDie(rng, 6);
-      rng = afterReward;
-      const reward = rewardTypeOf(lootTier, face);
-      rolls = withRoll(rolls, {
-        purpose: `loot:reward:${attempt.nodeId}:${n}`,
-        value: face,
-        result: `${lootTier} → ${rewardLabelOf(reward)} (${agentLabelOf(agent.id)})`,
-      });
+  for (const [index, planned] of drawn.drops.entries()) {
+    const n = index + 1;
+    const [face, afterReward] = drawDie(rng, 6);
+    rng = afterReward;
+    const reward = rewardTypeOf(planned.lootTier, face);
+    rolls = withRoll(rolls, {
+      purpose: `loot:reward:${attempt.nodeId}:${n}`,
+      value: face,
+      result: `${planned.lootTier} → ${rewardLabelOf(reward)} (${agentLabelOf(planned.agent)})`,
+    });
 
-      const base = { n, agent: agent.id, lootTier, d6: face, reward };
-      if (reward === "nothing") {
-        drops.push({ ...base, state: "resolved" });
-        continue;
-      }
-      if (reward === "shawarma") {
-        if (shawarmaLeft > 0) {
-          shawarmaLeft -= 1;
-          drops.push({ ...base, state: "resolved", shawarma: true });
-        } else {
-          drops.push({ ...base, state: "resolved", compensation: compensationOf(reward) });
-        }
-        continue;
-      }
-      if (!needsAspectRoll(reward)) {
-        // Tier-C Basic: Basic by definition, so it waits for a card and never for an Aspect.
-        drops.push({ ...base, state: "card", aspect: "basic", rewardTier: "C" });
-        continue;
-      }
-      const [aspectFace, afterAspect] = drawDie(rng, 6);
-      rng = afterAspect;
-      const aspect = ASPECT_OF_ROLL[aspectFace];
-      rolls = withRoll(rolls, {
-        purpose: `loot:aspect:${attempt.nodeId}:${n}`,
-        value: aspectFace,
-        result: aspect ? `Aspect ${aspect}` : "Your choice",
-      });
-      drops.push({
-        ...base,
-        state: aspect ? "card" : "aspect",
-        aspectRoll: aspectFace,
-        ...(aspect ? { aspect } : {}),
-        rewardTier: REWARD_CARD_TIER[reward] as CardTier,
-      });
+    const base = {
+      n,
+      agent: planned.agent,
+      source: planned.source,
+      lootTier: planned.lootTier,
+      d6: face,
+      reward,
+      ...(planned.minion ? { minion: planned.minion } : {}),
+      ...(planned.modularSet ? { modularSet: planned.modularSet } : {}),
+    };
+    if (reward === "nothing") {
+      drops.push({ ...base, state: "resolved" });
+      continue;
     }
+    if (reward === "shawarma") {
+      if (shawarmaLeft > 0) {
+        shawarmaLeft -= 1;
+        drops.push({ ...base, state: "resolved", shawarma: true });
+      } else {
+        drops.push({ ...base, state: "resolved", compensation: compensationOf(reward) });
+      }
+      continue;
+    }
+    if (!needsAspectRoll(reward)) {
+      // Tier-C Basic: Basic by definition, so it waits for a card and never for an Aspect.
+      drops.push({ ...base, state: "card", aspect: "basic", rewardTier: "C" });
+      continue;
+    }
+    const [aspectFace, afterAspect] = drawDie(rng, 6);
+    rng = afterAspect;
+    const aspect = ASPECT_OF_ROLL[aspectFace];
+    rolls = withRoll(rolls, {
+      purpose: `loot:aspect:${attempt.nodeId}:${n}`,
+      value: aspectFace,
+      result: aspect ? `Aspect ${aspect}` : "Your choice",
+    });
+    drops.push({
+      ...base,
+      state: aspect ? "card" : "aspect",
+      aspectRoll: aspectFace,
+      ...(aspect ? { aspect } : {}),
+      rewardTier: REWARD_CARD_TIER[reward] as CardTier,
+    });
   }
 
   const to = rolls.length;
   const draft: EndeavorSettlement = {
     nodeId: attempt.nodeId,
     attempt,
-    outcome: "win",
+    outcome,
     reason: request.outcome.reason,
     settledAt: at,
-    dzXp: row.xp,
+    xp,
     drops,
+    tech: outcome === "loss" ? [techOfferFor(run, "A1"), techOfferFor(run, "A2")] : [],
+    unbandedMinions: drawn.unbanded,
     rolls: to >= from ? { from, to } : null,
   };
 
   return {
-    kind: "win",
+    kind: "draft",
     run: {
       ...run,
       shared: { ...run.shared, rng, rolls },
@@ -247,6 +415,41 @@ export function settleEncounter(run: EndeavorRun, request: SettleRequest, at: st
     },
     draft,
     existing: false,
+  };
+}
+
+/** The void: release the attempt with one recorded line and award nothing. It never draws, so it cannot move the run's
+ * RNG or its economy. */
+function voidRun(run: EndeavorRun, request: SettleRequest, at: string): EndeavorRun {
+  const attempt = run.activeAttempt;
+  if (!attempt) throw new Error("unreachable: a void is worked out over a launched attempt");
+  const detail = {
+    nodeId: attempt.nodeId,
+    reality: attempt.reality,
+    dz: attempt.dz,
+    attempt: attempt.attempt,
+    scenarioId: attempt.scenarioId,
+    difficulty: attempt.difficulty,
+    seed: attempt.seed,
+    outcome: "void" as const,
+    xp: { A1: 0, A2: 0 },
+    cards: { A1: [], A2: [] },
+    shawarma: 0,
+    rolls: null,
+    techBefore: { A1: run.agents[0].shieldTech, A2: run.agents[1].shieldTech },
+    techAfter: { A1: run.agents[0].shieldTech, A2: run.agents[1].shieldTech },
+    lossStreakBefore: { A1: run.agents[0].lossesInARow, A2: run.agents[1].lossesInARow },
+  };
+  return {
+    ...run,
+    history: withEvent(run.history, {
+      at,
+      kind: "settle",
+      agent: "shared",
+      result: `Released ${attempt.scenarioId} at ${attempt.nodeId} without a result (${request.outcome.reason}).`,
+      detail,
+    }),
+    activeAttempt: null,
   };
 }
 
@@ -352,9 +555,9 @@ export function canCommitByCompensation(run: EndeavorRun): boolean {
 const compensationOfDrop = (drop: SettlementDrop): number => drop.compensation ?? 0;
 
 /**
- * Applies the draft to the run: both Agents' XP and Assets, the copies out of the pool, the Shawarma supply and one
- * `settle` event, then clears the draft and the attempt. Applying again with no draft is a successful no-op, so the
- * Aftermath's exit can never award twice.
+ * Applies the draft to the run: both Agents' XP and Assets, the copies out of the pool, the Shawarma supply, the Tech
+ * decision and the loss streak, one `settle` event and the owed debrief, then clears the draft and the attempt. Applying
+ * again with no draft is a successful no-op, so the Aftermath's exit can never award twice.
  */
 export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
   const draft = run.pendingSettlement;
@@ -372,7 +575,7 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
 
   for (const agent of run.agents) {
     xp[agent.id] =
-      draft.dzXp +
+      draft.xp.filter((line) => line.agent === agent.id).reduce((sum, line) => sum + line.amount, 0) +
       draft.drops.filter((drop) => drop.agent === agent.id).reduce((sum, drop) => sum + compensationOfDrop(drop), 0);
   }
 
@@ -391,11 +594,31 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     }
   }
 
-  const updated = run.agents.map((agent) => ({
-    ...agent,
-    xp: agent.xp + xp[agent.id],
-    generalAssets: [...agent.generalAssets, ...cards[agent.id]],
-  }));
+  const techBefore: Record<AgentId, HeldTech | null> = {
+    A1: run.agents[0].shieldTech,
+    A2: run.agents[1].shieldTech,
+  };
+  const lossStreakBefore: Record<AgentId, number> = {
+    A1: run.agents[0].lossesInARow,
+    A2: run.agents[1].lossesInARow,
+  };
+  // A victory returns the held Tech card to the display; a loss applies each Agent's choice.
+  const settled = settledTechOf(run);
+  if (!settled.ok) return { ok: false, problems: settled.problems };
+  const techAfter: Record<AgentId, HeldTech | null> =
+    draft.outcome === "win" ? { A1: null, A2: null } : { A1: settled.held.A1, A2: settled.held.A2 };
+
+  const updated = run.agents.map((agent) => {
+    const next: EndeavorAgent = {
+      ...agent,
+      xp: agent.xp + xp[agent.id],
+      generalAssets: [...agent.generalAssets, ...cards[agent.id]],
+      shieldTech: techAfter[agent.id],
+      lossesInARow: draft.outcome === "win" ? 0 : agent.lossesInARow + 1,
+    };
+    // `deckOf` is the one place the Tech card joins or leaves the deck, so the stored deck and the held card agree.
+    return { ...next, deck: deckOf(next) };
+  });
   const [firstUpdated, secondUpdated] = updated;
   if (!firstUpdated || !secondUpdated) throw new Error("unreachable: a run always seats two Agents");
   const agents: [EndeavorAgent, EndeavorAgent] = [firstUpdated, secondUpdated];
@@ -408,17 +631,21 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     scenarioId: draft.attempt.scenarioId,
     difficulty: draft.attempt.difficulty,
     seed: draft.attempt.seed,
+    outcome: draft.outcome,
     xp,
     cards,
     shawarma: awardedShawarma,
     rolls: draft.rolls,
+    techBefore,
+    techAfter,
+    lossStreakBefore,
   };
 
   const history = withEvent(run.history, {
     at,
     kind: "settle",
     agent: "shared",
-    result: `Settled ${draft.attempt.scenarioId} (Reality ${draft.attempt.reality} DZ-${draft.attempt.dz}): +${xp.A1} XP to Agent 1, +${xp.A2} XP to Agent 2.`,
+    result: `${draft.outcome === "win" ? "Won" : "Lost"} ${draft.attempt.scenarioId} (Reality ${draft.attempt.reality} DZ-${draft.attempt.dz}): +${xp.A1} XP to Agent 1, +${xp.A2} XP to Agent 2.`,
     detail,
   });
 
@@ -436,18 +663,108 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
       history,
       activeAttempt: null,
       pendingSettlement: null,
+      // The Helicarrier is owed its reset before the next mission; a win's is obligatory, a loss's may be skipped.
+      debrief: { outcome: draft.outcome, at },
+    },
+  };
+}
+
+/** Removes one copy of `asset` from a list: the first identical entry. */
+function withoutAsset(assets: readonly OwnedAsset[], asset: OwnedAsset): readonly OwnedAsset[] {
+  const index = assets.findIndex(
+    (candidate) =>
+      String(candidate.cardId) === String(asset.cardId) &&
+      candidate.cardTier === asset.cardTier &&
+      candidate.source === asset.source,
+  );
+  return index < 0 ? assets : assets.filter((_candidate, at) => at !== index);
+}
+
+/** The pool entry a looted Asset came out of: the catalogue holds one entry per (card id, Card Tier). */
+function entryOfPick(asset: OwnedAsset) {
+  if (asset.cardTier === null) return undefined;
+  return ASSET_POOL_ENTRIES.find(
+    (entry) => String(entry.cardId) === String(asset.cardId) && entry.cardTier === asset.cardTier,
+  );
+}
+
+/**
+ * Undoes the latest settlement: every stored effect is subtracted, the settlement's own `settle` event stays and one
+ * `undo` event names it. The roll log is never rewound — a draw is not unmade — and a new settlement after an undo draws
+ * again, which is why the log is longer than it was.
+ */
+export function undoLatestSettlement(run: EndeavorRun, at: string): UndoOutcome {
+  if (run.pendingSettlement !== null) {
+    return refuse("draft_pending", "Resolve this Encounter's Aftermath before undoing anything.");
+  }
+  const latest = latestSettlement(run);
+  if (!latest) return refuse("nothing_to_undo", "The run's history holds no settlement to undo.");
+  if (!latest.latest) {
+    return refuse(
+      "settlement_not_latest",
+      "A decision was made after that settlement; only the latest one, untouched since, can be undone.",
+    );
+  }
+  const detail = latest.event.detail;
+
+  let assetPool = run.shared.assetPool;
+  let restoredShawarma = 0;
+  const agents = run.agents.map((agent) => {
+    let generalAssets = agent.generalAssets;
+    for (const asset of detail.cards[agent.id]) {
+      generalAssets = withoutAsset(generalAssets, asset);
+      const entry = entryOfPick(asset);
+      if (entry) assetPool = returnToBucket(assetPool, entry);
+      if (asset.source === "shawarma") restoredShawarma += 1;
+    }
+    const next: EndeavorAgent = {
+      ...agent,
+      xp: agent.xp - detail.xp[agent.id],
+      generalAssets,
+      shieldTech: detail.techBefore[agent.id],
+      lossesInARow: detail.lossStreakBefore[agent.id],
+    };
+    return { ...next, deck: deckOf(next) };
+  });
+  const [first, second] = agents;
+  if (!first || !second) throw new Error("unreachable: a run always seats two Agents");
+  const clean: [EndeavorAgent, EndeavorAgent] = [first, second];
+
+  return {
+    ok: true,
+    run: {
+      ...run,
+      agents: clean,
+      shared: {
+        ...run.shared,
+        assetPool,
+        shawarma: run.shared.shawarma + restoredShawarma,
+      },
+      history: withUndoEvent(run.history, at, latest.event.n),
+      // The debrief was the settlement's consequence; undoing the settlement puts the shop back where it was, so the
+      // obligation is cleared rather than restored (a Restock that already happened is a decision, not an award).
+      debrief: null,
     },
   };
 }
 
 /** Where one Aftermath line came from; the page words each source differently. */
-export type AftermathLineSource = "dz" | "loot" | "shawarma" | "nothing" | "compensation";
+export type AftermathLineSource =
+  | "dz"
+  | "modular"
+  | "sideScheme"
+  | "loss"
+  | "minion"
+  | "loot"
+  | "shawarma"
+  | "nothing"
+  | "compensation";
 
 /** One structured Aftermath line. The page model turns it into copy and card names. */
 export interface AftermathLine {
   readonly source: AftermathLineSource;
   readonly agent: AgentId | "shared";
-  /** XP the line paid (0 for a card, Shawarma or `nothing`). */
+  /** XP the line paid (0 for a card, Shawarma, a minion or `nothing`). */
   readonly amount: number;
   readonly drop?: number;
   readonly lootTier?: LootTier;
@@ -459,6 +776,15 @@ export interface AftermathLine {
   readonly aspect?: PoolAspect;
   readonly d6?: number;
   readonly aspectRoll?: number;
+  /** A minion line: the minion and its health. */
+  readonly minion?: { readonly cardId: CardId; readonly hp: number };
+  /** A modular line or drop: the sets and tiers it names (a summed XP line may name two). */
+  readonly modularSets?: readonly { readonly setId: string; readonly tier: ModularTier }[];
+  readonly modularSet?: { readonly setId: string; readonly tier: ModularTier };
+  /** A side-scheme line: how many schemes the count covered. */
+  readonly sideSchemes?: number;
+  /** A loss line: the difficulty whose row paid it. */
+  readonly difficulty?: EndeavorSettlement["attempt"]["difficulty"];
 }
 
 /** One Agent's XP around the settlement: what the draft grants, shown before it is committed. */
@@ -478,17 +804,27 @@ export interface EndeavorAftermath {
   readonly attempt: number;
   readonly difficulty: EndeavorSettlement["attempt"]["difficulty"];
   readonly seed: number;
+  readonly outcome: "win" | "loss";
   readonly reason: string;
   readonly agents: readonly AftermathAgent[];
   readonly lines: readonly AftermathLine[];
   readonly drops: readonly SettlementDrop[];
+  readonly tech: EndeavorSettlement["tech"];
   readonly resolved: number;
   readonly total: number;
-  /** The drop the Agent must answer next, or null when all six are resolved. */
+  /** The drop the Agent must answer next, or null when every drop is resolved. */
   readonly nextDrop: number | null;
-  /** A settled victory marks the Drop Zone cleared; the Influence Slot mark is ticket 08's line. */
-  readonly cleared: true;
+  /** A settled victory marks the Drop Zone cleared; a loss does not. The Influence Slot mark is ticket 08's line. */
+  readonly cleared: boolean;
   readonly rolls: { readonly from: number; readonly to: number } | null;
+}
+
+/** The XP a draft's lines and compensation grant one Agent. */
+function gainedOf(draft: EndeavorSettlement, agent: AgentId): number {
+  return (
+    draft.xp.filter((line) => line.agent === agent).reduce((sum, line) => sum + line.amount, 0) +
+    draft.drops.filter((drop) => drop.agent === agent).reduce((sum, drop) => sum + compensationOfDrop(drop), 0)
+  );
 }
 
 /**
@@ -500,16 +836,30 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
   if (!draft) return null;
 
   const agents: readonly AftermathAgent[] = run.agents.map((agent) => {
-    const awarded = draft.drops
-      .filter((drop) => drop.agent === agent.id)
-      .reduce((sum, drop) => sum + (drop.compensation ?? 0), 0);
-    const gained = draft.dzXp + awarded;
+    const gained = gainedOf(draft, agent.id);
     return { id: agent.id, xpBefore: agent.xp, xpAfter: agent.xp + gained, xpGained: gained };
   });
 
   const lines: AftermathLine[] = [];
   for (const agent of run.agents) {
-    lines.push({ source: "dz", agent: agent.id, amount: draft.dzXp });
+    for (const line of draft.xp.filter((candidate) => candidate.agent === agent.id)) {
+      lines.push({
+        source: line.source,
+        agent: line.agent,
+        amount: line.amount,
+        ...(line.sideSchemes ? { sideSchemes: line.sideSchemes } : {}),
+        ...(line.difficulty ? { difficulty: line.difficulty } : {}),
+        ...(line.modularSets ? { modularSets: line.modularSets } : {}),
+      });
+    }
+  }
+  for (const unbanded of draft.unbandedMinions) {
+    lines.push({
+      source: "minion",
+      agent: unbanded.agent,
+      amount: 0,
+      minion: { cardId: unbanded.cardId, hp: unbanded.hp },
+    });
   }
   for (const drop of draft.drops) {
     switch (drop.state) {
@@ -532,6 +882,8 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
             ...(drop.aspect ? { aspect: drop.aspect } : {}),
             d6: drop.d6,
             ...(drop.aspectRoll !== undefined ? { aspectRoll: drop.aspectRoll } : {}),
+            ...(drop.minion ? { minion: drop.minion } : {}),
+            ...(drop.modularSet ? { modularSet: drop.modularSet } : {}),
           });
         } else if (drop.shawarma) {
           lines.push({
@@ -544,6 +896,8 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
             cardTier: null,
             reward: drop.reward,
             d6: drop.d6,
+            ...(drop.minion ? { minion: drop.minion } : {}),
+            ...(drop.modularSet ? { modularSet: drop.modularSet } : {}),
           });
         } else if (drop.compensation !== undefined) {
           lines.push({
@@ -556,6 +910,8 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
             ...(drop.rewardTier ? { rewardTier: drop.rewardTier } : {}),
             d6: drop.d6,
             ...(drop.aspectRoll !== undefined ? { aspectRoll: drop.aspectRoll } : {}),
+            ...(drop.minion ? { minion: drop.minion } : {}),
+            ...(drop.modularSet ? { modularSet: drop.modularSet } : {}),
           });
         } else {
           lines.push({
@@ -566,6 +922,8 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
             lootTier: drop.lootTier,
             reward: drop.reward,
             d6: drop.d6,
+            ...(drop.minion ? { minion: drop.minion } : {}),
+            ...(drop.modularSet ? { modularSet: drop.modularSet } : {}),
           });
         }
         break;
@@ -581,14 +939,16 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
     attempt: draft.attempt.attempt,
     difficulty: draft.attempt.difficulty,
     seed: draft.attempt.seed,
+    outcome: draft.outcome,
     reason: draft.reason,
     agents,
     lines,
     drops: draft.drops,
+    tech: draft.tech,
     resolved: draft.drops.filter((drop) => drop.state === "resolved").length,
     total: draft.drops.length,
     nextDrop: next?.n ?? null,
-    cleared: true,
+    cleared: draft.outcome === "win",
     rolls: draft.rolls,
   };
 }

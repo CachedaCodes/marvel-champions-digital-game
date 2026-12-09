@@ -76,7 +76,7 @@ function launchedRun(): EndeavorRun {
 }
 
 function drop(n: number, reward: SettlementDrop["reward"], over: Partial<SettlementDrop> = {}): SettlementDrop {
-  return { n, agent: "A1", lootTier: "L-1", d6: 1, reward, state: "resolved", ...over };
+  return { n, agent: "A1", source: "dz", lootTier: "L-1", d6: 1, reward, state: "resolved", ...over };
 }
 
 function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[]): EndeavorRun {
@@ -87,8 +87,13 @@ function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[]): Endeavor
     outcome: "win",
     reason: "villainDefeated",
     settledAt: NOW,
-    dzXp: 200,
+    xp: [
+      { agent: "A1", source: "dz", amount: 200 },
+      { agent: "A2", source: "dz", amount: 200 },
+    ],
     drops,
+    tech: [],
+    unbandedMinions: [],
     rolls: { from: 1, to: 2 },
   };
   return { ...run, pendingSettlement: draft };

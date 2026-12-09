@@ -9,9 +9,12 @@
  */
 import {
   buyOffer,
+  debriefOf,
+  performDebrief,
   resolveShopChoice,
   restockShop,
   shopViewOf,
+  undoLatestSettlement,
   type EndeavorRun,
   type PoolAspect,
   type ShopTier,
@@ -109,6 +112,7 @@ export function startEndeavorHubScreen(
       const saved = await endeavorService().saveRun(next);
       if (!host.alive) return;
       state.confirmingRestock = false;
+      state.confirmingUndo = false;
       state.choosingTier = null;
       state.buyingTier = null;
       if (saved.ok) {
@@ -138,8 +142,41 @@ export function startEndeavorHubScreen(
 
   /** The only place the shop's dice are rolled: a confirmed Restock, one package call, then the conditional save. */
   const restock = (): void => {
-    if (!state.run || state.run.pendingSettlement) return;
+    if (!state.run || state.run.pendingSettlement || state.run.debrief) return;
     void commit(restockShop(state.run));
+  };
+
+  /** Performs the debrief: the win's obligatory reset, or the loss's choice. It clears the obligation and saves. */
+  const debrief = (restocking: boolean): void => {
+    if (!state.run || state.run.pendingSettlement) return;
+    const performed = performDebrief(state.run, restocking);
+    if (!performed.ok) {
+      state.error = performed.problems.map((problem) => problem.message).join(" ") || t("endeavor.hub.undoFailed");
+      host.draw();
+      return;
+    }
+    void commit(performed.run);
+  };
+
+  /** Undoes the latest settlement, after its confirmation; a refusal says why in the page's own words. */
+  const undo = (): void => {
+    state.confirmingUndo = false;
+    if (!state.run) return;
+    const undone = undoLatestSettlement(state.run, endeavorService().timestamp());
+    if (!undone.ok) {
+      const code = undone.problems[0]?.code;
+      state.error =
+        code === "settlement_not_latest"
+          ? t("endeavor.hub.undoNotLatest")
+          : code === "nothing_to_undo"
+            ? t("endeavor.hub.undoNothing")
+            : code === "draft_pending"
+              ? t("endeavor.hub.undoDraft")
+              : t("endeavor.hub.undoFailed");
+      host.draw();
+      return;
+    }
+    void commit(undone.run);
   };
 
   /**
@@ -148,7 +185,7 @@ export function startEndeavorHubScreen(
    */
   const buy = (): void => {
     const tier = state.buyingTier;
-    if (!state.run || tier === null || state.run.pendingSettlement) return;
+    if (!state.run || tier === null || state.run.pendingSettlement || state.run.debrief) return;
     const outcome = buyOffer(state.run, {
       agent: state.buyer[tier],
       tier,
@@ -178,8 +215,9 @@ export function startEndeavorHubScreen(
 
   /** B: the open dialog first (a modal answers B before the page does), then the way back to the shelf. */
   const cancel = (): void => {
-    if (state.confirmingRestock || state.buyingTier !== null || state.choosingTier !== null) {
+    if (state.confirmingRestock || state.confirmingUndo || state.buyingTier !== null || state.choosingTier !== null) {
       state.confirmingRestock = false;
+      state.confirmingUndo = false;
       state.buyingTier = null;
       state.choosingTier = null;
       host.draw();
@@ -195,8 +233,9 @@ export function startEndeavorHubScreen(
       case "decks":
         return void go(SCENES.endeavorDeck, { runId: data.runId });
       case "map":
-        // A pending draft must be settled first; the page hides the action, and a stale press gets nothing.
-        if (state.run?.pendingSettlement) return;
+        // A pending draft or an owed debrief must be dealt with first; the page hides the action, and a stale press gets
+        // nothing.
+        if (state.run?.pendingSettlement || state.run?.debrief) return;
         return void go(SCENES.endeavorMap, { runId: data.runId });
       case "show-aftermath":
         return void go(SCENES.endeavorAftermath, { runId: data.runId });
@@ -212,7 +251,7 @@ export function startEndeavorHubScreen(
       case "confirm-delete":
         return void remove();
       case "restock":
-        if (state.confirmingDelete || state.run?.pendingSettlement) return;
+        if (state.confirmingDelete || state.run?.pendingSettlement || state.run?.debrief) return;
         state.confirmingRestock = true;
         state.error = null;
         host.draw();
@@ -225,7 +264,7 @@ export function startEndeavorHubScreen(
         return restock();
       case "choose-aspect": {
         // Only a space that rolled a 6 is waiting for an answer; any other space has nothing to choose.
-        if (state.confirmingDelete || state.run?.pendingSettlement) return;
+        if (state.confirmingDelete || state.run?.pendingSettlement || state.run?.debrief) return;
         const space = state.shop?.spaces.find((candidate) => candidate.tier === detail.tier);
         if (!space || space.state !== "unresolved") return;
         state.choosingTier = detail.tier;
@@ -242,7 +281,7 @@ export function startEndeavorHubScreen(
         return;
       case "buy": {
         // Only a space holding an offer can be bought; the page only draws the action there, but a stale press must not ask.
-        if (state.confirmingDelete || state.run?.pendingSettlement) return;
+        if (state.confirmingDelete || state.run?.pendingSettlement || state.run?.debrief) return;
         const space = state.shop?.spaces.find((candidate) => candidate.tier === detail.tier);
         if (!space || space.state !== "offered") return;
         state.buyingTier = detail.tier;
@@ -256,6 +295,24 @@ export function startEndeavorHubScreen(
         return;
       case "confirm-buy":
         return buy();
+      case "debrief-restock":
+        return debrief(true);
+      case "debrief-keep":
+        // A win's reset cannot be skipped; the page hides the action, and the package refuses it anyway.
+        if (state.run && debriefOf(state.run)?.maySkip) debrief(false);
+        return;
+      case "undo":
+        if (!state.run || state.run.pendingSettlement) return;
+        state.confirmingUndo = true;
+        state.error = null;
+        host.draw();
+        return;
+      case "keep-undo":
+        state.confirmingUndo = false;
+        host.draw();
+        return;
+      case "confirm-undo":
+        return undo();
     }
   };
 
@@ -275,12 +332,14 @@ export function startEndeavorHubScreen(
     // A dialog over the page owns the focus route: its answers are the only stops while it is up.
     arrange: (keys) => {
       if (state.confirmingRestock) return keys.filter((key) => key === "keep-shop" || key === "confirm-restock");
+      if (state.confirmingUndo) return keys.filter((key) => key === "keep-undo" || key === "confirm-undo");
       if (state.buyingTier !== null) return keys.filter((key) => key === "keep-buy" || key === "confirm-buy");
       if (state.choosingTier !== null) return keys.filter((key) => key.startsWith("aspect:") || key === "close-choice");
       return keys;
     },
     // The card hover stays out of a dialog's way.
-    hoverBlocked: () => state.confirmingRestock || state.buyingTier !== null || state.choosingTier !== null,
+    hoverBlocked: () =>
+      state.confirmingRestock || state.confirmingUndo || state.buyingTier !== null || state.choosingTier !== null,
     focus: () => ({
       onCancel: cancel,
       onScroll: (_dx, dy) => scroller()?.scrollBy({ top: dy }),

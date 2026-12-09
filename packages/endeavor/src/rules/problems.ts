@@ -62,6 +62,8 @@ export type LaunchProblemCode =
   | "too_many_reward_sets"
   /** A settlement draft exists: the run must settle its Aftermath before another Encounter can launch. */
   | "settlement_pending"
+  /** The Helicarrier owes a debrief (the shop reset): it must be performed before another Encounter can launch. */
+  | "debrief_pending"
   /** A seat's deck is illegal to the engine even with its off-Aspect copies granted. */
   | "deck_illegal";
 
@@ -86,4 +88,21 @@ export type SettlementProblemCode =
   /** The card is not in the drop's open bucket, or its copies are already spent by this draft. */
   | "card_not_available"
   /** At least one drop is still unresolved. */
-  | "drops_unresolved";
+  | "drops_unresolved"
+  /** The game's own facts are impossible: a negative side-scheme count, or a credited card the pool does not hold as a
+   * minion. A content bug, said loudly rather than paid as nothing. */
+  | "invalid_game_facts"
+  /** The draft is not a loss, or it carries no offer for this Agent. */
+  | "tech_not_offered"
+  /** The Tech decision names a card the Agent may not have, or a move its held card does not allow. */
+  | "tech_choice_invalid"
+  /** A settlement draft still exists: it must be resolved before an undo. */
+  | "draft_pending"
+  /** The run's history holds no settlement to undo. */
+  | "nothing_to_undo"
+  /** A decision was made after the settlement: only the latest one, untouched since, can be undone. */
+  | "settlement_not_latest"
+  /** The run owes no debrief. */
+  | "debrief_not_pending"
+  /** A won Encounter's debrief must restock the shop; it cannot be skipped. */
+  | "debrief_restock_required";

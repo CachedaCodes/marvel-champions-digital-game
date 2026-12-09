@@ -20,6 +20,7 @@ import {
   type EndeavorRun,
   type PoolAspect,
   type SettlementDrop,
+  type TechDecision,
 } from "@mc/endeavor";
 import type { HintGlyph, PictureSource } from "@mc/ui";
 import { artFor } from "../../../art/art-source.js";
@@ -43,6 +44,7 @@ import type {
   EndeavorAftermathDropModel,
   EndeavorAftermathLineModel,
   EndeavorAftermathPageModel,
+  EndeavorAftermathTechModel,
 } from "../../../views/endeavor/mc-endeavor-aftermath-page/mc-endeavor-aftermath-page.types.js";
 
 /** What the Aftermath holds while its screen is open. */
@@ -80,6 +82,13 @@ function cardPictureOf(leases: PictureLeases, card: AnyCard | undefined): Pictur
 
 const aspectLabelOf = (aspect: PoolAspect): string => t(`aspect.${aspect}`);
 
+/** The settlement source behind a drop's line, appended so a minion's or a set's card says where it came from. */
+function sourceSuffixOf(line: AftermathLine): string {
+  if (line.minion) return ` · ${t("endeavor.aftermath.dropSource.minion")}`;
+  if (line.modularSet) return ` · ${t("endeavor.aftermath.dropSource.modular")}`;
+  return "";
+}
+
 /** One structured line, worded by its source. The page never decides a rule, only words the package's answer. */
 function lineModelOf(line: AftermathLine): EndeavorAftermathLineModel {
   const agent = line.agent === "shared" ? "" : currentAgentLabelOf(line.agent);
@@ -98,11 +107,12 @@ function lineModelOf(line: AftermathLine): EndeavorAftermathLineModel {
         source: line.source,
         label: aftermathSourceLabelOf(line.source),
         agent,
-        description: t("endeavor.aftermath.lineLoot", {
-          card: cardNameOf(line.cardId),
-          aspect: aspectLabelOf(line.aspect ?? "basic"),
-          tier: aftermathCardTierLabelOf(line.cardTier ?? null),
-        }),
+        description:
+          t("endeavor.aftermath.lineLoot", {
+            card: cardNameOf(line.cardId),
+            aspect: aspectLabelOf(line.aspect ?? "basic"),
+            tier: aftermathCardTierLabelOf(line.cardTier ?? null),
+          }) + sourceSuffixOf(line),
         amount: "",
         cardId: line.cardId === undefined ? null : String(line.cardId),
       };
@@ -111,7 +121,7 @@ function lineModelOf(line: AftermathLine): EndeavorAftermathLineModel {
         source: line.source,
         label: aftermathSourceLabelOf(line.source),
         agent,
-        description: t("endeavor.aftermath.lineShawarma"),
+        description: t("endeavor.aftermath.lineShawarma") + sourceSuffixOf(line),
         amount: "",
         cardId: line.cardId === undefined ? null : String(line.cardId),
       };
@@ -120,7 +130,7 @@ function lineModelOf(line: AftermathLine): EndeavorAftermathLineModel {
         source: line.source,
         label: aftermathSourceLabelOf(line.source),
         agent,
-        description: t("endeavor.aftermath.lineNothing"),
+        description: t("endeavor.aftermath.lineNothing") + sourceSuffixOf(line),
         amount: "",
         cardId: null,
       };
@@ -129,10 +139,55 @@ function lineModelOf(line: AftermathLine): EndeavorAftermathLineModel {
         source: line.source,
         label: aftermathSourceLabelOf(line.source),
         agent,
-        description: t("endeavor.aftermath.lineCompensation", { xp: line.amount }),
+        description: t("endeavor.aftermath.lineCompensation", { xp: line.amount }) + sourceSuffixOf(line),
         amount: t("endeavor.aftermath.amount", { xp: line.amount }),
         cardId: null,
       };
+    case "modular":
+      return {
+        source: line.source,
+        label: aftermathSourceLabelOf(line.source),
+        agent,
+        description: t("endeavor.aftermath.lineModular", {
+          sets: (line.modularSets ?? []).map((set) => set.tier).join(" + "),
+        }),
+        amount: t("endeavor.aftermath.amount", { xp: line.amount }),
+        cardId: null,
+      };
+    case "sideScheme":
+      return {
+        source: line.source,
+        label: aftermathSourceLabelOf(line.source),
+        agent,
+        description: t("endeavor.aftermath.lineSideScheme", { count: line.sideSchemes ?? 0 }),
+        amount: t("endeavor.aftermath.amount", { xp: line.amount }),
+        cardId: null,
+      };
+    case "loss":
+      return {
+        source: line.source,
+        label: aftermathSourceLabelOf(line.source),
+        agent,
+        description: t("endeavor.aftermath.lineLoss", {
+          difficulty: t(`endeavor.difficulty.${line.difficulty ?? "standard"}`),
+        }),
+        amount: t("endeavor.aftermath.amount", { xp: line.amount }),
+        cardId: null,
+      };
+    case "minion": {
+      const hp = line.minion?.hp ?? 0;
+      return {
+        source: line.source,
+        label: aftermathSourceLabelOf(line.source),
+        agent,
+        description: t(hp > 1 ? "endeavor.aftermath.lineMinion" : "endeavor.aftermath.lineMinionNoDrop", {
+          card: cardNameOf(line.minion?.cardId),
+          hp,
+        }),
+        amount: "",
+        cardId: line.minion ? String(line.minion.cardId) : null,
+      };
+    }
   }
 }
 
@@ -190,6 +245,7 @@ function dropModelOf(
       lootTier: drop.lootTier,
     }),
     reward: aftermathRewardLabelOf(drop.reward),
+    sourceLabel: t(`endeavor.aftermath.dropSource.${drop.source}`),
     state: drop.state,
     stateLabel: aftermathDropStateLabelOf(drop.state),
     outcome: dropOutcomeOf(drop),
@@ -216,6 +272,59 @@ function agentsOf(aftermath: EndeavorAftermath): readonly EndeavorAftermathAgent
       gained: agent.xpGained,
     }),
   }));
+}
+
+/** What an Agent's Tech decision reads as. */
+function techChosenLabelOf(run: EndeavorRun, agent: "A1" | "A2", decision: TechDecision): string {
+  switch (decision.kind) {
+    case "none":
+      return t("endeavor.aftermath.techSkip");
+    case "keep":
+      return t("endeavor.aftermath.techKeep");
+    case "enhance":
+      return t("endeavor.aftermath.techEnhance");
+    case "take":
+    case "swap":
+      return cardNameOf(decision.cardId);
+  }
+}
+
+/** One Agent's SHIELD Tech chooser: what it holds, what it may name, and the choice as it stands. */
+function techModelsOf(
+  aftermath: EndeavorAftermath,
+  run: EndeavorRun,
+  leases: PictureLeases,
+): readonly EndeavorAftermathTechModel[] {
+  return aftermath.tech.map((offer) => {
+    const held = run.agents.find((agent) => agent.id === offer.agent)?.shieldTech ?? null;
+    return {
+      agent: offer.agent,
+      title: currentAgentLabelOf(offer.agent),
+      heading: t(offer.kind === "take" ? "endeavor.aftermath.techTake" : "endeavor.aftermath.techUpgrade"),
+      held: held
+        ? t("endeavor.aftermath.techHeld", {
+            card: cardNameOf(held.cardId) + (held.enhanced ? ` (${t("endeavor.aftermath.techEnhanced")})` : ""),
+          })
+        : null,
+      state: offer.kind,
+      chosen: techChosenLabelOf(run, offer.agent, offer.decision),
+      actions:
+        offer.kind === "take"
+          ? [{ id: "none" as const, label: t("endeavor.aftermath.techSkip") }]
+          : [
+              { id: "keep" as const, label: t("endeavor.aftermath.techKeep") },
+              { id: "enhance" as const, label: t("endeavor.aftermath.techEnhance") },
+            ],
+      cards: offer.cardIds.map((cardId) => {
+        const card = cardOf(cardId);
+        return {
+          cardId: String(cardId),
+          name: card ? cardDisplayName(card) : cardNameOf(cardId),
+          picture: cardPictureOf(leases, card),
+        };
+      }),
+    };
+  });
 }
 
 /** The whole page. */
@@ -278,6 +387,8 @@ export function aftermathPageModelOf(input: {
     drops: aftermath
       ? aftermath.drops.map((drop) => dropModelOf(run!, drop, aftermath.nextDrop === drop.n, leases))
       : [],
+    techHeading: t("endeavor.aftermath.techHeading"),
+    tech: aftermath ? techModelsOf(aftermath, run!, leases) : [],
     progress: aftermath
       ? t("endeavor.aftermath.progress", { resolved: aftermath.resolved, total: aftermath.total })
       : "",

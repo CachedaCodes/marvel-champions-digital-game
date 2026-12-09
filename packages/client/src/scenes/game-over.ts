@@ -50,7 +50,8 @@ import { rollSeed } from "../view/seed.js";
 import type { SessionConfig } from "../engine/host.js";
 import { appSession, campaignService } from "../session.js";
 import { endeavorService } from "../endeavor/endeavor-service.js";
-import { ENDEAVOR_CAMPAIGN_ID, settleEncounter, type EncounterOutcome } from "@mc/endeavor";
+import { ENDEAVOR_CAMPAIGN_ID, settleEncounter, type EncounterOutcome, type SettleRequest } from "@mc/endeavor";
+import { summarizeGame } from "../engine/game-summary.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import type { MusicButtonScene } from "./music-button.js";
@@ -956,10 +957,28 @@ export class GameOverScene extends Phaser.Scene {
                 : "loss",
         reason: outcome.reason,
       };
-      const settled = await this.#settleEndeavor(run.id, campaign.nodeId, verdict);
+      // The settlement pays from the game's own facts: the minions each seat was credited with and the side schemes the
+      // table defeated. They come from the finished game's summary (version 8); an older game cannot pay the minion
+      // bands, so it refuses rather than guessing. Seats map by position: Endeavor's A1 is the game's first player.
+      const state = appSession().store.state.game;
+      const summary = state ? summarizeGame(state, appSession().store.state.record) : null;
+      const facts =
+        summary && (summary.version ?? 0) >= 8
+          ? {
+              minionsDefeated: {
+                A1: summary.feats?.[state!.players[0]?.playerId as string]?.defeatedMinions ?? [],
+                A2: summary.feats?.[state!.players[1]?.playerId as string]?.defeatedMinions ?? [],
+              },
+              sideSchemesDefeated: Object.values(summary.sideSchemes?.defeated ?? {}).reduce(
+                (sum, count) => sum + count,
+                0,
+              ),
+            }
+          : null;
+      const settled = await this.#settleEndeavor(run.id, campaign.nodeId, verdict, facts);
       this.#busy = false;
-      if (settled === "loss") {
-        this.#status?.setText(t("gameOver.endeavorLossPending"));
+      if (settled === "void") {
+        this.#status?.setText(t("gameOver.endeavorVoid"));
         if (this.sys.isActive()) goToScreen(this, SCENES.endeavorHub, { runId: run.id });
         return;
       }
@@ -981,35 +1000,45 @@ export class GameOverScene extends Phaser.Scene {
 
   /**
    * Works out and stores the Endeavor run's Settlement draft. The save is conditional; a conflict reloads and settles
-   * again once, which is idempotent because the draft lives on the run. A victory is `ready` even when the draft already
-   * existed (a second press on Continue), so the Aftermath opens without a redundant write.
+   * again once, which is idempotent because the draft lives on the run. A draft (win or loss) is `draft` even when it
+   * already existed (a second press on Continue), so the Aftermath opens without a redundant write; a concession is a
+   * `void` the game over returns from. No game facts is a failure, never an empty settlement.
    */
   async #settleEndeavor(
     runId: string,
     nodeId: string,
     outcome: EncounterOutcome,
-  ): Promise<"ready" | "loss" | "failed"> {
+    facts: Pick<SettleRequest, "minionsDefeated" | "sideSchemesDefeated"> | null,
+  ): Promise<"draft" | "void" | "failed"> {
+    // A concession needs no game facts: nothing is paid. A win or a loss does, and a game whose summary is too old to
+    // carry them refuses rather than settling an empty award.
+    const voidOutcome = outcome.result === "conceded" || outcome.result === "teams";
+    if (!facts && !voidOutcome) return "failed";
+    const withFacts = {
+      minionsDefeated: facts?.minionsDefeated ?? { A1: [], A2: [] },
+      sideSchemesDefeated: facts?.sideSchemesDefeated ?? 0,
+    };
     try {
       const run = await endeavorService().loadRun(runId);
       if (!run) return "failed";
       const settle = (current: typeof run) =>
-        settleEncounter(current, { nodeId, outcome }, endeavorService().timestamp());
+        settleEncounter(current, { nodeId, outcome, ...withFacts }, endeavorService().timestamp());
 
       const first = settle(run);
       if (first.kind === "refused") return "failed";
-      if (first.kind === "loss") return "loss";
-      if (first.existing) return "ready";
+      if (first.kind === "void") return "void";
+      if (first.existing) return "draft";
 
       let saved = await endeavorService().saveRun(first.run);
-      if (saved.ok) return "ready";
+      if (saved.ok) return "draft";
       const reloaded = await endeavorService().loadRun(runId);
       if (!reloaded) return "failed";
       const again = settle(reloaded);
       if (again.kind === "refused") return "failed";
-      if (again.kind === "loss") return "loss";
-      if (again.existing) return "ready";
+      if (again.kind === "void") return "void";
+      if (again.existing) return "draft";
       saved = await endeavorService().saveRun(again.run);
-      return saved.ok ? "ready" : "failed";
+      return saved.ok ? "draft" : "failed";
     } catch {
       return "failed";
     }

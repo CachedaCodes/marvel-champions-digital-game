@@ -8,6 +8,7 @@ import type { CardId, DeckContents } from "@mc/content";
 import type { RngState } from "@mc/engine";
 import type { BucketKey, CardTier, PoolAspect } from "../data/assetPool.js";
 import type { EndeavorDifficulty, LootTier } from "../data/realities.js";
+import type { ModularTier } from "../data/modularSets.js";
 import type { AssetPool } from "../rules/pool.js";
 import type { StartingAspect } from "../data/starterPackages.js";
 
@@ -18,9 +19,10 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * Asset its source and a nullable Card Tier, gave an Agent its `deckAssets` and the run its `history` of decisions.
  * Version 4 (ticket 05) added `activeAttempt`: the launched Encounter the run is waiting on, and the history event that
  * put it there. Version 5 (ticket 06) added the settlement draft (`pendingSettlement`) and the run's finite Shawarma
- * supply.
+ * supply. Version 6 (ticket 07) added the held SHIELD Tech card and the loss streak to each Agent, the run's owed
+ * debrief, the settlement's own outcome and XP lines, and the `undo` history event.
  */
-export const ENDEAVOR_RECORD_SCHEMA = 5;
+export const ENDEAVOR_RECORD_SCHEMA = 6;
 
 /**
  * The version of the mode's own data (tiers, packages, the pool). Stored so a later build can tell a run written
@@ -160,9 +162,11 @@ export interface LaunchDetail {
  * Agent names one; every other card drop is `state: "card"`, waiting for the Agent to pick from its bucket.
  */
 export interface SettlementDrop {
-  /** 1..6, in draw order: Agent 1's three in printed Loot Tier order, then Agent 2's. */
+  /** 1..6, in draw order: Agent 1's drops, then Agent 2's. */
   readonly n: number;
   readonly agent: AgentId;
+  /** Which settlement source paid it (ticket 07); the page words each source differently. */
+  readonly source: DropSource;
   readonly lootTier: LootTier;
   /** The Reward Table's die. */
   readonly d6: number;
@@ -182,6 +186,30 @@ export interface SettlementDrop {
   readonly rewardTier?: CardTier;
   /** The Card Tier the drop actually drew from, once it has a card. */
   readonly bucketTier?: CardTier;
+  /** A minion drop's card and the printed health whose band picked its Loot Tier. */
+  readonly minion?: { readonly cardId: CardId; readonly hp: number };
+  /** A modular drop's set and tier. */
+  readonly modularSet?: { readonly setId: string; readonly tier: ModularTier };
+}
+
+/** Where a drop came from. The DZ row and the loss row each pay a flat set of tiers; a minion and a modular set name
+ * the card or set that produced theirs. */
+export type DropSource = "dz" | "modular" | "minion" | "loss";
+
+/** One awarded XP line of a settlement draft. The DZ row used to be a bare `dzXp`; every source is a line now, so the
+ * Aftermath reads one list and the history keeps the provenance of each number. */
+export interface SettlementXpLine {
+  readonly agent: AgentId;
+  readonly source: "dz" | "modular" | "sideScheme" | "loss" | "compensation";
+  readonly amount: number;
+  /** A compensation line: the drop that paid it. */
+  readonly drop?: number;
+  /** A side-scheme line: how many completed schemes the count covered (the house-rule line states it). */
+  readonly sideSchemes?: number;
+  /** A loss line: the difficulty whose row paid it. */
+  readonly difficulty?: EndeavorDifficulty;
+  /** A modular line: the counted sets it summed, highest tier first. */
+  readonly modularSets?: readonly { readonly setId: string; readonly tier: ModularTier }[];
 }
 
 /**
@@ -192,17 +220,66 @@ export interface EndeavorSettlement {
   /** The launched attempt's node id; the run has exactly one draft at a time. */
   readonly nodeId: string;
   readonly attempt: EndeavorAttempt;
-  readonly outcome: "win";
+  /** A win pays the DZ row and the modular rows; a loss pays its own row and neither of those. */
+  readonly outcome: "win" | "loss";
   /** The engine's own reason, e.g. "villainDefeated". */
   readonly reason: string;
   /** ISO 8601, supplied by the caller. */
   readonly settledAt: string;
-  /** The DZ row's XP, awarded to each Agent. */
-  readonly dzXp: number;
-  /** The six drops, in draw order. */
+  /** Every XP line, in payout order: per Agent, by source. */
+  readonly xp: readonly SettlementXpLine[];
+  /** The drops, in draw order. */
   readonly drops: readonly SettlementDrop[];
+  /** A loss pays a SHIELD Tech card: one offer per Agent, answered on this draft. A win has none. */
+  readonly tech: readonly TechOffer[];
+  /** Credited defeats whose printed health has no Loot band (1). They pay no drop but the Aftermath still names the
+   * defeat, because it happened; keeping them apart from `drops` means no fake roll enters the log. */
+  readonly unbandedMinions: readonly UnbandedMinion[];
   /** The roll-log range the draft drew, 1-based and inclusive; null when it drew nothing. */
   readonly rolls: { readonly from: number; readonly to: number } | null;
+}
+
+/** A credited minion defeat that no Loot Tier covers. */
+export interface UnbandedMinion {
+  readonly agent: AgentId;
+  readonly cardId: CardId;
+  readonly hp: number;
+}
+
+/**
+ * Campaign state, not an Asset: the SHIELD Tech card an Agent holds is never in General Assets, never sold and never
+ * returned to a pool bucket. It is a constant of the eight-card display, so only who holds which card is stored.
+ */
+export interface HeldTech {
+  readonly cardId: CardId;
+  /** On its Enhanced face, after a second consecutive loss flipped it. */
+  readonly enhanced: boolean;
+}
+
+/** What an Agent decided about its SHIELD Tech card in a loss Aftermath. */
+export type TechDecision =
+  | { readonly kind: "none" }
+  | { readonly kind: "take"; readonly cardId: CardId }
+  | { readonly kind: "keep" }
+  | { readonly kind: "enhance" }
+  | { readonly kind: "swap"; readonly cardId: CardId };
+
+/** One Agent's Tech choice on a loss draft. Its decision defaults to something that needs no answer, so leaving the
+ * Aftermath is never blocked. */
+export interface TechOffer {
+  readonly agent: AgentId;
+  /** `take` when the Agent holds nothing; `upgrade` when it holds the previous loss's card. */
+  readonly kind: "take" | "upgrade";
+  /** The display's cards it may name: the eight, less the other Agent's held card and its own. */
+  readonly cardIds: readonly CardId[];
+  readonly decision: TechDecision;
+}
+
+/** What the Agents owe the Helicarrier before the next Encounter. */
+export interface Debrief {
+  readonly outcome: "win" | "loss";
+  /** ISO 8601, supplied by the caller. */
+  readonly at: string;
 }
 
 /** What a settlement awarded, kept on its `settle` event so the run's history is the provenance record. */
@@ -214,31 +291,44 @@ export interface SettlementDetail {
   readonly scenarioId: string;
   readonly difficulty: EndeavorDifficulty;
   readonly seed: number;
-  /** What each Agent gained: the row's XP plus their own compensation. */
+  readonly outcome: "win" | "loss" | "void";
+  /** What each Agent gained: every XP line plus their own compensation. */
   readonly xp: Readonly<Record<AgentId, number>>;
   /** Every Asset each Agent gained: looted picks and Shawarma copies. */
   readonly cards: Readonly<Record<AgentId, readonly OwnedAsset[]>>;
   /** Shawarma copies awarded, both Agents together. */
   readonly shawarma: number;
   readonly rolls: { readonly from: number; readonly to: number } | null;
+  /** The Tech card each Agent held before the commit, so undo can put it back. */
+  readonly techBefore: Readonly<Record<AgentId, HeldTech | null>>;
+  /** The Tech card each Agent held after the commit. */
+  readonly techAfter: Readonly<Record<AgentId, HeldTech | null>>;
+  /** Each Agent's consecutive-loss count before the commit (`techBefore`'s companion). */
+  readonly lossStreakBefore: Readonly<Record<AgentId, number>>;
 }
 
-/** One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, a launch, or a
- * settled Encounter. A roll is a draw; an event is a decision. Both live beside each other so a provenance screen can
- * read the run in order. */
+/** Undoing a settlement: the event it reverses. */
+export interface UndoDetail {
+  /** The `n` of the `settle` event being reversed. */
+  readonly settlement: number;
+}
+
+/** One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, a launch, a
+ * settled Encounter, or a settlement being undone. A roll is a draw; an event is a decision. Both live beside each other
+ * so a provenance screen can read the run in order. */
 export interface RunEvent {
   /** 1-based position in the run's event log. */
   readonly n: number;
   /** ISO 8601, supplied by the caller: the package never reads a clock. */
   readonly at: string;
-  readonly kind: "purchase" | "equip" | "unequip" | "launch" | "settle";
+  readonly kind: "purchase" | "equip" | "unequip" | "launch" | "settle" | "undo";
   /** Which Agent the event belongs to; `"shared"` for a decision about the run itself (a launch or a settlement). */
   readonly agent: AgentId | "shared";
   /** One line a history or provenance screen can show as it stands. */
   readonly result: string;
   /** Machine-readable detail: the bucket key and cost for a purchase, the card and its source for a move, the Encounter
-   * for a launch, what each Agent gained for a settlement. */
-  readonly detail: PurchaseDetail | MoveDetail | LaunchDetail | SettlementDetail;
+   * for a launch, what each Agent gained for a settlement, which settlement an undo reverses. */
+  readonly detail: PurchaseDetail | MoveDetail | LaunchDetail | SettlementDetail | UndoDetail;
 }
 
 /**
@@ -275,6 +365,10 @@ export interface EndeavorAgent {
   readonly unlockedAspects: readonly string[];
   /** Owned Assets that are not in the deck. */
   readonly generalAssets: readonly OwnedAsset[];
+  /** The SHIELD Tech card this Agent holds, or null. Never an `OwnedAsset`: see `HeldTech`. */
+  readonly shieldTech: HeldTech | null;
+  /** Losses since the last victory: the second consecutive one allows the flip or the swap. */
+  readonly lossesInARow: number;
 }
 
 /** One stored Endeavor campaign. */
@@ -304,4 +398,9 @@ export interface EndeavorRun {
    * cannot shop or launch; its own Aftermath resolves it and `commitSettlement` clears it (ticket 06).
    */
   readonly pendingSettlement: EndeavorSettlement | null;
+  /**
+   * The reset the Helicarrier is owed before the next Encounter (ticket 07): a win makes the Restock obligatory, a loss
+   * leaves it to the Agents. While it is set the run cannot launch; performing it clears it.
+   */
+  readonly debrief: Debrief | null;
 }

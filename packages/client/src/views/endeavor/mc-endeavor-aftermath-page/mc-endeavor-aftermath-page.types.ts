@@ -73,6 +73,8 @@ export interface EndeavorAftermathDropModel {
   readonly title: string;
   /** "Tier B Roll". */
   readonly reward: string;
+  /** "Minion defeat", "Reward set", "Drop Zone row" or "Loss row". */
+  readonly sourceLabel: string;
   readonly state: SettlementDrop["state"];
   /** "Choose an Aspect", "Choose a card", "Resolved". */
   readonly stateLabel: string;
@@ -88,6 +90,31 @@ export interface EndeavorAftermathDropModel {
   readonly emptyChain: string | null;
 }
 
+/** One card the Tech display offers this Agent. */
+export interface EndeavorAftermathTechCardModel {
+  readonly cardId: string;
+  readonly name: string;
+  readonly picture: PictureSource | null;
+}
+
+/** One Agent's SHIELD Tech choice on a lost Encounter. */
+export interface EndeavorAftermathTechModel {
+  readonly agent: AgentId;
+  /** "Agent 1". */
+  readonly title: string;
+  /** "Take a card from the display", or "Upgrade the held card". */
+  readonly heading: string;
+  /** "Holding Compact Darts (Enhanced face)", or null when the Agent holds nothing. */
+  readonly held: string | null;
+  readonly state: "take" | "upgrade";
+  /** The choice as it stands: "Skip", "Keep it", "Flip to Enhanced", or the card's name. */
+  readonly chosen: string;
+  /** The no-answer button, if the state has one. */
+  readonly actions: readonly { readonly id: "none" | "keep" | "enhance"; readonly label: string }[];
+  /** The display's cards this Agent may name. */
+  readonly cards: readonly EndeavorAftermathTechCardModel[];
+}
+
 /** Everything the Aftermath shows. */
 export interface EndeavorAftermathPageModel {
   readonly phone: boolean;
@@ -101,6 +128,8 @@ export interface EndeavorAftermathPageModel {
   readonly lines: readonly EndeavorAftermathLineModel[];
   readonly dropsHeading: string;
   readonly drops: readonly EndeavorAftermathDropModel[];
+  readonly techHeading: string;
+  readonly tech: readonly EndeavorAftermathTechModel[];
   readonly progress: string;
   /** The screen's one exit: it settles the run. */
   readonly leave: {
@@ -121,6 +150,8 @@ export type EndeavorAftermathEvent =
   | { readonly type: "back" }
   | { readonly type: "pick-aspect"; readonly aspect: string }
   | { readonly type: "take-card"; readonly cardId: string }
+  | { readonly type: "tech-card"; readonly agent: AgentId; readonly cardId: string }
+  | { readonly type: "tech-decision"; readonly agent: AgentId; readonly kind: "none" | "keep" | "enhance" }
   | { readonly type: "leave" };
 
 export const ENDEAVOR_AFTERMATH_EVENT = "mc-endeavor-aftermath";

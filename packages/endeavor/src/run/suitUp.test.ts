@@ -119,11 +119,16 @@ describe("Suit-Up", () => {
     expect(shared.rng).toEqual({ value: 7, draws: 0 });
     expect(shared.rolls).toEqual([]);
     expect(shared.shawarma).toBe(SHAWARMA_SUPPLY);
-    expect(result.run.schemaVersion).toBe(5);
+    expect(result.run.schemaVersion).toBe(6);
     expect(result.run.modeVersion).toBe("2");
     expect(result.run.history).toEqual([]);
     expect(result.run.activeAttempt).toBeNull();
     expect(result.run.pendingSettlement).toBeNull();
+    expect(result.run.debrief).toBeNull();
+    expect(result.run.agents.map((agent) => [agent.shieldTech, agent.lossesInARow])).toEqual([
+      [null, 0],
+      [null, 0],
+    ]);
   });
 
   test("names the run after its two heroes", () => {

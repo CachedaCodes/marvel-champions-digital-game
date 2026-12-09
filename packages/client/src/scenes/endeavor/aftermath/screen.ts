@@ -9,13 +9,16 @@
  */
 import type { CardId } from "@mc/content";
 import {
+  chooseTech,
   commitSettlement,
   nameDropAspect,
   openDrop,
   takeDropCard,
+  type AgentId,
   type EndeavorRun,
   type PoolAspect,
   type SettlementDrop,
+  type TechDecision,
 } from "@mc/endeavor";
 import { endeavorService } from "../../../endeavor/endeavor-service.js";
 import { t } from "../../../i18n/translate.js";
@@ -197,6 +200,28 @@ export function startEndeavorAftermathScreen(
     void go(SCENES.endeavorHub, { runId: run.id });
   };
 
+  /**
+   * Answers one Agent's SHIELD Tech offer. A card press is a `take` on a first loss and a `swap` when the Agent already
+   * holds one; the page's own buttons send `none`, `keep` or `enhance` directly.
+   */
+  const chooseTechFor = (agent: AgentId, decision: TechDecision): void => {
+    if (acting || !state.run) return;
+    const chosen = chooseTech(state.run, agent, decision);
+    if (!chosen.ok) {
+      state.error = chosen.problems.map((problem) => problem.message).join(" ") || t("endeavor.aftermath.saveFailed");
+      host.draw();
+      return;
+    }
+    void save(chosen.run);
+  };
+
+  const chooseTechCard = (agent: AgentId, cardId: CardId): void => {
+    if (!state.run) return;
+    const offer = state.run.pendingSettlement?.tech.find((candidate) => candidate.agent === agent);
+    if (!offer) return;
+    chooseTechFor(agent, offer.kind === "take" ? { kind: "take", cardId } : { kind: "swap", cardId });
+  };
+
   const heard = (detail: EndeavorAftermathEvent): void => {
     switch (detail.type) {
       case "back":
@@ -206,6 +231,10 @@ export function startEndeavorAftermathScreen(
         return pickAspect(detail.aspect as PoolAspect);
       case "take-card":
         return takeCard(detail.cardId);
+      case "tech-card":
+        return chooseTechCard(detail.agent, detail.cardId as CardId);
+      case "tech-decision":
+        return chooseTechFor(detail.agent, { kind: detail.kind });
     }
   };
 

@@ -96,8 +96,13 @@ function aPendingRun(): EndeavorRun {
       outcome: "win",
       reason: "villainDefeated",
       settledAt: "2026-12-08T13:00:00.000Z",
-      dzXp: 200,
+      xp: [
+        { agent: "A1", source: "dz", amount: 200 },
+        { agent: "A2", source: "dz", amount: 200 },
+      ],
       drops: [],
+      tech: [],
+      unbandedMinions: [],
       rolls: null,
     },
   };

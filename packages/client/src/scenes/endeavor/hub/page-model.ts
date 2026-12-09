@@ -7,6 +7,8 @@
 import type { AnyCard } from "@mc/content";
 import {
   POOL_ASPECTS,
+  debriefOf,
+  latestSettlement,
   purchaseCheck,
   type AgentId,
   type EndeavorAgent,
@@ -61,6 +63,8 @@ export interface EndeavorHubState {
   confirmingDelete: boolean;
   /** The page is asking "Restock the shop?": a modal over the page, so nothing behind it is pressed. */
   confirmingRestock: boolean;
+  /** The page is asking "Undo the last settlement?": a modal over the page. */
+  confirmingUndo: boolean;
   /** The space whose "Your Choice" dialog is open, or null. */
   choosingTier: ShopTier | null;
   /** Which Agent each space's Buy would charge. */
@@ -79,6 +83,7 @@ export function hubStateFor(): EndeavorHubState {
     failure: null,
     confirmingDelete: false,
     confirmingRestock: false,
+    confirmingUndo: false,
     choosingTier: null,
     buyer: { B: DEFAULT_BUYER, A: DEFAULT_BUYER, S: DEFAULT_BUYER },
     buyingTier: null,
@@ -234,6 +239,17 @@ export function hubPageModelOf(input: {
   const { frame, state, leases, glyphs } = input;
   const run = state.run;
   const pending = run?.pendingSettlement ?? null;
+  const debrief = run ? debriefOf(run) : null;
+  const latest = run ? latestSettlement(run) : null;
+  const undoReason = !run
+    ? null
+    : run.pendingSettlement
+      ? t("endeavor.hub.undoDraft")
+      : !latest
+        ? t("endeavor.hub.undoNothing")
+        : !latest.latest
+          ? t("endeavor.hub.undoNotLatest")
+          : null;
   return {
     phone: frame.phone,
     topBar: {
@@ -246,9 +262,10 @@ export function hubPageModelOf(input: {
     runName: run?.name ?? "",
     agentsHeading: t("endeavor.hub.agents"),
     agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
-    // A pending Settlement draft takes the shop's place: the run cannot buy, restock or launch until it is settled.
+    // A pending Settlement draft takes the shop's place, and so does an owed debrief: the run cannot buy, restock or
+    // launch until the draft is settled or the reset is performed.
     shop:
-      run && state.shop && !pending
+      run && state.shop && !pending && !debrief
         ? shopModelOf(state.shop, run, state.buyer, leases, glyphs.restock, !state.confirmingDelete)
         : null,
     settlement: pending
@@ -263,11 +280,29 @@ export function hubPageModelOf(input: {
           label: t("endeavor.hub.settlementPending"),
         }
       : null,
+    debrief:
+      debrief && !pending
+        ? {
+            heading: t("endeavor.hub.debriefHeading"),
+            body: t(debrief.outcome === "win" ? "endeavor.hub.debriefWin" : "endeavor.hub.debriefLoss"),
+            restockLabel: t("endeavor.hub.debriefRestock"),
+            keepLabel: debrief.maySkip ? t("endeavor.hub.debriefKeep") : null,
+          }
+        : null,
+    undo: run && latest ? { label: t("endeavor.hub.undo"), reason: undoReason } : null,
+    confirmUndo: state.confirmingUndo
+      ? {
+          heading: t("endeavor.hub.undo"),
+          body: t("endeavor.hub.undoAsk"),
+          keepLabel: t("endeavor.hub.undoCancel"),
+          confirmLabel: t("endeavor.hub.undoConfirm"),
+        }
+      : null,
     confirmRestock: run ? restockConfirmOf(state) : null,
     confirmBuy: run ? buyConfirmOf(state) : null,
     choice: run ? choiceOf(state) : null,
     decks: run ? { label: t("endeavor.hub.decks") } : null,
-    map: run && !pending ? { label: t("endeavor.map.mapButton") } : null,
+    map: run && !pending && !debrief ? { label: t("endeavor.map.mapButton") } : null,
     deleteRun: run ? { label: t("endeavor.hub.deleteRun") } : null,
     confirmingDelete: state.confirmingDelete,
     ask: t("endeavor.hub.ask"),

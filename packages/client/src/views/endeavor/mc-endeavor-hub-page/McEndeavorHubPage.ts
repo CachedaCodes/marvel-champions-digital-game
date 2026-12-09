@@ -15,6 +15,7 @@ import {
   type EndeavorHubPageModel,
   type EndeavorRestockConfirmModel,
   type EndeavorShopSpaceModel,
+  type EndeavorUndoConfirmModel,
 } from "./mc-endeavor-hub-page.types.js";
 
 /** What a "Your Choice" aspect tile's press carries: which space, and the Aspect the Agent picked. */
@@ -207,6 +208,32 @@ export class McEndeavorHubPage extends LitElement {
     </section>`;
   }
 
+  /** The debrief the Helicarrier is owed: the reset action, plus the loss's choice to keep the shop. */
+  #debrief(debrief: NonNullable<EndeavorHubPageModel["debrief"]>): TemplateResult {
+    return html`<section class="settlement" aria-label=${debrief.heading}>
+      <p class="settlement-heading">${debrief.heading}</p>
+      <p class="settlement-line">${debrief.body}</p>
+      <div class="debrief-actions">
+        <mc-button
+          kind="primary"
+          data-stop="debrief-restock"
+          .label=${debrief.restockLabel}
+          @mc-press=${() => this.#say({ type: "debrief-restock" })}
+        ></mc-button>
+        ${
+          debrief.keepLabel
+            ? html`<mc-button
+                kind="secondary"
+                data-stop="debrief-keep"
+                .label=${debrief.keepLabel}
+                @mc-press=${() => this.#say({ type: "debrief-keep" })}
+              ></mc-button>`
+            : nothing
+        }
+      </div>
+    </section>`;
+  }
+
   #content(m: EndeavorHubPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -228,7 +255,7 @@ export class McEndeavorHubPage extends LitElement {
           (agent) => this.#agent(agent),
         )}
       </div>
-      ${m.settlement ? this.#settlement(m.settlement) : nothing}
+      ${m.settlement ? this.#settlement(m.settlement) : nothing} ${m.debrief ? this.#debrief(m.debrief) : nothing}
       ${
         m.shop
           ? html`<p class="shop-heading">${m.shop.heading}</p>
@@ -284,7 +311,7 @@ export class McEndeavorHubPage extends LitElement {
           : nothing
       }
       ${
-        m.shop
+        m.shop && !m.debrief
           ? html`<mc-hint-button
               class="restock"
               kind="primary"
@@ -293,6 +320,19 @@ export class McEndeavorHubPage extends LitElement {
               .glyph=${m.shop.restock.glyph}
               @mc-press=${() => this.#say({ type: "restock" })}
             ></mc-hint-button>`
+          : nothing
+      }
+      ${
+        m.undo
+          ? html`<mc-button
+              kind="secondary"
+              data-stop="undo"
+              .label=${m.undo.label}
+              .disabled=${m.undo.reason !== null}
+              .reason=${m.undo.reason ?? ""}
+              .wrap=${true}
+              @mc-press=${() => this.#say({ type: "undo" })}
+            ></mc-button>`
           : nothing
       }
       <mc-button
@@ -326,6 +366,32 @@ export class McEndeavorHubPage extends LitElement {
       @mc-dialog-dismiss=${(event: Event) => {
         event.stopPropagation();
         this.#say({ type: "keep-shop" });
+      }}
+    ></mc-confirm-prompt>`;
+  }
+
+  /** Undo's confirmation, built exactly like Restock's: one row per question, one answer per press. */
+  #undoPrompt(confirm: EndeavorUndoConfirmModel) {
+    const buttons: readonly PopupButton[] = [
+      { key: "keep-undo", label: confirm.keepLabel, kind: "secondary" },
+      { key: "confirm-undo", label: confirm.confirmLabel, kind: "primary" },
+    ];
+    const answer = (key: string): void => {
+      if (key === "keep-undo" || key === "confirm-undo") this.#say({ type: key });
+    };
+    return html`<mc-confirm-prompt
+      slot="overlay"
+      .heading=${confirm.heading}
+      .body=${confirm.body}
+      .buttons=${buttons}
+      .width=${480}
+      @mc-activate=${(event: CustomEvent<ActivateDetail>) => {
+        event.stopPropagation();
+        answer(event.detail.key);
+      }}
+      @mc-dialog-dismiss=${(event: Event) => {
+        event.stopPropagation();
+        this.#say({ type: "keep-undo" });
       }}
     ></mc-confirm-prompt>`;
   }
@@ -403,6 +469,7 @@ export class McEndeavorHubPage extends LitElement {
       <div class="body">${this.#content(m)}</div>
       ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing} ${this.#bar(m)}
       ${m.confirmRestock ? this.#restockPrompt(m.confirmRestock) : nothing}
+      ${m.confirmUndo ? this.#undoPrompt(m.confirmUndo) : nothing}
       ${m.confirmBuy ? this.#buyPrompt(m.confirmBuy) : nothing} ${m.choice ? this.#choice(m.choice) : nothing}
     </mc-campaign-page>`;
   }

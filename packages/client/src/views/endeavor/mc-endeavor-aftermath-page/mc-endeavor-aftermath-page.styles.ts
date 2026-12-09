@@ -290,6 +290,84 @@ export const McEndeavorAftermathPageStyles = css`
     line-height: 1.4;
     color: var(--mc-text-blue);
   }
+  .techs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-width: 1100px;
+  }
+  .tech {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    background: var(--mc-fill-card);
+    outline: 2px solid var(--mc-line-ink);
+    outline-offset: -2px;
+  }
+  .tech-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tech-title {
+    margin: 0;
+    font-weight: 800;
+    font-size: var(--mc-small-10);
+    letter-spacing: 0.4px;
+  }
+  .tech-heading {
+    font-weight: 700;
+    font-size: var(--mc-small-9);
+    opacity: 0.7;
+  }
+  .tech-held,
+  .tech-chosen {
+    margin: 0;
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .tech-chosen {
+    color: var(--mc-text-blue);
+  }
+  .tech-cards {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .tech-card {
+    --press-card-pad: 5px;
+    text-align: left;
+  }
+  .tech-face {
+    width: 100%;
+    aspect-ratio: 1 / 1.4;
+    margin-bottom: 4px;
+  }
+  .tech-face mc-picture-tile {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .tech-name {
+    display: block;
+    font-weight: 800;
+    font-size: var(--mc-small-8);
+    line-height: 1.2;
+  }
+  .tech-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tech-actions mc-button {
+    flex: 0 1 auto;
+    min-width: 120px;
+    height: 36px;
+    --mc-button-size: 11px;
+  }
   .error {
     position: relative;
     flex: none;
@@ -330,7 +408,8 @@ export const McEndeavorAftermathPageStyles = css`
   }
   @media (max-width: 720px) {
     .agents,
-    .drops {
+    .drops,
+    .techs {
       grid-template-columns: minmax(0, 1fr);
     }
     .line {

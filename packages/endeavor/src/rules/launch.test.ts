@@ -5,8 +5,16 @@ import { ENCOUNTER_MODULAR_SETS } from "../data/realities.js";
 import { tierCHeroesOf } from "../data/heroTiers.js";
 import { suitUp } from "../run/suitUp.js";
 import type { EndeavorAgent, EndeavorRun } from "../run/types.js";
-import { equipAsset } from "./deck.js";
-import { attemptNumberOf, gameDifficultyOf, launchCheck, launchEncounter, nodeIdOf, runForNode } from "./launch.js";
+import { deckOf, equipAsset } from "./deck.js";
+import {
+  attemptNumberOf,
+  gameDifficultyOf,
+  launchCheck,
+  launchEncounter,
+  nodeIdOf,
+  runForNode,
+  seatOf,
+} from "./launch.js";
 import { settleEncounter } from "./settlement.js";
 
 const ROSTER = tierCHeroesOf();
@@ -186,10 +194,15 @@ describe("launchCheck", () => {
     if (!launched.ok) throw new Error(launched.problems.map((problem) => problem.message).join(" "));
     const settled = settleEncounter(
       launched.run,
-      { nodeId: launched.run.activeAttempt!.nodeId, outcome: { result: "win", reason: "villainDefeated" } },
+      {
+        nodeId: launched.run.activeAttempt!.nodeId,
+        outcome: { result: "win", reason: "villainDefeated" },
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+      },
       NOW,
     );
-    if (settled.kind !== "win") throw new Error(`expected a draft, got ${settled.kind}`);
+    if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
     expect(launchCheck(settled.run, choiceFor(3, "klaw"))).toMatchObject({
       ok: false,
       problems: [{ code: "settlement_pending" }],
@@ -289,5 +302,29 @@ describe("the launch itself", () => {
     // A refused launch leaves the run exactly as it was.
     const launched = launchEncounter(broken, RHINO, NOW);
     expect(launched.ok).toBe(false);
+  });
+});
+
+describe("a held SHIELD Tech card at launch", () => {
+  it("is granted, exempt from the range, and turned over to its Enhanced face when flipped", () => {
+    const TECH = cardId("27182a");
+    const base = aRun();
+    const withTech = (enhanced: boolean): EndeavorRun => {
+      const agents = base.agents.map((agent) => {
+        if (agent.id !== "A1") return agent;
+        const next: EndeavorAgent = { ...agent, shieldTech: { cardId: TECH, enhanced } };
+        return { ...next, deck: { ...deckOf(next) } };
+      }) as [EndeavorAgent, EndeavorAgent];
+      return { ...base, agents };
+    };
+
+    const plain = seatOf(withTech(false).agents[0]);
+    expect(plain.deck.filter((cardId) => String(cardId) === String(TECH))).toHaveLength(1);
+    expect(plain.grantedCardIds.map(String)).toContain(String(TECH));
+    expect(plain.grantFaces).toBeUndefined();
+    expect(launchCheck(withTech(false), choiceFor(1, "rhino"))).toEqual({ ok: true });
+
+    const flipped = seatOf(withTech(true).agents[0]);
+    expect(flipped.grantFaces).toEqual([{ cardId: TECH, face: "Compact Darts" }]);
   });
 });

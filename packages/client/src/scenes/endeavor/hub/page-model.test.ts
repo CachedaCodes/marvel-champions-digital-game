@@ -60,8 +60,13 @@ function withPendingSettlement(): EndeavorRun {
       outcome: "win",
       reason: "villainDefeated",
       settledAt: "2026-12-08T13:00:00.000Z",
-      dzXp: 200,
+      xp: [
+        { agent: "A1", source: "dz", amount: 200 },
+        { agent: "A2", source: "dz", amount: 200 },
+      ],
       drops: [],
+      tech: [],
+      unbandedMinions: [],
       rolls: null,
     },
   };
@@ -81,6 +86,7 @@ function state(run: EndeavorRun = RUN, over: Partial<EndeavorHubState> = {}): En
     failure: null,
     confirmingDelete: false,
     confirmingRestock: false,
+    confirmingUndo: false,
     choosingTier: null,
     buyer: { B: "A1", A: "A1", S: "A1" },
     buyingTier: null,
@@ -296,5 +302,80 @@ describe("the Helicarrier's Buy", () => {
     const offered = modelOf(state(OFFERED_AND_WAITING, { confirmingDelete: true })).shop!.spaces[1]!;
     expect(offered.buyer).toBeNull();
     expect(offered.buy).toBeNull();
+  });
+});
+
+describe("the Helicarrier's debrief and undo", () => {
+  const settledOnce = (): EndeavorRun => ({
+    ...RUN,
+    history: [
+      {
+        n: 1,
+        at: "2026-12-08T13:00:00.000Z",
+        kind: "settle",
+        agent: "shared",
+        result: "Won Breakout",
+        detail: {
+          nodeId: "run-1/R-01/DZ-1/1",
+          reality: 1,
+          dz: 1,
+          attempt: 1,
+          scenarioId: "breakout",
+          difficulty: "standard",
+          seed: 7,
+          outcome: "win",
+          xp: { A1: 200, A2: 200 },
+          cards: { A1: [], A2: [] },
+          shawarma: 0,
+          rolls: null,
+          techBefore: { A1: null, A2: null },
+          techAfter: { A1: null, A2: null },
+          lossStreakBefore: { A1: 0, A2: 0 },
+        },
+      },
+    ],
+    debrief: { outcome: "win", at: "2026-12-08T13:00:00.000Z" },
+  });
+
+  it("shows a win's obligatory debrief and hides the map until it is performed", () => {
+    const model = modelOf(state(settledOnce()));
+    expect(model.debrief).toEqual({
+      heading: "Debrief owed",
+      body: "The mission was a success: the shop must be restocked before the next one.",
+      restockLabel: "Restock the shop",
+      keepLabel: null,
+    });
+    expect(model.map).toBeNull();
+    expect(model.shop).toBeNull();
+  });
+
+  it("lets a loss keep the shop", () => {
+    const run = { ...settledOnce(), debrief: { outcome: "loss" as const, at: "2026-12-08T13:00:00.000Z" } };
+    expect(modelOf(state(run)).debrief?.keepLabel).toBe("Keep the shop");
+  });
+
+  it("offers Undo on the latest settlement, and says why when a later decision blocks it", () => {
+    const latest = modelOf(state(settledOnce()));
+    expect(latest.undo?.label).toBe("Undo the settlement");
+    expect(latest.undo?.reason).toBeNull();
+
+    const later: EndeavorRun = {
+      ...settledOnce(),
+      history: [
+        ...settledOnce().history,
+        { n: 2, at: "2026-12-08T14:00:00.000Z", kind: "equip", agent: "A1", result: "Equipped", detail: {} as never },
+      ],
+    };
+    expect(modelOf(state(later)).undo?.reason).toBe("Only the latest settlement can be undone.");
+  });
+
+  it("asks before undoing", () => {
+    const model = modelOf(state(settledOnce(), { confirmingUndo: true }));
+    expect(model.confirmUndo).toEqual({
+      heading: "Undo the settlement",
+      body: "Undo the last settlement? XP, Loot and the Tech card go back; the roll log keeps its draws.",
+      keepLabel: "Keep it",
+      confirmLabel: "Undo it",
+    });
   });
 });

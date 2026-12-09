@@ -76,6 +76,9 @@ export function deckOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): D
   };
   for (const entry of signatureCardsOf(agent.identityCardId, pool)) add(entry.cardId, entry.quantity);
   for (const asset of agent.deckAssets) add(asset.cardId, 1);
+  // The held SHIELD Tech card is campaign state, not an Asset: it joins the deck here and leaves it the same way, so no
+  // owned-Asset list ever holds it and no sell or return-to-pool path can reach it (ticket 07).
+  if (agent.shieldTech) add(agent.shieldTech.cardId, 1);
   return {
     identityCardId: agent.identityCardId,
     aspects: [agent.startingAspect],
@@ -150,6 +153,8 @@ function validateAgainst(
   const ownedIds = new Set([
     ...agent.deckAssets.map((asset) => String(asset.cardId)),
     ...agent.generalAssets.map((asset) => String(asset.cardId)),
+    // The held Tech card is owned by being held: it is in the deck without being an Asset (ticket 07).
+    ...(agent.shieldTech ? [String(agent.shieldTech.cardId)] : []),
   ]);
 
   // 1. Ownership: a deck line is one the Agent may have, never a card conjured into the list.
@@ -169,6 +174,9 @@ function validateAgainst(
   const locked = agent.deck.cards
     .filter((line) => {
       if (signatureIds.has(String(line.cardId))) return false;
+      // The held SHIELD Tech card is a campaign grant: `specificTo` an encounter set, so the ordinary offer rule
+      // refuses it, while the campaign is exactly what makes it legal (RRG v1.8 p. 11; ticket 07).
+      if (agent.shieldTech && String(line.cardId) === String(agent.shieldTech.cardId)) return false;
       const card = cards.get(String(line.cardId));
       return card !== undefined && !cardOfferedToDeck(card, identity, chosen).offered;
     })

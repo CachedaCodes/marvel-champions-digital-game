@@ -117,6 +117,31 @@ export interface EndeavorSettlementBannerModel {
   readonly label: string;
 }
 
+/** The debrief the Helicarrier is owed before the next Encounter. */
+export interface EndeavorDebriefModel {
+  readonly heading: string;
+  /** "The mission was a success: the shop must be restocked", or the loss's choice. */
+  readonly body: string;
+  readonly restockLabel: string;
+  /** The loss's "keep it" answer; null after a win, whose reset is obligatory. */
+  readonly keepLabel: string | null;
+}
+
+/** The Undo the last settlement carries. */
+export interface EndeavorUndoModel {
+  readonly label: string;
+  /** Why it cannot be pressed (a draft pending, or not the latest), or null when it can. */
+  readonly reason: string | null;
+}
+
+/** The Undo confirmation while the page is asking. */
+export interface EndeavorUndoConfirmModel {
+  readonly heading: string;
+  readonly body: string;
+  readonly keepLabel: string;
+  readonly confirmLabel: string;
+}
+
 /** Everything the Helicarrier shows. */
 export interface EndeavorHubPageModel {
   readonly phone: boolean;
@@ -129,6 +154,12 @@ export interface EndeavorHubPageModel {
   readonly shop: EndeavorShopModel | null;
   /** The draft waiting to be settled; while it exists the shop and the map give way to it. */
   readonly settlement: EndeavorSettlementBannerModel | null;
+  /** The reset the Helicarrier is owed; while it stands the map gives way to it and no launch can start. */
+  readonly debrief: EndeavorDebriefModel | null;
+  /** Undo of the latest settlement, when there is one to offer. */
+  readonly undo: EndeavorUndoModel | null;
+  /** The Undo confirmation while the page is asking; null otherwise. */
+  readonly confirmUndo: EndeavorUndoConfirmModel | null;
   /** The Restock confirmation while the page is asking; null otherwise. */
   readonly confirmRestock: EndeavorRestockConfirmModel | null;
   /** The Buy confirmation while the page is asking; null otherwise. */
@@ -171,6 +202,11 @@ export type EndeavorHubEvent =
   | { readonly type: "confirm-buy" }
   | { readonly type: "decks" }
   | { readonly type: "map" }
-  | { readonly type: "show-aftermath" };
+  | { readonly type: "show-aftermath" }
+  | { readonly type: "debrief-restock" }
+  | { readonly type: "debrief-keep" }
+  | { readonly type: "undo" }
+  | { readonly type: "keep-undo" }
+  | { readonly type: "confirm-undo" };
 
 export const ENDEAVOR_HUB_EVENT = "mc-endeavor-hub";

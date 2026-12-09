@@ -190,7 +190,17 @@ function grantedCopiesOf(agent: EndeavorAgent, cards: ReadonlyMap<string, AnyCar
 /** One Agent as the campaign seat the engine judges and seats. */
 export function seatOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): EndeavorSeat {
   const cards = cardIndex(pool);
-  const granted = grantedCopiesOf(agent, cards);
+  // The held SHIELD Tech card is granted rather than counted: it is permanent, so the 40–50 range ignores it (RRG v1.8
+  // p. 49) and its campaign-only set would otherwise make the seat illegal. An Enhanced one also names its face, which
+  // the engine turns the granted copy over to at setup.
+  const tech = agent.shieldTech;
+  const techCard = tech ? cards.get(String(tech.cardId)) : undefined;
+  const aspectGrants = grantedCopiesOf(agent, cards);
+  const granted = [...aspectGrants, ...(tech ? [tech.cardId] : [])];
+  const grantFaces =
+    tech?.enhanced && techCard && "flipSide" in techCard && techCard.flipSide
+      ? [{ cardId: tech.cardId, face: techCard.flipSide.name }]
+      : [];
   return {
     seatNumber: agent.id === "A1" ? 1 : 2,
     identityCardId: agent.identityCardId,
@@ -199,20 +209,28 @@ export function seatOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): E
     // unlocked Aspect's cards arrive as grants above.
     aspects: [agent.startingAspect as CoreAspect],
     grantedCardIds: granted,
-    ...(granted.length > 0
-      ? { grantDeckSizes: granted.map((cardId) => ({ cardId, deckSize: "counted" as const })) }
+    ...(aspectGrants.length > 0
+      ? { grantDeckSizes: aspectGrants.map((cardId) => ({ cardId, deckSize: "counted" as const })) }
       : {}),
+    ...(grantFaces.length > 0 ? { grantFaces } : {}),
   };
 }
 
 /** Re-judge a seat with the engine's own validator, grants included: the run module's verdict is the authority, this is
- * the second opinion ticket 02 asked ticket 05 to run. */
+ * the second opinion ticket 02 asked ticket 05 to run. The campaign's own set ids are read off the granted cards exactly
+ * as setup does (`campaignDeckContextOf`), so a held SHIELD Tech card's set counts as the campaign's. */
 function engineDeckProblems(agent: EndeavorAgent, seat: EndeavorSeat, pool: CardPool): readonly string[] {
+  const cards = cardIndex(pool);
+  const campaignSetIds = new Set<string>();
+  for (const cardId of seat.grantedCardIds) {
+    const card = cards.get(String(cardId));
+    const specificTo = card && "specificTo" in card ? card.specificTo : undefined;
+    if (specificTo?.kind === "campaign") campaignSetIds.add(String(specificTo.encounterSetId));
+  }
   const verdict = validateDeck(agent.deck as DeckContents, pool, {
     campaign: {
       campaignId: ENDEAVOR_CAMPAIGN_ID,
-      // Endeavor has no campaign-specific card set: its cards come from the ordinary pool.
-      campaignSetIds: [],
+      campaignSetIds: [...campaignSetIds],
       identityCardId: String(agent.identityCardId),
       grantedCardIds: seat.grantedCardIds,
       ...(seat.grantDeckSizes ? { grantDeckSizes: seat.grantDeckSizes } : {}),
@@ -287,6 +305,15 @@ export function launchCheck(
     return refuse(
       "settlement_pending",
       `This run still has ${run.pendingSettlement.attempt.scenarioId} to settle. Open its Aftermath first.`,
+    );
+  }
+  // A settlement owes the Helicarrier a debrief (the shop reset): the map route cannot skip it.
+  if (run.debrief !== null) {
+    return refuse(
+      "debrief_pending",
+      run.debrief.outcome === "win"
+        ? "This run owes the Helicarrier its debrief: restock the shop before the next Encounter."
+        : "This run owes the Helicarrier its debrief: choose whether to restock the shop before the next Encounter.",
     );
   }
 

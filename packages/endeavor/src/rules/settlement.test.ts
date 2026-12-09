@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { cardId } from "@mc/content";
 import { createRng } from "@mc/engine";
 import {
   ASSET_POOL_ENTRIES,
   SHAWARMA_CARD_ID,
+  TECH_DISPLAY,
   aftermathOf,
   bucketKeyOf,
   bucketSupply,
   canCommitByCompensation,
+  chooseTech,
   commitSettlement,
   emptyAssetPool,
   entriesOfBucket,
+  performDebrief,
   printedAssetPool,
+  settledEvents,
   suitUp,
   takeDropCard,
   nameDropAspect,
@@ -18,6 +23,7 @@ import {
   openBucketOf,
   settleEncounter,
   tierCHeroesOf,
+  undoLatestSettlement,
   type EndeavorRun,
   type EndeavorSettlement,
   type SettlementDrop,
@@ -65,8 +71,12 @@ function waitingAt(reality: number, dz: number, seed = 4242): EndeavorRun {
 
 function settle(run: EndeavorRun) {
   const nodeId = run.activeAttempt?.nodeId ?? "";
-  const outcome = settleEncounter(run, { nodeId, outcome: WIN }, NOW);
-  if (outcome.kind !== "win") throw new Error(`expected a win draft, got ${outcome.kind}`);
+  const outcome = settleEncounter(
+    run,
+    { nodeId, outcome: WIN, minionsDefeated: { A1: [], A2: [] }, sideSchemesDefeated: 0 },
+    NOW,
+  );
+  if (outcome.kind !== "draft") throw new Error(`expected a win draft, got ${outcome.kind}`);
   return outcome;
 }
 
@@ -77,11 +87,11 @@ function drop(
   reward: SettlementDrop["reward"],
   over: Partial<SettlementDrop> = {},
 ): SettlementDrop {
-  return { n, agent, lootTier, d6: 1, reward, state: "card", ...over };
+  return { n, agent, source: "dz", lootTier, d6: 1, reward, state: "card", ...over };
 }
 
 /** A draft built by hand over a launched run, for the resolution rules a real roll cannot select on demand. */
-function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[], dzXp = 200): EndeavorRun {
+function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[], rowXp = 200): EndeavorRun {
   const attempt = run.activeAttempt;
   if (!attempt) throw new Error("the fixture run is not waiting on an Encounter");
   const draft: EndeavorSettlement = {
@@ -90,8 +100,13 @@ function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[], dzXp = 20
     outcome: "win",
     reason: "villainDefeated",
     settledAt: NOW,
-    dzXp,
+    xp: [
+      { agent: "A1", source: "dz", amount: rowXp },
+      { agent: "A2", source: "dz", amount: rowXp },
+    ],
     drops,
+    tech: [],
+    unbandedMinions: [],
     rolls: { from: 1, to: 1 },
   };
   return { ...run, pendingSettlement: draft };
@@ -110,7 +125,8 @@ function poolOf(entries: readonly (readonly [PoolEntry, number])[]) {
 
 const resolveEveryDrop = (run: EndeavorRun): EndeavorRun => {
   let current = run;
-  for (let n = 1; n <= 6; n++) {
+  const nodes = current.pendingSettlement?.drops.map((drop) => drop.n) ?? [];
+  for (const n of nodes) {
     let currentDrop = current.pendingSettlement?.drops.find((candidate) => candidate.n === n);
     if (!currentDrop) throw new Error(`no drop ${n}`);
     if (currentDrop.state === "resolved") continue;
@@ -143,7 +159,10 @@ describe("settling a finished Encounter", () => {
     expect(existing).toBe(false);
     expect(settled.pendingSettlement).toBe(draft);
     // Reality 1 DZ-1 prints 200 XP and L-2, L-1, L-1.
-    expect(draft.dzXp).toBe(200);
+    expect(draft.xp.filter((line) => line.source === "dz").map((line) => [line.agent, line.amount])).toEqual([
+      ["A1", 200],
+      ["A2", 200],
+    ]);
     expect(draft.drops.map((entry) => [entry.n, entry.agent, entry.lootTier])).toEqual([
       [1, "A1", "L-2"],
       [2, "A1", "L-1"],
@@ -190,32 +209,68 @@ describe("settling a finished Encounter", () => {
     expect(again.run.shared.rolls).toHaveLength(rolls);
   });
 
-  it("leaves the run byte-identical on a loss and on a concession, keeping the attempt for ticket 07", () => {
+  it("settles a loss and records a concession as a void that pays nothing", () => {
     const run = waitingAt(1, 1);
-    for (const outcome of [
-      { result: "loss" as const, reason: "mainSchemeCompleted" },
-      { result: "conceded" as const, reason: "playerConceded" },
-    ]) {
-      const result = settleEncounter(run, { nodeId: run.activeAttempt!.nodeId, outcome }, NOW);
-      if (result.kind !== "loss") throw new Error(`expected a loss, got ${result.kind}`);
-      expect(result.run).toBe(run);
-      expect(result.run.activeAttempt).not.toBeNull();
-      expect(result.run.pendingSettlement).toBeNull();
+    const lost = settleEncounter(
+      run,
+      {
+        nodeId: run.activeAttempt!.nodeId,
+        outcome: { result: "loss", reason: "mainSchemeCompleted" },
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+      },
+      NOW,
+    );
+    if (lost.kind !== "draft") throw new Error(`expected a loss draft, got ${lost.kind}`);
+    expect(lost.draft.outcome).toBe("loss");
+    expect(lost.draft.xp.filter((line) => line.source === "loss").map((line) => line.amount)).toEqual([150, 150]);
+    expect(lost.draft.drops.map((entry) => entry.source)).toEqual(["loss", "loss"]);
+
+    for (const result of ["conceded", "teams"] as const) {
+      const voided = settleEncounter(
+        run,
+        {
+          nodeId: run.activeAttempt!.nodeId,
+          outcome: { result, reason: "playersLeft" },
+          minionsDefeated: { A1: [], A2: [] },
+          sideSchemesDefeated: 0,
+        },
+        NOW,
+      );
+      if (voided.kind !== "void") throw new Error(`expected a void, got ${voided.kind}`);
+      expect(voided.run.activeAttempt).toBeNull();
+      expect(voided.run.pendingSettlement).toBeNull();
+      expect(voided.run.agents).toEqual(run.agents);
+      const settleEvent = voided.run.history.at(-1)!;
+      expect(settleEvent).toMatchObject({ kind: "settle", detail: { outcome: "void", xp: { A1: 0, A2: 0 } } });
+      expect(voided.run.shared.rolls).toEqual(run.shared.rolls);
     }
   });
 
   it("refuses a run with no attempt, a different node, and a draft for another Encounter", () => {
-    const none = settleEncounter(baseRun(), { nodeId: "run-1/R-01/DZ-1/1", outcome: WIN }, NOW);
+    const none = settleEncounter(
+      baseRun(),
+      { nodeId: "run-1/R-01/DZ-1/1", outcome: WIN, minionsDefeated: { A1: [], A2: [] }, sideSchemesDefeated: 0 },
+      NOW,
+    );
     expect(none.kind).toBe("refused");
     if (none.kind === "refused") expect(none.problems[0]?.code).toBe("no_active_attempt");
 
     const run = waitingAt(1, 1);
-    const wrong = settleEncounter(run, { nodeId: "run-1/R-01/DZ-1/9", outcome: WIN }, NOW);
+    const wrong = settleEncounter(
+      run,
+      { nodeId: "run-1/R-01/DZ-1/9", outcome: WIN, minionsDefeated: { A1: [], A2: [] }, sideSchemesDefeated: 0 },
+      NOW,
+    );
     expect(wrong.kind).toBe("refused");
     if (wrong.kind === "refused") expect(wrong.problems[0]?.code).toBe("attempt_mismatch");
 
     const drafted = settle(run).run;
-    const otherNode = settleEncounter(drafted, { nodeId: "run-1/R-01/DZ-2/1", outcome: WIN }, NOW);
+    const otherNode = settleEncounter(
+      drafted,
+      { nodeId: "run-1/R-01/DZ-2/1", outcome: WIN, minionsDefeated: { A1: [], A2: [] }, sideSchemesDefeated: 0 },
+      NOW,
+    );
     expect(otherNode.kind).toBe("refused");
     if (otherNode.kind === "refused") expect(otherNode.problems[0]?.code).toBe("draft_mismatch");
   });
@@ -368,7 +423,7 @@ describe("committing a settlement", () => {
     const { run } = committed;
 
     const expectedXp = (agent: "A1" | "A2") =>
-      draft.dzXp +
+      draft.xp.filter((line) => line.agent === agent).reduce((sum, line) => sum + line.amount, 0) +
       draft.drops.filter((entry) => entry.agent === agent).reduce((sum, entry) => sum + (entry.compensation ?? 0), 0);
     expect(run.agents.map((agent) => agent.xp)).toEqual([expectedXp("A1"), expectedXp("A2")]);
 
@@ -434,8 +489,12 @@ describe("committing a settlement", () => {
         ...base,
         shared: { ...base.shared, rng: createRng(seed), rolls: [], shawarma: 2 },
       };
-      const outcome = settleEncounter(candidate, { nodeId, outcome: WIN }, NOW);
-      if (outcome.kind !== "win") continue;
+      const outcome = settleEncounter(
+        candidate,
+        { nodeId, outcome: WIN, minionsDefeated: { A1: [], A2: [] }, sideSchemesDefeated: 0 },
+        NOW,
+      );
+      if (outcome.kind !== "draft") continue;
       const awarded = outcome.draft.drops.filter((entry) => entry.shawarma).length;
       const compensated = outcome.draft.drops.filter(
         (entry) => entry.reward === "shawarma" && entry.compensation === 100,
@@ -471,8 +530,12 @@ describe("committing a settlement", () => {
         ...base,
         shared: { ...base.shared, rng: createRng(seed), rolls: [], shawarma: 0 },
       };
-      const outcome = settleEncounter(candidate, { nodeId, outcome: WIN }, NOW);
-      if (outcome.kind !== "win") continue;
+      const outcome = settleEncounter(
+        candidate,
+        { nodeId, outcome: WIN, minionsDefeated: { A1: [], A2: [] }, sideSchemesDefeated: 0 },
+        NOW,
+      );
+      if (outcome.kind !== "draft") continue;
       const shawarma = outcome.draft.drops.filter((entry) => entry.reward === "shawarma");
       if (shawarma.length === 0) continue;
       checked += 1;
@@ -529,5 +592,318 @@ describe("the Aftermath", () => {
     expect(aftermath.lines[3]).toMatchObject({ agent: "A1", drop: 2, cardId: SHAWARMA_CARD_ID, cardTier: null });
     expect(aftermath.lines[4]).toMatchObject({ agent: "A1", drop: 3, amount: 50 });
     expect(aftermath.drops[4]!.state).toBe("card");
+  });
+});
+
+describe("the rewards a finished Encounter brings", () => {
+  const noMinions = { A1: [] as const, A2: [] as const };
+  const request = (run: EndeavorRun, over: Partial<Parameters<typeof settleEncounter>[1]> = {}) => ({
+    nodeId: run.activeAttempt!.nodeId,
+    outcome: WIN,
+    minionsDefeated: noMinions,
+    sideSchemesDefeated: 0,
+    ...over,
+  });
+
+  it("pays the two counted modular rows, the side schemes and every credited minion", () => {
+    const run: EndeavorRun = {
+      ...waitingAt(1, 1),
+      activeAttempt: {
+        ...waitingAt(1, 1).activeAttempt!,
+        modularSetIds: ["hydra_assault", "bomb_scare"],
+        rewardModularSetIds: ["hydra_assault", "bomb_scare"],
+      },
+    };
+    const settled = settleEncounter(
+      run,
+      request(run, { minionsDefeated: { A1: [cardId("01120")], A2: [cardId("01162")] }, sideSchemesDefeated: 2 }),
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
+    const { draft } = settled;
+    expect(draft.outcome).toBe("win");
+    expect(draft.drops.map((entry) => entry.source)).toEqual([
+      "dz",
+      "dz",
+      "dz",
+      "modular",
+      "modular",
+      "minion",
+      "dz",
+      "dz",
+      "dz",
+      "modular",
+      "modular",
+      "minion",
+    ]);
+    // Highest tier first: Hydra Assault is M-2 (L-2), Bomb Scare M-1 (L-1).
+    expect(draft.drops.slice(3, 5).map((entry) => entry.modularSet?.tier)).toEqual(["M-2", "M-1"]);
+    expect(draft.drops[5]!.minion).toEqual({ cardId: "01120", hp: 3 });
+    expect(draft.drops[5]!.lootTier).toBe("L-1");
+    expect(draft.drops[11]!.minion).toEqual({ cardId: "01162", hp: 6 });
+    expect(draft.drops[11]!.lootTier).toBe("L-2");
+    expect(draft.xp).toEqual([
+      { agent: "A1", source: "dz", amount: 200 },
+      {
+        agent: "A1",
+        source: "modular",
+        amount: 75,
+        modularSets: [expect.objectContaining({ tier: "M-2" }), expect.objectContaining({ tier: "M-1" })],
+      },
+      { agent: "A1", source: "sideScheme", amount: 100, sideSchemes: 2 },
+      { agent: "A2", source: "dz", amount: 200 },
+      {
+        agent: "A2",
+        source: "modular",
+        amount: 75,
+        modularSets: [expect.objectContaining({ tier: "M-2" }), expect.objectContaining({ tier: "M-1" })],
+      },
+      { agent: "A2", source: "sideScheme", amount: 100, sideSchemes: 2 },
+    ]);
+  });
+
+  it("names a 1-health defeat without paying it a drop or a roll", () => {
+    const run = waitingAt(1, 1);
+    const before = run.shared.rolls.length;
+    const settled = settleEncounter(run, request(run, { minionsDefeated: { A1: [cardId("51034")], A2: [] } }), NOW);
+    if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
+    expect(settled.draft.unbandedMinions).toEqual([{ agent: "A1", cardId: "51034", hp: 1 }]);
+    // The six row drops drew; the unbanded defeat added no seventh.
+    expect(settled.draft.drops).toHaveLength(6);
+    expect(settled.run.shared.rolls.length).toBe(
+      before + 6 + settled.draft.drops.filter((entry) => entry.aspectRoll !== undefined).length,
+    );
+    expect(aftermathOf(settled.run)!.lines.some((line) => line.source === "minion")).toBe(true);
+  });
+
+  it("refuses impossible game facts instead of paying them as nothing", () => {
+    const run = waitingAt(1, 1);
+    const notAMinion = settleEncounter(run, request(run, { minionsDefeated: { A1: [cardId("01001")], A2: [] } }), NOW);
+    expect(notAMinion.kind).toBe("refused");
+    if (notAMinion.kind === "refused") expect(notAMinion.problems[0]?.code).toBe("invalid_game_facts");
+    const negative = settleEncounter(run, request(run, { sideSchemesDefeated: -1 }), NOW);
+    expect(negative.kind).toBe("refused");
+    if (negative.kind === "refused") expect(negative.problems[0]?.code).toBe("invalid_game_facts");
+  });
+
+  it("pays a loss its row, the side schemes and the minions, and offers a Tech card", () => {
+    const run = waitingAt(1, 1);
+    const settled = settleEncounter(
+      run,
+      request(run, {
+        outcome: { result: "loss", reason: "mainSchemeCompleted" },
+        minionsDefeated: { A1: [cardId("01120")], A2: [] },
+        sideSchemesDefeated: 1,
+      }),
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
+    const { draft } = settled;
+    expect(draft.outcome).toBe("loss");
+    expect(draft.drops.map((entry) => entry.source)).toEqual(["loss", "minion", "loss"]);
+    expect(draft.drops.map((entry) => entry.lootTier)).toEqual(["L-2", "L-1", "L-2"]);
+    expect(draft.xp.filter((line) => line.source === "loss").map((line) => line.amount)).toEqual([150, 150]);
+    expect(draft.xp.filter((line) => line.source === "sideScheme").map((line) => line.amount)).toEqual([50, 50]);
+    expect(draft.tech.map((offer) => offer.kind)).toEqual(["take", "take"]);
+    expect(draft.tech.every((offer) => offer.cardIds.length === 8)).toBe(true);
+  });
+});
+
+describe("the Tech card lifecycle", () => {
+  const attemptAt = (run: EndeavorRun, n: number) => ({
+    nodeId: `${run.id}/R-01/DZ-1/${n}`,
+    reality: 1,
+    dz: 1,
+    attempt: n,
+    scenarioId: "breakout",
+    difficulty: "standard" as const,
+    modularSetIds: [],
+    rewardModularSetIds: [],
+    seed: 5 + n,
+    launchedAt: NOW,
+  });
+  /** The run waiting on another attempt at the same DZ: a loss is settled only when an Encounter was launched. */
+  const relaunched = (run: EndeavorRun, n: number): EndeavorRun => ({ ...run, activeAttempt: attemptAt(run, n) });
+  const lossRequest = (run: EndeavorRun) => ({
+    nodeId: run.activeAttempt!.nodeId,
+    outcome: { result: "loss" as const, reason: "mainSchemeCompleted" },
+    minionsDefeated: { A1: [], A2: [] },
+    sideSchemesDefeated: 0,
+  });
+
+  /** A loss draft over `run`, with both Agents' Tech decisions made and every drop resolved. */
+  function lossReady(
+    run: EndeavorRun,
+    decisions: readonly [{ agent: "A1" | "A2"; cardId: string }, { agent: "A1" | "A2"; cardId: string }],
+  ) {
+    const settled = settleEncounter(run, lossRequest(run), NOW);
+    if (settled.kind !== "draft") throw new Error(`expected a loss draft, got ${settled.kind}`);
+    let current = settled.run;
+    for (const decision of decisions) {
+      const chosen = chooseTech(current, decision.agent, { kind: "take", cardId: decision.cardId as never });
+      if (!chosen.ok) throw new Error(chosen.problems.map((problem) => problem.message).join(" "));
+      current = chosen.run;
+    }
+    return resolveEveryDrop(current);
+  }
+
+  it("commits a loss with both Agents' cards, the streak and the owed debrief", () => {
+    const run = waitingAt(1, 1);
+    const ready = lossReady(run, [
+      { agent: "A1", cardId: String(TECH_DISPLAY[0]) },
+      { agent: "A2", cardId: String(TECH_DISPLAY[1]) },
+    ]);
+    const committed = commitSettlement(ready, NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    const { run: next } = committed;
+    expect(next.agents[0].shieldTech).toEqual({ cardId: TECH_DISPLAY[0], enhanced: false });
+    expect(next.agents[1].shieldTech).toEqual({ cardId: TECH_DISPLAY[1], enhanced: false });
+    expect(next.agents.map((agent) => agent.lossesInARow)).toEqual([1, 1]);
+    expect(
+      next.agents.every((agent) =>
+        agent.deck.cards.some((line) => String(line.cardId) === String(agent.shieldTech!.cardId)),
+      ),
+    ).toBe(true);
+    expect(next.debrief).toEqual({ outcome: "loss", at: NOW });
+    expect(aftermathOf(next)).toBeNull();
+  });
+
+  it("offers keep/enhance/swap after a second consecutive loss and flips the card", () => {
+    const first = lossReady(waitingAt(1, 1), [
+      { agent: "A1", cardId: String(TECH_DISPLAY[0]) },
+      { agent: "A2", cardId: String(TECH_DISPLAY[1]) },
+    ]);
+    const once = commitSettlement(first, NOW);
+    if (!once.ok) throw new Error("the first loss did not commit");
+    const performing = performDebrief(once.run, true);
+    if (!performing.ok) throw new Error("the first debrief was refused");
+
+    const secondSettled = settleEncounter(
+      relaunched(performing.run, 2),
+      lossRequest(relaunched(performing.run, 2)),
+      NOW,
+    );
+    if (secondSettled.kind !== "draft") throw new Error("the second loss did not settle");
+    expect(secondSettled.draft.tech.map((offer) => offer.kind)).toEqual(["upgrade", "upgrade"]);
+    const enhanced = chooseTech(secondSettled.run, "A1", { kind: "enhance" });
+    if (!enhanced.ok) throw new Error("the enhance was refused");
+    const kept = chooseTech(enhanced.run, "A2", { kind: "keep" });
+    if (!kept.ok) throw new Error("the keep was refused");
+    const committed = commitSettlement(resolveEveryDrop(kept.run), NOW);
+    if (!committed.ok) throw new Error("the second loss did not commit");
+    expect(committed.run.agents[0].shieldTech).toEqual({ cardId: TECH_DISPLAY[0], enhanced: true });
+    expect(committed.run.agents[1].shieldTech).toEqual({ cardId: TECH_DISPLAY[1], enhanced: false });
+    expect(committed.run.agents.map((agent) => agent.lossesInARow)).toEqual([2, 2]);
+  });
+
+  it("returns the card on a victory and resets the streak", () => {
+    const first = lossReady(waitingAt(1, 1), [
+      { agent: "A1", cardId: String(TECH_DISPLAY[0]) },
+      { agent: "A2", cardId: String(TECH_DISPLAY[1]) },
+    ]);
+    const once = commitSettlement(first, NOW);
+    if (!once.ok) throw new Error("the loss did not commit");
+    const performing = performDebrief(once.run, true);
+    if (!performing.ok) throw new Error("the debrief was refused");
+
+    const won = settleEncounter(
+      relaunched(performing.run, 2),
+      { ...lossRequest(relaunched(performing.run, 2)), outcome: WIN },
+      NOW,
+    );
+    if (won.kind !== "draft") throw new Error("the win did not settle");
+    expect(won.draft.tech).toEqual([]);
+    const committed = commitSettlement(resolveEveryDrop(won.run), NOW);
+    if (!committed.ok) throw new Error("the win did not commit");
+    expect(committed.run.agents.map((agent) => agent.shieldTech)).toEqual([null, null]);
+    expect(committed.run.agents.map((agent) => agent.lossesInARow)).toEqual([0, 0]);
+    expect(
+      committed.run.agents.every(
+        (agent) => !agent.deck.cards.some((line) => String(line.cardId) === String(TECH_DISPLAY[0])),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("undoing the latest settlement", () => {
+  const noMinions = { A1: [] as const, A2: [] as const };
+  const winRequest = (run: EndeavorRun) => ({
+    nodeId: run.activeAttempt!.nodeId,
+    outcome: WIN,
+    minionsDefeated: noMinions,
+    sideSchemesDefeated: 0,
+  });
+
+  it("reverses a win's XP, Loot and pool exactly, keeping the roll log", () => {
+    const run = waitingAt(1, 3);
+    const settled = settleEncounter(run, winRequest(run), NOW);
+    if (settled.kind !== "draft") throw new Error("the win did not settle");
+    const ready = resolveEveryDrop(settled.run);
+    const committed = commitSettlement(ready, NOW);
+    if (!committed.ok) throw new Error("the win did not commit");
+    const rolls = committed.run.shared.rolls;
+    const undone = undoLatestSettlement(committed.run, NOW);
+    if (!undone.ok) throw new Error(undone.problems.map((problem) => problem.message).join(" "));
+
+    expect(undone.run.agents.map((agent) => agent.xp)).toEqual(run.agents.map((agent) => agent.xp));
+    expect(undone.run.agents.map((agent) => agent.generalAssets)).toEqual(
+      run.agents.map((agent) => agent.generalAssets),
+    );
+    expect(undone.run.shared).toMatchObject({ assetPool: run.shared.assetPool, shawarma: run.shared.shawarma });
+    expect(undone.run.shared.rolls).toEqual(rolls);
+    expect(undone.run.debrief).toBeNull();
+    expect(undone.run.agents.map((agent) => agent.deck)).toEqual(run.agents.map((agent) => agent.deck));
+    expect(undone.run.history.at(-1)).toMatchObject({
+      kind: "undo",
+      detail: { settlement: committed.run.history.at(-1)!.n },
+    });
+    // The undone settlement no longer counts downstream.
+    expect(settledEvents(undone.run)).toHaveLength(0);
+    expect(settledEvents(committed.run)).toHaveLength(1);
+  });
+
+  it("reverses a loss, including the Tech card and the streak", () => {
+    const run = waitingAt(1, 1);
+    const settled = settleEncounter(
+      run,
+      { ...winRequest(run), outcome: { result: "loss", reason: "mainSchemeCompleted" } },
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error("the loss did not settle");
+    const taken = chooseTech(settled.run, "A1", { kind: "take", cardId: TECH_DISPLAY[0]! });
+    if (!taken.ok) throw new Error("the take was refused");
+    const committed = commitSettlement(resolveEveryDrop(taken.run), NOW);
+    if (!committed.ok) throw new Error("the loss did not commit");
+    const undone = undoLatestSettlement(committed.run, NOW);
+    if (!undone.ok) throw new Error(undone.problems.map((problem) => problem.message).join(" "));
+    expect(undone.run.agents).toEqual(run.agents);
+    expect(undone.run.shared.assetPool).toEqual(run.shared.assetPool);
+    expect(undone.run.shared.shawarma).toBe(run.shared.shawarma);
+  });
+
+  it("refuses while a draft exists, with nothing to undo, and after another decision", () => {
+    const withDraftRun = withDraft(waitingAt(1, 1), [drop(1, "A1", "L-1", "nothing", { state: "resolved" })]);
+    const pending = undoLatestSettlement(withDraftRun, NOW);
+    expect(pending.ok).toBe(false);
+    if (!pending.ok) expect(pending.problems[0]?.code).toBe("draft_pending");
+
+    const none = undoLatestSettlement(waitingAt(1, 1), NOW);
+    expect(none.ok).toBe(false);
+    if (!none.ok) expect(none.problems[0]?.code).toBe("nothing_to_undo");
+
+    const settled = settleEncounter(waitingAt(1, 1), winRequest(waitingAt(1, 1)), NOW);
+    if (settled.kind !== "draft") throw new Error("the win did not settle");
+    const committed = commitSettlement(resolveEveryDrop(settled.run), NOW);
+    if (!committed.ok) throw new Error("the win did not commit");
+    const later = {
+      ...committed.run,
+      history: [
+        ...committed.run.history,
+        { ...committed.run.history.at(-1)!, n: committed.run.history.length + 1, kind: "purchase" as const },
+      ],
+    };
+    const refused = undoLatestSettlement(later, NOW);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.problems[0]?.code).toBe("settlement_not_latest");
   });
 });

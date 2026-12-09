@@ -114,7 +114,9 @@ describe("feats fold", () => {
       [defeated(M2), P2],
     ]);
     expect(seat(feats, P2).minionsDefeated).toBe(2);
+    expect(seat(feats, P2).defeatedMinions).toEqual([base.instances[M1]!.cardId, base.instances[M2]!.cardId]);
     expect(seat(feats, P1).minionsDefeated).toBe(0);
+    expect(seat(feats, P1).defeatedMinions).toEqual([]);
   });
 
   test("an ally's hit counts for its controller; an encounter card's last hit for nobody", () => {
@@ -126,6 +128,7 @@ describe("feats fold", () => {
       [defeated(M2), P1],
     ]);
     expect(seat(feats, P1).minionsDefeated).toBe(1);
+    expect(seat(feats, P1).defeatedMinions).toEqual([base.instances[M2]!.cardId]);
   });
 
   test("a hit does not carry into the next turn", () => {

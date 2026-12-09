@@ -155,6 +155,11 @@ export const McEndeavorHubPageStyles = css`
     height: 44px;
     --mc-button-size: 12px;
   }
+  .debrief-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
   .shop {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

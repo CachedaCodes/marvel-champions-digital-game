@@ -122,6 +122,10 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
   await clickStop(page, "leave", "EndeavorAftermath");
   await waitForScene(page, "EndeavorHub", 30_000);
 
+  // A win owes the Helicarrier its debrief: the shop stays hidden until the reset is performed, and the map is gone.
+  await clickStop(page, "debrief-restock", "EndeavorHub");
+  await settle(page);
+
   // DZ-1 awards 200 XP to each Agent whatever the drops rolled, so "XP 0" is gone from both.
   await waitFor(
     async () => ((await findVisibleText(page, "XP ", "EndeavorHub")).length >= 2 ? true : null),
@@ -130,7 +134,7 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
   );
   const xpLines = (await findVisibleText(page, "XP ", "EndeavorHub")).map((match) => match.text);
   expect(xpLines.filter((line) => /XP 0(?!\d)/.test(line))).toEqual([]);
-  // The shop is back: the settlement banner is gone.
+  // The shop is back: the settlement banner and the debrief are gone.
   expect(await findVisibleText(page, "Helicarrier shop", "EndeavorHub")).not.toHaveLength(0);
 
   // Reload: a bare /endeavor/hub is not cold-loadable, so the way back is Title → Endeavor → the stored run.

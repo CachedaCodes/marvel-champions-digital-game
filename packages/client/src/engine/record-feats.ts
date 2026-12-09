@@ -34,11 +34,17 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import type { RecordFold, RecordFoldContext } from "./record-actor.js";
+import type { CardId } from "@mc/content";
 
 /** One seat's feats in one game. */
 export interface SeatFeats {
   /** Minions defeated with this seat's credit (the module header's reading). */
   readonly minionsDefeated: number;
+  /**
+   * The minions behind `minionsDefeated`, by card id, in the order they were defeated. Absent on a summary written
+   * before version 8; the Endeavor mode reads it to pay each credited defeat (ticket 07), by the minion's printed health.
+   */
+  readonly defeatedMinions?: readonly CardId[];
   /** The most minions engaged with this seat at once, after any command. */
   readonly maxEngagedMinions: number;
   /** The largest excess damage (`damageDealt.excess`) of one hit this seat dealt to an enemy. */
@@ -92,6 +98,7 @@ export interface PendingPaid {
 
 export const blankSeatFeats = (): SeatFeats => ({
   minionsDefeated: 0,
+  defeatedMinions: [],
   maxEngagedMinions: 0,
   maxExcess: 0,
   deckResets: 0,
@@ -255,6 +262,13 @@ function step(fold: FeatsFoldState, event: GameEvent, ctx: RecordFoldContext): F
       const hits = next.hits;
       const credited = hits && id in hits ? (hits[id] ?? null) : ctx.actor;
       next = onSeat(next, credited, add("minionsDefeated"));
+      const defeatedCardId = event.cardId ?? getInstance(state, id)?.cardId;
+      if (credited && defeatedCardId) {
+        next = onSeat(next, credited, (seat) => ({
+          ...seat,
+          defeatedMinions: [...(seat.defeatedMinions ?? []), defeatedCardId as CardId],
+        }));
+      }
       const stunner = next.stuns?.[id];
       if (credited && stunner === credited) next = onSeat(next, credited, add("stunDefeats"));
       next = withEntry(next, "hits", id, undefined);

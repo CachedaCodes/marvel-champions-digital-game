@@ -12,12 +12,15 @@ import {
   type EndeavorAftermathDropModel,
   type EndeavorAftermathEvent,
   type EndeavorAftermathPageModel,
+  type EndeavorAftermathTechModel,
 } from "./mc-endeavor-aftermath-page.types.js";
 
-/** What a press-card's action carries: the Aspect a rolled 6 is answered with, or the card a drop takes. */
+/** What a press-card's action carries: the Aspect a rolled 6 is answered with, the card a drop takes, or the Tech choice. */
 type AftermathAction =
   | { readonly kind: "aspect"; readonly aspect: string }
-  | { readonly kind: "card"; readonly cardId: string };
+  | { readonly kind: "card"; readonly cardId: string }
+  | { readonly kind: "tech-card"; readonly agent: "A1" | "A2"; readonly cardId: string }
+  | { readonly kind: "tech-decision"; readonly agent: "A1" | "A2"; readonly choice: "none" | "keep" | "enhance" };
 
 /**
  * # Aftermath (page)
@@ -91,6 +94,10 @@ export class McEndeavorAftermathPage extends LitElement {
       this.#say({ type: "pick-aspect", aspect: action.aspect });
     } else if (action.kind === "card" && action.cardId !== undefined) {
       this.#say({ type: "take-card", cardId: action.cardId });
+    } else if (action.kind === "tech-card" && action.agent !== undefined && action.cardId !== undefined) {
+      this.#say({ type: "tech-card", agent: action.agent, cardId: action.cardId });
+    } else if (action.kind === "tech-decision" && action.agent !== undefined && action.choice !== undefined) {
+      this.#say({ type: "tech-decision", agent: action.agent, kind: action.choice });
     }
   };
 
@@ -133,7 +140,7 @@ export class McEndeavorAftermathPage extends LitElement {
         <h3 class="drop-title">${drop.title}</h3>
         <span class="drop-state">${drop.stateLabel}</span>
       </div>
-      <p class="drop-reward">${drop.reward}</p>
+      <p class="drop-reward">${drop.reward} · ${drop.sourceLabel}</p>
       ${drop.outcome ? html`<p class="drop-outcome">${drop.outcome}</p>` : nothing}
       ${
         drop.aspects
@@ -160,6 +167,58 @@ export class McEndeavorAftermathPage extends LitElement {
       }
       ${drop.bucket ? this.#bucket(drop.bucket) : nothing}
       ${drop.emptyChain ? html`<p class="empty-chain" role="status">${drop.emptyChain}</p>` : nothing}
+    </article>`;
+  }
+
+  #tech(offer: EndeavorAftermathTechModel): TemplateResult {
+    return html`<article class="tech" data-agent=${offer.agent}>
+      <div class="tech-head">
+        <h3 class="tech-title">${offer.title}</h3>
+        <span class="tech-heading">${offer.heading}</span>
+      </div>
+      ${offer.held ? html`<p class="tech-held">${offer.held}</p>` : nothing}
+      <p class="tech-chosen">${offer.chosen}</p>
+      <div class="tech-cards">
+        ${repeat(
+          offer.cards,
+          (card) => card.cardId,
+          (card) =>
+            html`<mc-press-card
+              class="tech-card"
+              data-stop=${`tech:${offer.agent}:${card.cardId}`}
+              .action=${{ kind: "tech-card", agent: offer.agent, cardId: card.cardId } satisfies AftermathAction}
+            >
+              ${
+                card.picture
+                  ? html`<div class="tech-face">
+                      <mc-picture-tile
+                        card-id=${card.cardId}
+                        .picture=${card.picture}
+                        .frame=${2}
+                        ground="parchment"
+                      ></mc-picture-tile>
+                    </div>`
+                  : nothing
+              }
+              <span class="tech-name">${card.name}</span>
+            </mc-press-card>`,
+        )}
+      </div>
+      ${
+        offer.actions.length > 0
+          ? html`<div class="tech-actions">
+              ${offer.actions.map(
+                (action) =>
+                  html`<mc-button
+                    kind="secondary"
+                    data-stop=${`tech-${action.id}:${offer.agent}`}
+                    .label=${action.label}
+                    @mc-press=${() => this.#say({ type: "tech-decision", agent: offer.agent, kind: action.id })}
+                  ></mc-button>`,
+              )}
+            </div>`
+          : nothing
+      }
     </article>`;
   }
 
@@ -213,7 +272,13 @@ export class McEndeavorAftermathPage extends LitElement {
         <p class="section-heading">${m.dropsHeading}</p>
         <span class="progress">${m.progress}</span>
       </div>
-      <div class="drops">${m.drops.map((drop) => this.#drop(drop))}</div>`;
+      <div class="drops">${m.drops.map((drop) => this.#drop(drop))}</div>
+      ${
+        m.tech.length > 0
+          ? html`<p class="section-heading">${m.techHeading}</p>
+              <div class="techs">${m.tech.map((offer) => this.#tech(offer))}</div>`
+          : nothing
+      }`;
   }
 
   override render() {

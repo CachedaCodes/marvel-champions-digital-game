@@ -93,6 +93,9 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
       xp: 0,
       unlockedAspects: ["basic", choice.aspect],
       generalAssets: [],
+      // No Encounter has been lost: the display holds all eight Tech cards.
+      shieldTech: null,
+      lossesInARow: 0,
     };
   });
 
@@ -124,6 +127,8 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
     activeAttempt: null,
     // Nothing has been won yet: the first settlement draft arrives with a finished Encounter.
     pendingSettlement: null,
+    // No Encounter has been settled yet, so no reset is owed.
+    debrief: null,
   };
   return { ok: true, run };
 }

@@ -6,20 +6,20 @@
 `e62490efc`) are all resolved. This ticket needs 04's ownership model to grant Loot and Tech cards, and 06's draft and
 commit to extend; the list above used to omit 04.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A credited minion defeat grants the responsible Agent a Loot Drop by the minion's printed health: 2–4 gives L-1, 5–7 gives L-2, and 8 or more gives L-3; a minion that prints 1 health has no band and pays no drop.
-- [ ] Each completed side scheme grants 50 XP to both Agents as the documented house rule, and the Aftermath identifies it as such.
-- [ ] Modular-set XP and Loot are settled for both Agents from the pair of sets the launch recorded, one Loot Drop per counted set per Agent, on a victory only.
-- [ ] A loss awards both Agents the XP and Loot Drop for the Encounter difficulty: Standard I (150 XP/L-2), Standard II (200 XP/L-3), Expert I (250 XP/L-4), or Expert II+ (300 XP/L-5).
-- [ ] A lost Encounter does not complete the DZ or mark an Influence Slot, and the `settle` event carries the outcome so 08 can derive both from victories only; a win still applies its DZ reward exactly once.
-- [ ] A conceded or `teams` result releases the attempt as a void: no XP, no Loot, no Tech card, no Drop Zone, one recorded line.
-- [ ] After a loss, each Agent may take one normal SHIELD Tech card from the shared eight-card display into their deck for the next Encounter; after a second consecutive loss they may flip it to its Enhanced side or swap it for another card from the display.
-- [ ] A victory returns the Agent's SHIELD Tech card to the display and removes it from their deck.
-- [ ] No Agent's deck ever holds more than one SHIELD Tech card, and the card never counts toward the 40–50 range.
-- [ ] After a win the shop must be restocked before the next launch; after a loss the Agents choose whether to reset it.
-- [ ] The latest settlement can be undone from the run's log, reversing every stored effect without rewinding a roll.
-- [ ] Headless integration tests use actual game outcomes and per-seat minion credit, and verify provenance, persistence, replay, settlement idempotency, undo and the debrief gate.
+- [x] A credited minion defeat grants the responsible Agent a Loot Drop by the minion's printed health: 2–4 gives L-1, 5–7 gives L-2, and 8 or more gives L-3; a minion that prints 1 health has no band and pays no drop.
+- [x] Each completed side scheme grants 50 XP to both Agents as the documented house rule, and the Aftermath identifies it as such.
+- [x] Modular-set XP and Loot are settled for both Agents from the pair of sets the launch recorded, one Loot Drop per counted set per Agent, on a victory only.
+- [x] A loss awards both Agents the XP and Loot Drop for the Encounter difficulty: Standard I (150 XP/L-2), Standard II (200 XP/L-3), Expert I (250 XP/L-4), or Expert II+ (300 XP/L-5).
+- [x] A lost Encounter does not complete the DZ or mark an Influence Slot, and the `settle` event carries the outcome so 08 can derive both from victories only; a win still applies its DZ reward exactly once.
+- [x] A conceded or `teams` result releases the attempt as a void: no XP, no Loot, no Tech card, no Drop Zone, one recorded line.
+- [x] After a loss, each Agent may take one normal SHIELD Tech card from the shared eight-card display into their deck for the next Encounter; after a second consecutive loss they may flip it to its Enhanced side or swap it for another card from the display.
+- [x] A victory returns the Agent's SHIELD Tech card to the display and removes it from their deck.
+- [x] No Agent's deck ever holds more than one SHIELD Tech card, and the card never counts toward the 40–50 range.
+- [x] After a win the shop must be restocked before the next launch; after a loss the Agents choose whether to reset it.
+- [x] The latest settlement can be undone from the run's log, reversing every stored effect without rewinding a roll.
+- [x] Headless integration tests use actual game outcomes and per-seat minion credit, and verify provenance, persistence, replay, settlement idempotency, undo and the debrief gate.
 
 ## Plan
 
@@ -426,3 +426,31 @@ second re-read the tree (`e62490efc`) and asked only what changed.
 - `docs/endeavor-glossary.md` — `Loss row`, `Tech display`, `Enhanced Tech`, `Void Encounter`, `Debrief`; `Aftermath`'s
   `_Avoid_` line clarified so the rulebook's debrief is not confused with the screen.
 - This ticket — the tables above, the schema and the step-by-step settlement.
+
+### 2026-12-09 — implemented
+
+The package and the client both landed, with the schema bump the plan asked for.
+
+**Where it is**
+
+- `packages/endeavor`: `data/lossRewards.ts`, `data/tech.ts`, `rules/minions.ts`, `rules/tech.ts`, `rules/debrief.ts`;
+  `rules/settlement.ts` (the outcome branch, the drop enumeration, the Tech offers, commit's new effects, undo and the
+  Aftermath's new lines), `rules/events.ts` (`settledEvents`, `latestSettlement`, `withUndoEvent`), `rules/deck.ts`,
+  `rules/launch.ts`, `rules/problems.ts`, `run/types.ts` (schema 6) and `run/suitUp.ts`.
+- `packages/client`: `engine/record-feats.ts` and `engine/game-summary.ts` (the declared divergence: `defeatedMinions`,
+  `SUMMARY_VERSION` 8), `scenes/game-over.ts` (the game's facts), the Aftermath page model/element/styles and scene (the
+  new line sources and the Tech chooser), the hub page model/element/styles and scene (the debrief and Undo), the
+  English keys (Spanish keeps the mode's sanctioned gap).
+- Tests: 40 new package tests (bands, the Tech data and lifecycle, the loss rows, the debrief gate, undo, the
+  modular/minion/side-scheme drafts and the void), the widened feat-fold test, the Aftermath/hub page models, the
+  headless loss lifecycle (settle → tech → commit → reload → debrief → undo) and one Playwright void journey.
+
+**Small departures from the plan, each deliberate**
+
+- `performDebrief(run, restock)` takes no timestamp: it appends no event, so the clock would be unused.
+- A 1-health minion is kept in the draft's own `unbandedMinions` list instead of a fake `nothing` drop, so its defeat is
+  named without inventing a roll.
+- `settleEncounter` refuses `invalid_game_facts` when a credited card is not a minion; the client refuses a summary older
+  than version 8 before it gets that far.
+- The browser journey covers the **void** (a concession is deterministic); the loss row, the Tech choice and undo are
+  driven headlessly, because a real loss needs a contrived board.

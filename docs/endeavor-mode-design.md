@@ -147,17 +147,17 @@ packages/endeavor/
 
 The run builds a `SessionConfig` whose `campaign` is a `CampaignGameInput` shaped like this:
 
-| Field                 | Endeavor supplies                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `campaignId`          | `"endeavor"` (the mode, not a box)                                                                                              |
-| `nodeId`              | `"<run id>/<reality>/<dz>/<attempt>"`, e.g. `run-1/R-01/DZ-2/3`, so a save is attributed to one run                             |
-| `definitionVersion`   | the mode's data version; a change marks open attempts incompatible                                                              |
-| `modes`               | `{ campaign: { campaignId: "endeavor" } }` + the DZ's difficulty as `expert` / `heroic`                                         |
-| `log`                 | the run's per-seat `fields` (xp, unlocked aspects) and the bits of shared state a card reads                                    |
-| `instructions`        | the grants: the SHIELD Tech card while one is held, Mastery cards equipped, clearance rewards; only the Tech card in this slice |
-| `removedFromCampaign` | cards sold out of this run's decks                                                                                              |
-| `seats`               | both Agents: identity + expanded deck + per-seat fields                                                                         |
-| `seed`                | drawn from the run's seeded RNG, one per attempt, so the attempt replays                                                        |
+| Field                 | Endeavor supplies                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `campaignId`          | `"endeavor"` (the mode, not a box)                                                                                                                           |
+| `nodeId`              | `"<run id>/<reality>/<dz>/<attempt>"`, e.g. `run-1/R-01/DZ-2/3`, so a save is attributed to one run                                                          |
+| `definitionVersion`   | the mode's data version; a change marks open attempts incompatible                                                                                           |
+| `modes`               | `{ campaign: { campaignId: "endeavor" } }` + the DZ's difficulty as `expert` / `heroic`                                                                      |
+| `log`                 | the run's per-seat `fields` (xp, unlocked aspects) and the bits of shared state a card reads                                                                 |
+| `instructions`        | campaign instructions for this slice: none (the SHIELD Tech grant rides on the seats, below)                                                                 |
+| `removedFromCampaign` | cards sold out of this run's decks                                                                                                                           |
+| `seats`               | both Agents: identity + expanded deck + per-seat fields, the off-Aspect copies granted, and the held Tech card granted (with its Enhanced face when flipped) |
+| `seed`                | drawn from the run's seeded RNG, one per attempt, so the attempt replays                                                                                     |
 
 The session then starts through the ordinary path (`store.start(config)`), and plays on the ordinary table.
 Deck legality is satisfied without touching the engine. The seat's deck is the run's own 40–50 card deck, so
@@ -170,36 +170,42 @@ setup applies as a turn-over at setup.
 
 ### 5.3 The seam in — settling a game
 
-**Victory landed with ticket 06 (2026-12-09).** At game end the client holds the final `GameState` and its `GameOutcome`
-(and later the event log, for ticket 07's minion and side-scheme credit). Game over presses Continue, finds the run by
-`campaignId` + `nodeId`, and hands `rules/settlement.ts` only what the run and the result say:
+**Victory landed with ticket 06 (2026-12-09); the loss, the void, the in-play rewards and undo with ticket 07.** At game
+end the client holds the final `GameState` and its `GameOutcome`. Game over presses Continue, finds the run by
+`campaignId` + `nodeId`, and hands `rules/settlement.ts` only what the run and the finished game say:
 
 ```
-settleEncounter(run, { nodeId, outcome }, at) → { kind: "win", run, draft } | { kind: "loss", run } | refused
+settleEncounter(run, { nodeId, outcome, minionsDefeated, sideSchemesDefeated }, at)
+  → { kind: "draft", run, draft } | { kind: "void", run } | refused
 ```
 
-The first call works out a **Settlement draft** and stores it on the run, awarding nothing: six Loot Drops (Agent 1's
-three, then Agent 2's, in the printed order), every Reward Table and Aspect Roll drawn from `shared.rng` and logged, the
-DZ row's XP and the drop outcomes. Reopening the Aftermath draws nothing. The Agent then resolves the drops in order
-(`nameDropAspect`, `takeDropCard`, and `openDrop` for a drained chain's compensation), and the Aftermath's exit calls
-`commitSettlement` exactly once: both Agents' XP and Assets, the copies out of the pool, the Shawarma supply and one
-`settle` event, then `pendingSettlement` and `activeAttempt` are cleared. A second commit is a successful no-op.
+`minionsDefeated` is each Agent's credited defeats by card id, read from the client's own feat fold
+(`SaveMeta.summary.feats.defeatedMinions`, summary version 8); `sideSchemesDefeated` is the table's count. A contract or
+`teams` result is a **void**: one `settle` event with `outcome: "void"`, the attempt released, nothing paid.
+
+The first call works out a **Settlement draft** and stores it on the run, awarding nothing: Loot Drops in a fixed order
+(per Agent: the DZ row's three, the counted modular rows highest tier first, the credited minions in game order, then the
+loss row), every Reward Table and Aspect Roll drawn from `shared.rng` and logged, the XP **lines** (DZ or loss row,
+modular sum, side schemes, compensation) and, on a loss, one SHIELD Tech offer per Agent. Reopening the Aftermath draws
+nothing. The Agent then resolves the drops in order (`nameDropAspect`, `takeDropCard`, and `openDrop` for a drained
+chain's compensation), chooses a Tech card, and the Aftermath's exit calls `commitSettlement` exactly once: both Agents'
+XP and Assets, the copies out of the pool, the Shawarma supply, the Tech decision and loss streak, one `settle` event and
+the owed `debrief`, then `pendingSettlement` and `activeAttempt` are cleared. A second commit is a successful no-op.
 
 `aftermathOf(run)` is the screen's read model: the Encounter, per-Agent XP before/after, one line per source (`dz`,
-`loot`, `shawarma`, `nothing`, `compensation`), the resolved/total count and the next drop. Nothing in the settle step
-reads the live campaign log or trusts the player.
-
-Ticket 07 widens the same input with minion credit, side-scheme XP, modular rewards and the loss row; it extends the
-draft's lines rather than reshaping the seam. Modular-set tiers (M-1..M-5 → +25…+125 XP and an L-1..L-4 drop) come from
-the sets chosen at launch; only the two highest-tier sets count, per the rulebook.
+`modular`, `sideScheme`, `loss`, `minion`, `loot`, `shawarma`, `nothing`, `compensation`), the Tech offers, the
+resolved/total count and the next drop; `cleared` is true only for a win. `undoLatestSettlement` reverses the latest
+settlement exactly and appends an `undo` event; `settledEvents` is what 08 reads, so an undone settlement stops counting.
+Nothing in the settle step reads the live campaign log or trusts the player.
 
 ### 5.4 Run state (shape, not schema)
 
 `EndeavorRun` holds: `schemaVersion`, `modeVersion`, `poolVersion`, `seed`, `agents[2]`,
 `shared { assetPool, shop, shawarma, rng, rolls }` — built by tickets 03 and 06 — and grows with `influenceDeck`,
 `candidatePool`, `achievements`, `realities` (the matrix), `history[]` (every purchase, deck move and launch, tickets
-04–05, and every settlement, ticket 06), `activeAttempt` (the launched Encounter the run is waiting on, ticket 05),
-`pendingSettlement` (its worked-out, unapplied draft, ticket 06) and `status`.
+04–05, every settlement, ticket 06, and every undo, ticket 07), `activeAttempt` (the launched Encounter the run is
+waiting on, ticket 05), `pendingSettlement` (its worked-out, unapplied draft, ticket 06), `debrief` (the shop reset the
+run owes before its next Encounter, ticket 07) and `status`.
 
 `shared.assetPool` is `{ supplies }` keyed `(aspect, cardTier, cardId)`: **one bucket per card**, which is the
 rulebook's unit and the only key under which a purchase takes exactly one card's copy. `shared.shop` is the three
@@ -209,9 +215,10 @@ spaces keyed by tier, each `unrestocked | unresolved | offered | empty`; `shared
 
 `Agent` holds: `id`, `tier` position and `reality`, `identityCardId`, `deck: DeckContents`,
 `deckAssets: OwnedAsset[]` (the owned Assets in it), `generalAssets: OwnedAsset[]`, `xp`,
-`unlockedAspects[]`, `clearance: Record<Aspect, rank>`, `masteryUnits`, `masteryLoadout`, `shieldTech`.
-The stored `deck` is the identity set plus `deckAssets`, rebuilt after every move, so a game reads one
-`DeckContents` and never derives a deck at play time.
+`unlockedAspects[]`, `clearance: Record<Aspect, rank>`, `masteryUnits`, `masteryLoadout`, `shieldTech`
+(`{ cardId, enhanced } | null`, campaign state rather than an Asset) and `lossesInARow`.
+The stored `deck` is the identity set plus `deckAssets` plus the held Tech card, rebuilt after every move, so a game
+reads one `DeckContents` and never derives a deck at play time.
 
 `OwnedAsset` records `(cardTier, cardId, source)`: the pool bucket identity plus where the copy came from
 (`"pool"` or `"package"`), so a sold card returns to the right bucket and a package card never returns to any.
@@ -250,7 +257,8 @@ run's `activeAttempt` and in the game's own config, so both halves of the run re
 - Selling returns the card to its pool bucket; the deck screen refuses to sell a card that is in the deck.
 - At most one SHIELD Tech card per Agent: taken from the shared eight-card display after a loss, upgradable or
   swappable after a second consecutive loss, returned after a victory (§5.2, ticket 07). Being permanent, it
-  never counts toward the range.
+  never counts toward the range. It is campaign state (`shieldTech`), never an `OwnedAsset`: it lives in no pool
+  bucket, is never sold, and `deckOf` is the one place it joins or leaves the deck.
 
 ### 5.7 Persistence
 
@@ -266,15 +274,15 @@ conditional write — a conflict is reported and reloaded, never overwritten.
 
 ### 5.8 UI surface
 
-| Screen                            | Job                                                                                                                                                                                                                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Endeavor shelf (`/endeavor`)      | runs: resume, new, export/delete                                                                                                                                                                                         |
-| Suit-Up (`/endeavor/suit-up`)     | two Tier-C heroes, one Aggression + one Protection; creates the run                                                                                                                                                      |
-| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the way to the map and decks; a pending Settlement draft replaces the shop and the map with **Show the Aftermath** (ticket 06)                                           |
-| Reality map (`/endeavor/map`)     | the full 6 × 10 Reality × DZ matrix and a launch dialog for a playable DZ: encounter, modular reward sets, difficulty, Launch (ticket 05)                                                                                |
-| HERO document (`/endeavor/hero`)  | Reality × Hero-Tier matrix, influence slots, candidates, recruit                                                                                                                                                         |
-| Deck (`/endeavor/deck`)           | one Agent at a time: a tab per Agent, the identity set and owned Assets in the deck, General Assets, a live counted size and one legality line; each row's single Equip/Unequip is dimmed with the package's own refusal |
-| Aftermath (`/endeavor/aftermath`) | the Settlement draft from §5.3: the Encounter, both Agents' XP, one line per source, the six drops resolved in order, then the one exit that commits and returns to the hub (ticket 06)                                  |
+| Screen                            | Job                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endeavor shelf (`/endeavor`)      | runs: resume, new, export/delete                                                                                                                                                                                                                                                                                                              |
+| Suit-Up (`/endeavor/suit-up`)     | two Tier-C heroes, one Aggression + one Protection; creates the run                                                                                                                                                                                                                                                                           |
+| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the way to the map and decks; a pending Settlement draft replaces the shop and the map with **Show the Aftermath** (ticket 06); an owed debrief replaces the map with its Restock (or Restock/Keep after a loss), and the latest settlement offers **Undo** behind a confirmation (ticket 07) |
+| Reality map (`/endeavor/map`)     | the full 6 × 10 Reality × DZ matrix and a launch dialog for a playable DZ: encounter, modular reward sets, difficulty, Launch (ticket 05); the route refuses while a draft or a debrief is pending                                                                                                                                            |
+| HERO document (`/endeavor/hero`)  | Reality × Hero-Tier matrix, influence slots, candidates, recruit                                                                                                                                                                                                                                                                              |
+| Deck (`/endeavor/deck`)           | one Agent at a time: a tab per Agent, the identity set and owned Assets in the deck, General Assets, a live counted size and one legality line; each row's single Equip/Unequip is dimmed with the package's own refusal                                                                                                                      |
+| Aftermath (`/endeavor/aftermath`) | the Settlement draft from §5.3: the Encounter, both Agents' XP, one line per source (DZ/modular/side scheme/minion/loss/loot), the drops resolved in order, the loss's SHIELD Tech chooser, then the one exit that commits and returns to the hub (tickets 06–07)                                                                             |
 
 Views follow the existing pattern: `views/<screen>/mc-<screen>-page/**` + a `RouteDef`, with plain-TS
 models in `view/` and colocated tests. The screens are Lit pages over the canvas, like the campaign ones.
@@ -287,9 +295,12 @@ models in `view/` and colocated tests. The screens are Lit pages over the canvas
 3. `packages/client/src/save-data/databases.ts` — `mc-endeavor`.
 4. `packages/client/src/scenes/keys.ts` — scene keys for the Endeavor screens.
 5. The shared game-over path — one branch: a save whose `campaignId` is `"endeavor"` looks its run up by the
-   launched attempt's node id, works out and saves its Settlement draft on a victory, and opens the Aftermath; a loss
-   leaves the attempt for ticket 07 and returns to the run home (tickets 05–06). **This is the only edit inside an
-   existing flow, and the only one a reviewer should look at closely.**
+   launched attempt's node id, reads the finished game's own facts (credited minions, defeated side schemes), works out
+   and saves its Settlement draft on a win or a loss, opens the Aftermath, and reports a void on a concession
+   (tickets 05–07). **This is the only edit inside an existing flow, and the only one a reviewer should look at
+   closely.** It also widens the client's feat fold (`engine/record-feats.ts` + `game-summary.ts`, summary version 7 → 8)
+   with the card ids of each seat's defeated minions: that is the mode's one declared divergence inside upstream client
+   code, and it is additive. `docs/endeavor-mode-design.md` records it here.
 6. `packages/client/src/endeavor/endeavor-service.ts` and `idb-endeavor-storage.ts` — the mode's one doorway to
    its runs (create, load, conditional save, delete) and its IndexedDB store (`mc-endeavor`/`runs`).
 7. `packages/client/src/i18n/en.ts` — the `endeavor.*` keys, English only (owner decision, 2026-12-08).
@@ -350,7 +361,10 @@ and its seed; replaying the saved game reproduces the same settlement.
 launch dialog and the `CampaignGameInput` builder; a launched attempt is stored on the run and found by node id from
 Game over.
 **Landed by ticket 06 (2026-12-09):** the Reward Table and the Loot Drop chain, the Settlement draft and its one
-commit, and the Aftermath screen the victory returns to. Minion, side-scheme, modular and loss rewards are ticket 07.
+commit, and the Aftermath screen the victory returns to.
+**Landed by ticket 07 (2026-12-09):** the loss row and the SHIELD Tech lifecycle, minion and modular drops, the
+side-scheme house rule, the void outcome, the debrief gate and undo. A loss pays the loss row, the in-play rewards and a
+Tech card; a concession is a void.
 
 **M5 — Recruit.**
 Influence slots marked on DZ completion, seeded influence draw, candidate pool, recruit at tier completion,
