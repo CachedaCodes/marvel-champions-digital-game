@@ -18,6 +18,13 @@ const stopWithPrefix = async (page: Parameters<typeof routeStops>[0], scene: str
   return keys.find((key) => key.startsWith(prefix)) ?? null;
 };
 
+/** Scrolls the H.E.R.O. page to its Candidate Pool, which sits under the six-Reality matrix. */
+const scrollHeroToBottom = (page: Parameters<typeof routeStops>[0]): Promise<void> =>
+  page.evaluate(() => {
+    const host = document.querySelector("mc-endeavor-hero-page") as (Element & { shadowRoot?: ShadowRoot }) | null;
+    host?.shadowRoot?.querySelector<HTMLElement>(".body")?.scrollTo({ top: 99999 });
+  });
+
 test("a won Endeavor Encounter settles once and its visible state survives a reload", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "one form factor is enough for the settlement hand-off");
   test.setTimeout(300_000);
@@ -90,9 +97,11 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
   expect(await outcomeOf(), "the adjustments defeated the villain").not.toBeNull();
   await waitForScene(page, "GameOver", 30_000);
 
-  // Game over → Continue: the settlement draft is worked out and stored, and its Aftermath opens.
+  // Game over → Continue: the settlement draft is worked out and stored, and its Aftermath opens. The victory's cleared
+  // chip is read here, before the drop loop scrolls the encounter facts out of the page's viewport.
   await clickText(page, "Continue the Endeavor", { sceneKey: "GameOver" });
   await waitForScene(page, "EndeavorAftermath", 30_000);
+  expect(await findVisibleText(page, "Drop Zone cleared", "EndeavorAftermath")).not.toHaveLength(0);
 
   // Resolve whatever the run rolled: name a 6's Aspect, take the first card of an open bucket, and let the screen pay any
   // empty chain. The exit stops appearing once every drop is resolved.
@@ -118,7 +127,6 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
     "every drop resolved and the exit open",
     15_000,
   );
-  expect(await findVisibleText(page, "Drop Zone cleared", "EndeavorAftermath")).not.toHaveLength(0);
   await clickStop(page, "leave", "EndeavorAftermath");
   await waitForScene(page, "EndeavorHub", 30_000);
 
@@ -143,6 +151,8 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
   await waitForScene(page, "EndeavorHero", 30_000);
   expect(await findVisibleText(page, "Shared Candidate Pool", "EndeavorHero")).not.toHaveLength(0);
   expect(await findVisibleText(page, "Black Widow", "EndeavorHero")).not.toHaveLength(0);
+  // The Candidate Pool sits under the 6 × 4 matrix: scroll the page to it before reading its cards.
+  await scrollHeroToBottom(page);
   expect(await findVisibleText(page, "Revealed by Agent 1", "EndeavorHero")).not.toHaveLength(0);
   expect(await findVisibleText(page, "Revealed by Agent 2", "EndeavorHero")).not.toHaveLength(0);
 
@@ -166,6 +176,7 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
   // The H.E.R.O. document survived the reload too.
   await clickStop(page, "hero", "EndeavorHub");
   await waitForScene(page, "EndeavorHero", 30_000);
+  await scrollHeroToBottom(page);
   expect(await findVisibleText(page, "Revealed by Agent 1", "EndeavorHero")).not.toHaveLength(0);
   expect(await findVisibleText(page, "Revealed by Agent 2", "EndeavorHero")).not.toHaveLength(0);
 

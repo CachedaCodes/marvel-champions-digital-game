@@ -454,3 +454,12 @@ The package and the client both landed, with the schema bump the plan asked for.
   than version 8 before it gets that far.
 - The browser journey covers the **void** (a concession is deterministic); the loss row, the Tech choice and undo are
   driven headlessly, because a real loss needs a contrived board.
+
+### 2026-12-09 — the browser journey found the void write missing
+
+Running `e2e/endeavor-void.spec.ts` for the first time showed the void was **never stored**: `Game over`'s
+`#settleEndeavor` returned `"void"` from `settleEncounter` without saving `settleEncounter`'s returned run, so the attempt
+stayed on the record and no `settle` event was written. Both void branches now save the returned run (the first attempt
+and the conflict retry) and report `"failed"` if that write does not land. The spec also compares the roll log against a
+baseline taken _after_ the launch rather than before the restock, and the settlement journey reads its "Drop Zone cleared"
+chip before the drop loop scrolls it out of view.

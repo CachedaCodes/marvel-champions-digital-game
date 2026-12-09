@@ -1026,7 +1026,9 @@ export class GameOverScene extends Phaser.Scene {
 
       const first = settle(run);
       if (first.kind === "refused") return "failed";
-      if (first.kind === "void") return "void";
+      // A void is a write too: it releases the attempt and records the one line, so conceding cannot leave the run
+      // pointing at a game that is over. (The returned `run` is the one carrying that event.)
+      if (first.kind === "void") return (await endeavorService().saveRun(first.run)).ok ? "void" : "failed";
       if (first.existing) return "draft";
 
       let saved = await endeavorService().saveRun(first.run);
@@ -1035,7 +1037,7 @@ export class GameOverScene extends Phaser.Scene {
       if (!reloaded) return "failed";
       const again = settle(reloaded);
       if (again.kind === "refused") return "failed";
-      if (again.kind === "void") return "void";
+      if (again.kind === "void") return (await endeavorService().saveRun(again.run)).ok ? "void" : "failed";
       if (again.existing) return "draft";
       saved = await endeavorService().saveRun(again.run);
       return saved.ok ? "draft" : "failed";

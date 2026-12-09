@@ -573,5 +573,6 @@ reinserts the hero at its deck index.
 Tests: `rules/influence.test.ts` (12) and `rules/influence-lifecycle.test.ts` (5) drive the three-win, reveal/loot,
 recruit, return, Hero Lock, undo, persistence, deterministic replay, farming and loss paths. Client tests cover the
 H.E.R.O. page model/element and the Aftermath influence section; `e2e/endeavor-settlement.spec.ts` now opens the
-document after the DZ-1 win and after the reload. Full package suite 211 tests; client typecheck and the touched client
-suites green.
+document after the DZ-1 win and after the reload; both Endeavor journeys now pass in the browser (desktop, one worker).
+That run also exposed ticket 07's missing void write, fixed on top (see ticket 07's comment). Full package suite 211
+tests; client typecheck and the touched client suites green.

@@ -35,15 +35,6 @@ test("a conceded Endeavor Encounter is voided and releases the attempt", async (
   await clickStop(page, "create", "EndeavorSuitUp");
   await waitForScene(page, "EndeavorHub");
 
-  // The shop's state before the launch: a void must leave it exactly as it is.
-  const shopBefore = await page.evaluate(async () => {
-    const mod = await import("/src/endeavor/endeavor-service.ts");
-    const [summary] = await mod.endeavorService().listRuns();
-    const run = summary ? await mod.endeavorService().loadRun(summary.id) : null;
-    return run ? { xp: run.agents.map((agent) => agent.xp), rolls: run.shared.rolls.length } : null;
-  });
-  expect(shopBefore, "the new run is stored").not.toBeNull();
-
   await clickStop(page, "restock", "EndeavorHub");
   await clickStop(page, "confirm-restock", "EndeavorHub");
   await clickStop(page, "map", "EndeavorHub");
@@ -51,6 +42,16 @@ test("a conceded Endeavor Encounter is voided and releases the attempt", async (
   await clickStop(page, "dz:1:1", "EndeavorMap");
   await clickStop(page, "launch", "EndeavorMap");
   await dealToFirstTurn(page);
+
+  // The run as the Encounter left it: a void must change neither XP nor the roll log (the restock and the launch's seed
+  // are real draws and stay; the settlement adds none).
+  const beforeConcede = await page.evaluate(async () => {
+    const mod = await import("/src/endeavor/endeavor-service.ts");
+    const [summary] = await mod.endeavorService().listRuns();
+    const run = summary ? await mod.endeavorService().loadRun(summary.id) : null;
+    return run ? { xp: run.agents.map((agent) => agent.xp), rolls: run.shared.rolls.length } : null;
+  });
+  expect(beforeConcede, "the launched run is stored").not.toBeNull();
 
   // Concede from the Pause menu, the way the campaign journeys do.
   for (let attempt = 0; attempt < 10 && !(await screens(page)).includes("PauseOverlay"); attempt++) {
@@ -107,8 +108,8 @@ test("a conceded Endeavor Encounter is voided and releases the attempt", async (
     outcome: "void",
     debrief: null,
   });
-  expect(stored?.xp).toEqual(shopBefore!.xp);
-  expect(stored?.rolls).toBe(shopBefore!.rolls);
+  expect(stored?.xp).toEqual(beforeConcede!.xp);
+  expect(stored?.rolls).toBe(beforeConcede!.rolls);
   expect(stored?.tech).toEqual([null, null]);
 
   // The run is still openable after a reload: a void is not a dead end.
