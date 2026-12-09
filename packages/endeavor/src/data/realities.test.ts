@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DROP_ZONES,
   ENCOUNTER_GROUPS,
+  ENCOUNTER_MODULAR_SETS,
   INFLUENCE_SLOTS,
   PLAYABLE_DZS,
   REALITIES,
@@ -129,6 +130,14 @@ describe("the printed encounter lists", () => {
   it("keeps Ronan the Accuser as DZ-5's optional encounter", () => {
     expect(ENCOUNTER_GROUPS[5].optionalScenarioIds).toEqual(["ronan-the-accuser"]);
     expect(ENCOUNTER_GROUPS[4].optionalScenarioIds).toEqual([]);
+  });
+
+  it("names the printed modular sets of every encounter, optional ones included", () => {
+    for (const row of DROP_ZONES) {
+      for (const id of [...row.scenarioIds, ...row.optionalScenarioIds]) {
+        expect(ENCOUNTER_MODULAR_SETS, `${row.reality}/DZ-${row.dz}: ${id}`).toHaveProperty([id]);
+      }
+    }
   });
 });
 
