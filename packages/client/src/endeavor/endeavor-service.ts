@@ -125,6 +125,19 @@ export class EndeavorService {
     return null;
   }
 
+  /**
+   * The run waiting on the Encounter a finished game names (`CampaignGameInput.nodeId`, `<run id>/R-01/DZ-2/1`), or null
+   * when no run has that attempt in progress. This is how Game over finds its way back without trusting the game state;
+   * ticket 06 settles the run it finds and clears the attempt.
+   */
+  async runForNode(nodeId: string): Promise<EndeavorRun | null> {
+    for (const summary of await this.listRuns()) {
+      const run = await this.loadRun(summary.id);
+      if (run?.activeAttempt?.nodeId === nodeId) return run;
+    }
+    return null;
+  }
+
   /** Deletes a run this build cannot read. A delete that fails leaves the row for its next read to try again. */
   async #discard(id: string): Promise<void> {
     try {

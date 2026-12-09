@@ -28,6 +28,38 @@ export {
 export { STARTER_DECKS, starterDeckFor } from "./data/starterDecks.js";
 export { STARTING_ASPECTS, starterPackageOf, type StartingAspect } from "./data/starterPackages.js";
 export {
+  DROP_ZONES,
+  ENCOUNTER_GROUPS,
+  INFLUENCE_SLOTS,
+  PLAYABLE_DZS,
+  PLAYABLE_REALITY,
+  REALITIES,
+  dropZoneOf,
+  encounterGroupOf,
+  influenceTierOf,
+  isPlayableDropZone,
+  type DropZoneNumber,
+  type DropZoneRecord,
+  type EncounterGroup,
+  type EndeavorDifficulty,
+  type InfluenceSlot,
+  type InfluenceTier,
+  type LootTier,
+  type RealityDropZone,
+  type RealityNumber,
+  type RealityRow,
+} from "./data/realities.js";
+export {
+  MODULAR_SET_TIERS,
+  MODULAR_TIER_REWARDS,
+  modularRewardFor,
+  modularRewardOf,
+  modularTierOf,
+  rewardModularSetsOf,
+  type ModularTier,
+  type ModularTierReward,
+} from "./data/modularSets.js";
+export {
   ALL_BUCKET_KEYS,
   PRINTED_BUCKET_KEYS,
   bucketKeyOf,
@@ -55,7 +87,29 @@ export {
   type DeckMoveOutcome,
   type RunDeckValidation,
 } from "./rules/deck.js";
-export type { BuyProblemCode, DeckMoveProblemCode, EndeavorProblem, RunDeckProblemCode } from "./rules/problems.js";
+export type {
+  BuyProblemCode,
+  DeckMoveProblemCode,
+  EndeavorProblem,
+  LaunchProblemCode,
+  RunDeckProblemCode,
+} from "./rules/problems.js";
+export {
+  ENDEAVOR_CAMPAIGN_ID,
+  attemptNumberOf,
+  gameDifficultyOf,
+  launchCheck,
+  launchEncounter,
+  nodeIdOf,
+  runForNode,
+  seatOf,
+  type EndeavorGameDifficulty,
+  type EndeavorLaunchChoice,
+  type EndeavorLaunchPlan,
+  type EndeavorSeat,
+  type LaunchCheck,
+  type LaunchOutcome,
+} from "./rules/launch.js";
 export {
   ASPECT_OF_ROLL,
   CHOICE_ROLL,
@@ -100,8 +154,10 @@ export {
   type AgentId,
   type AssetSource,
   type EndeavorAgent,
+  type EndeavorAttempt,
   type EndeavorRun,
   type EndeavorShared,
+  type LaunchDetail,
   type MoveDetail,
   type OwnedAsset,
   type PurchaseDetail,

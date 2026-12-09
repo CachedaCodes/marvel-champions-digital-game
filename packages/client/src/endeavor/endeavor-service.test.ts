@@ -1,4 +1,4 @@
-import "fake-indexeddb/auto";
+﻿import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import {
@@ -8,6 +8,7 @@ import {
   buyOffer,
   countedCardsOf,
   equipAsset,
+  launchEncounter,
   restockShop,
   starterPackageOf,
   tierCHeroesOf,
@@ -214,5 +215,24 @@ describe("the Endeavor service lifecycle", () => {
 
     expect((await service.listRuns()).map((run) => run.id)).toEqual([fresh.run.id]);
     expect(await storage.load(stale.run.id)).toBeNull();
+  });
+
+  test("finds the run waiting on a launched Encounter, and only that run", async () => {
+    const factory = new IDBFactory();
+    const storage = new IdbEndeavorStorage(factory);
+    const service = new EndeavorService({ storage, now: () => NOW, seed: () => 7 });
+    const created = await service.createRun(CHOICES);
+    if (!created.ok) throw new Error("the run should have been created");
+    const launched = launchEncounter(
+      created.run,
+      { reality: 1, dz: 1, scenarioId: "rhino", modularSetIds: ["bomb_scare"], rewardModularSetIds: ["bomb_scare"] },
+      new Date(NOW).toISOString(),
+    );
+    if (!launched.ok) throw new Error("the launch should have been accepted");
+    const saved = await service.saveRun(launched.run);
+    if (!saved.ok) throw new Error("the run should have been saved");
+
+    expect((await service.runForNode(`${created.run.id}/R-01/DZ-1/1`))?.id).toBe(created.run.id);
+    expect(await service.runForNode(`${created.run.id}/R-01/DZ-1/2`)).toBeNull();
   });
 });

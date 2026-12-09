@@ -1,0 +1,299 @@
+/**
+ * The Reality × Drop Zone map: all 60 rows of the Endeavor campaign.
+ *
+ * Two printed pages settle it, and they say different things on purpose:
+ *
+ * - **The rewards chart (rulebook v2.2, printed p. 6)** prints, for every Reality and every DZ, a difficulty, an XP
+ *   award and three Loot Tiers. That is `REALITIES` below, one literal row per printed line.
+ * - **The H.E.R.O. document (printed pp. 9A–9B)** prints which encounters a DZ offers. It prints five lists, not ten:
+ *   DZ-6 offers DZ-1's encounters, DZ-7 DZ-2's, DZ-8 DZ-3's, DZ-9 DZ-4's and DZ-10 DZ-5's. `ENCOUNTER_GROUPS` keeps
+ *   those five lists and `encounterGroupOf` maps a DZ to one, so the equivalence is a rule in one place rather than ten
+ *   copied lists that could drift apart.
+ * - The same document's middle influence column is printed `DZ 4/5` (Tier B) and `DZ 9/10` (Tier S): one checkbox
+ *   either DZ may fill. `INFLUENCE_SLOTS` records those as two acceptable DZ numbers, never as an invented DZ id.
+ *
+ * Only Reality 01's first three DZs are playable in the first slice (the spec's out-of-scope note); every other row is
+ * present, marked `playable: false`, so the map can show the whole campaign without offering a game the slice cannot run.
+ */
+
+/** Which Reality a row belongs to. The rewards chart prints them 1–6, in this order. */
+export type RealityNumber = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Which Drop Zone a row is. Every Reality has ten (the H.E.R.O. document's columns). */
+export type DropZoneNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+/** The Hero-Tier band a DZ belongs to: Tier-C heroes use DZ-1..3, Tier-B DZ-4..5, Tier-A DZ-6..8, Tier-S DZ-9..10. */
+export type InfluenceTier = "C" | "B" | "A" | "S";
+
+/**
+ * The difficulty a printed row names. `Standard II` and `Expert II` are The Hood's alternative Standard and Expert
+ * encounter sets (the rulebook's own pointer, printed p. 6: "refer to the added cards from The Hood expansion pack");
+ * Heroic I–III are the rulebook's escalating Heroic variants, whose difference from the official Heroic rule is recorded
+ * as an open question in `docs/endeavor-mode-design.md` §10 and is not launched in this slice.
+ */
+export type EndeavorDifficulty =
+  | "standard"
+  | "standard-ii"
+  | "expert"
+  | "expert-ii"
+  | "heroic-i"
+  | "heroic-ii"
+  | "heroic-iii";
+
+/** One Loot Drop tier, as the rulebook prints it (L-1 through L-8; the D6 Analog Chart on printed p. 5). */
+export type LootTier = "L-1" | "L-2" | "L-3" | "L-4" | "L-5" | "L-6" | "L-7" | "L-8";
+
+/** One printed row of the rewards chart: what a victory in that Reality and DZ awards. */
+export interface RealityDropZone {
+  readonly reality: RealityNumber;
+  readonly dz: DropZoneNumber;
+  readonly tier: InfluenceTier;
+  readonly difficulty: EndeavorDifficulty;
+  readonly xp: number;
+  /** The three Loot Drops, in the chart's printed order. */
+  readonly loot: readonly [LootTier, LootTier, LootTier];
+}
+
+/** One Reality: its printed number and the Earth it is, with its ten reward rows. */
+export interface RealityRow {
+  readonly number: RealityNumber;
+  readonly earth: string;
+  readonly name: string;
+  readonly dzs: readonly RealityDropZone[];
+}
+
+/** The encounters one DZ offers, as the H.E.R.O. document prints them. */
+export interface EncounterGroup {
+  /** The group's printed DZ, 1–5 (DZ-6 carries group 1, and so on). */
+  readonly dz: 1 | 2 | 3 | 4 | 5;
+  readonly scenarioIds: readonly string[];
+  /** An encounter the document prints as optional (DZ-5's Ronan the Accuser). */
+  readonly optionalScenarioIds: readonly string[];
+}
+
+/** A row of the map with its encounters resolved: the shape the client reads. */
+export interface DropZoneRecord extends RealityDropZone {
+  /** The group whose encounters this DZ offers: `DZ-6` → `1`, `DZ-10` → `5`. */
+  readonly encounterGroup: 1 | 2 | 3 | 4 | 5;
+  readonly scenarioIds: readonly string[];
+  readonly optionalScenarioIds: readonly string[];
+  /** Whether this slice can launch it. Only Reality 01 DZ-1..3 are true. */
+  readonly playable: boolean;
+}
+
+/** The first Reality the slice plays. */
+export const PLAYABLE_REALITY: RealityNumber = 1;
+
+/** The DZs of `PLAYABLE_REALITY` this slice can launch. */
+export const PLAYABLE_DZS: readonly DropZoneNumber[] = [1, 2, 3];
+
+/**
+ * The five printed encounter lists (H.E.R.O. document, printed pp. 9A–9B). Names are the document's; the ids are the
+ * game's scenarios. Two of the document's lines are printed with their Collector shorthand:
+ * "Collector #2: E.T.M." is Escape the Museum and "Collector #1: I.T.M." is Infiltrate the Museum.
+ */
+export const ENCOUNTER_GROUPS: Readonly<Record<1 | 2 | 3 | 4 | 5, EncounterGroup>> = {
+  1: {
+    dz: 1,
+    scenarioIds: ["risky-business", "rhino", "breakout"],
+    optionalScenarioIds: [],
+  },
+  2: {
+    dz: 2,
+    scenarioIds: ["absorbing-man", "crossbones", "sandman", "sinister-six", "taskmaster", "the-hood"],
+    optionalScenarioIds: [],
+  },
+  3: {
+    dz: 3,
+    scenarioIds: ["brotherhood-of-badoon", "ebony-maw", "klaw", "kang", "ultron", "venom"],
+    optionalScenarioIds: [],
+  },
+  4: {
+    dz: 4,
+    scenarioIds: ["escape-the-museum", "hela", "mutagen-formula", "mysterio", "tower-defense", "zola"],
+    optionalScenarioIds: [],
+  },
+  5: {
+    dz: 5,
+    scenarioIds: ["infiltrate-the-museum", "loki", "nebula", "red-skull", "thanos", "venom-goblin"],
+    optionalScenarioIds: ["ronan-the-accuser"],
+  },
+};
+
+/** The encounter group a DZ carries: DZ-1..5 are their own, DZ-6..10 repeat DZ-1..5. */
+export function encounterGroupOf(dz: DropZoneNumber): 1 | 2 | 3 | 4 | 5 {
+  return (dz <= 5 ? dz : dz - 5) as 1 | 2 | 3 | 4 | 5;
+}
+
+/** The Hero-Tier band a DZ's influence slot belongs to (H.E.R.O. document columns). */
+export function influenceTierOf(dz: DropZoneNumber): InfluenceTier {
+  if (dz <= 3) return "C";
+  if (dz <= 5) return "B";
+  if (dz <= 8) return "A";
+  return "S";
+}
+
+/**
+ * One influence slot in a Tier's column: the DZ number, or the two the printed `4/5`-style middle slot accepts.
+ * `dzs` is a list because the rulebook prints an either/or there, not a hybrid Drop Zone.
+ */
+export interface InfluenceSlot {
+  readonly tier: InfluenceTier;
+  /** 1, 2 or 3: the slot's position in its column, left to right. */
+  readonly slot: 1 | 2 | 3;
+  /** The DZ numbers that may fill it, in printed order. Tier B/C/S's middle slot lists two. */
+  readonly dzs: readonly DropZoneNumber[];
+}
+
+/**
+ * The four influence columns, three slots each (H.E.R.O. document, printed pp. 9A–9B). Tier B's middle slot is printed
+ * `DZ 4/5` and Tier S's `DZ 9/10`: either DZ may mark that checkbox, which the slice models as two acceptable numbers
+ * on one slot rather than as a new DZ.
+ */
+export const INFLUENCE_SLOTS: readonly InfluenceSlot[] = [
+  { tier: "C", slot: 1, dzs: [1] },
+  { tier: "C", slot: 2, dzs: [2] },
+  { tier: "C", slot: 3, dzs: [3] },
+  { tier: "B", slot: 1, dzs: [4] },
+  { tier: "B", slot: 2, dzs: [4, 5] },
+  { tier: "B", slot: 3, dzs: [5] },
+  { tier: "A", slot: 1, dzs: [6] },
+  { tier: "A", slot: 2, dzs: [7] },
+  { tier: "A", slot: 3, dzs: [8] },
+  { tier: "S", slot: 1, dzs: [9] },
+  { tier: "S", slot: 2, dzs: [9, 10] },
+  { tier: "S", slot: 3, dzs: [10] },
+];
+
+/** One reward row as the chart prints it, without repeating the Reality: `[dz, difficulty, xp, loot]`. */
+type PrintedRow = readonly [DropZoneNumber, EndeavorDifficulty, number, readonly [LootTier, LootTier, LootTier]];
+
+/**
+ * The rewards chart, Reality by Reality (printed p. 6), read left to right and top to bottom. Kept as one literal per
+ * printed line so a reviewer can check it against the page without following a formula.
+ */
+const PRINTED_REWARDS: Readonly<Record<RealityNumber, readonly PrintedRow[]>> = {
+  1: [
+    [1, "standard", 200, ["L-2", "L-1", "L-1"]],
+    [2, "standard", 250, ["L-2", "L-2", "L-1"]],
+    [3, "standard", 300, ["L-3", "L-2", "L-2"]],
+    [4, "standard", 400, ["L-4", "L-3", "L-2"]],
+    [5, "standard", 500, ["L-4", "L-4", "L-3"]],
+    [6, "standard-ii", 300, ["L-4", "L-2", "L-2"]],
+    [7, "standard-ii", 350, ["L-4", "L-3", "L-2"]],
+    [8, "standard-ii", 400, ["L-4", "L-3", "L-3"]],
+    [9, "standard-ii", 500, ["L-5", "L-4", "L-3"]],
+    [10, "standard-ii", 600, ["L-5", "L-5", "L-4"]],
+  ],
+  2: [
+    [1, "standard-ii", 300, ["L-4", "L-2", "L-2"]],
+    [2, "standard-ii", 350, ["L-4", "L-3", "L-2"]],
+    [3, "standard-ii", 400, ["L-4", "L-3", "L-3"]],
+    [4, "standard-ii", 500, ["L-5", "L-4", "L-3"]],
+    [5, "standard-ii", 600, ["L-5", "L-5", "L-4"]],
+    [6, "expert", 400, ["L-4", "L-3", "L-3"]],
+    [7, "expert", 450, ["L-5", "L-4", "L-3"]],
+    [8, "expert", 500, ["L-5", "L-4", "L-4"]],
+    [9, "expert", 600, ["L-6", "L-5", "L-4"]],
+    [10, "expert", 700, ["L-6", "L-6", "L-4"]],
+  ],
+  3: [
+    [1, "expert", 400, ["L-4", "L-3", "L-3"]],
+    [2, "expert", 450, ["L-5", "L-4", "L-3"]],
+    [3, "expert", 500, ["L-5", "L-4", "L-4"]],
+    [4, "expert", 600, ["L-6", "L-5", "L-4"]],
+    [5, "expert", 700, ["L-6", "L-6", "L-4"]],
+    [6, "expert-ii", 500, ["L-5", "L-4", "L-4"]],
+    [7, "expert-ii", 550, ["L-5", "L-5", "L-4"]],
+    [8, "expert-ii", 650, ["L-5", "L-5", "L-5"]],
+    [9, "expert-ii", 750, ["L-6", "L-5", "L-5"]],
+    [10, "expert-ii", 850, ["L-6", "L-6", "L-5"]],
+  ],
+  4: [
+    [1, "expert-ii", 500, ["L-5", "L-4", "L-4"]],
+    [2, "expert-ii", 550, ["L-5", "L-5", "L-4"]],
+    [3, "expert-ii", 650, ["L-5", "L-5", "L-5"]],
+    [4, "expert-ii", 750, ["L-6", "L-5", "L-5"]],
+    [5, "expert-ii", 850, ["L-6", "L-6", "L-5"]],
+    [6, "heroic-i", 600, ["L-6", "L-5", "L-4"]],
+    [7, "heroic-i", 650, ["L-6", "L-5", "L-5"]],
+    [8, "heroic-i", 800, ["L-6", "L-6", "L-5"]],
+    [9, "heroic-i", 900, ["L-7", "L-6", "L-6"]],
+    [10, "heroic-i", 1000, ["L-7", "L-6", "L-6"]],
+  ],
+  5: [
+    [1, "heroic-i", 600, ["L-6", "L-5", "L-4"]],
+    [2, "heroic-i", 650, ["L-6", "L-5", "L-5"]],
+    [3, "heroic-i", 800, ["L-6", "L-6", "L-5"]],
+    [4, "heroic-i", 900, ["L-7", "L-6", "L-6"]],
+    [5, "heroic-i", 1000, ["L-7", "L-6", "L-6"]],
+    [6, "heroic-ii", 700, ["L-6", "L-6", "L-5"]],
+    [7, "heroic-ii", 750, ["L-7", "L-6", "L-6"]],
+    [8, "heroic-ii", 900, ["L-8", "L-7", "L-6"]],
+    [9, "heroic-ii", 1000, ["L-8", "L-7", "L-7"]],
+    [10, "heroic-ii", 1000, ["L-8", "L-8", "L-7"]],
+  ],
+  6: [
+    [1, "heroic-ii", 700, ["L-6", "L-6", "L-5"]],
+    [2, "heroic-ii", 750, ["L-7", "L-6", "L-6"]],
+    [3, "heroic-ii", 900, ["L-8", "L-7", "L-6"]],
+    [4, "heroic-ii", 1000, ["L-8", "L-7", "L-7"]],
+    [5, "heroic-ii", 1000, ["L-8", "L-8", "L-7"]],
+    [6, "heroic-iii", 1000, ["L-6", "L-6", "L-6"]],
+    [7, "heroic-iii", 1000, ["L-7", "L-6", "L-6"]],
+    [8, "heroic-iii", 1000, ["L-8", "L-7", "L-6"]],
+    [9, "heroic-iii", 1000, ["L-8", "L-7", "L-7"]],
+    [10, "heroic-iii", 1000, ["L-8", "L-8", "L-8"]],
+  ],
+};
+
+/** The six Realities, in printed order, each with its ten reward rows. */
+export const REALITIES: readonly RealityRow[] = (
+  [
+    [1, "Earth-616", "Reality 01"],
+    [2, "Earth-1610", "Reality 02"],
+    [3, "Earth-8311", "Reality 03"],
+    [4, "Earth-982", "Reality 04"],
+    [5, "Earth-1815", "Reality 05"],
+    [6, "Earth-4321", "Reality 06"],
+  ] as const
+).map(([number, earth, name]) => ({
+  number,
+  earth,
+  name,
+  dzs: PRINTED_REWARDS[number].map(([dz, difficulty, xp, loot]) => ({
+    reality: number,
+    dz,
+    tier: influenceTierOf(dz),
+    difficulty,
+    xp,
+    loot,
+  })),
+}));
+
+/** Whether this slice can launch a Reality × DZ. */
+export function isPlayableDropZone(reality: number, dz: number): boolean {
+  return reality === PLAYABLE_REALITY && (PLAYABLE_DZS as readonly number[]).includes(dz);
+}
+
+/**
+ * Every one of the 60 rows, with its encounters resolved through `ENCOUNTER_GROUPS` and its slice availability. This is
+ * the array the map draws and the launch rules read.
+ */
+export const DROP_ZONES: readonly DropZoneRecord[] = REALITIES.flatMap((reality) =>
+  reality.dzs.map((row) => {
+    const group = encounterGroupOf(row.dz);
+    return {
+      ...row,
+      encounterGroup: group,
+      scenarioIds: ENCOUNTER_GROUPS[group].scenarioIds,
+      optionalScenarioIds: ENCOUNTER_GROUPS[group].optionalScenarioIds,
+      playable: isPlayableDropZone(row.reality, row.dz),
+    };
+  }),
+);
+
+/** The row for one Reality × DZ, or undefined for a pair the chart does not print. */
+export function dropZoneOf(reality: number, dz: number): DropZoneRecord | undefined {
+  return DROP_ZONES.find((row) => row.reality === reality && row.dz === dz);
+}

@@ -15,8 +15,10 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * another version of the mode is deleted, not migrated (owner decision, 2026-12-08). Version 2 (ticket 03) added
  * `shared`: the Asset Pool, the shop, the run's random state and its roll log. Version 3 (ticket 04) gave an owned
  * Asset its source and a nullable Card Tier, gave an Agent its `deckAssets` and the run its `history` of decisions.
+ * Version 4 (ticket 05) added `activeAttempt`: the launched Encounter the run is waiting on, and the history event that
+ * put it there.
  */
-export const ENDEAVOR_RECORD_SCHEMA = 3;
+export const ENDEAVOR_RECORD_SCHEMA = 4;
 
 /**
  * The version of the mode's own data (tiers, packages, the pool). Stored so a later build can tell a run written
@@ -119,20 +121,58 @@ export interface MoveDetail {
 }
 
 /**
- * One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck. A roll is a draw; an
- * event is a decision. Both live beside each other so a provenance screen can read the run in order.
+ * What a launch changed: the Encounter the run is waiting on. It carries the printed row and the game's own inputs, so
+ * a finished game can be attributed back to this run and DZ without re-deriving anything from the game state.
  */
+export interface LaunchDetail {
+  /** `<run id>/R-01/DZ-1/1`: the campaign input's own node id, which the game save carries. */
+  readonly nodeId: string;
+  readonly reality: number;
+  readonly dz: number;
+  /** 1 for the first attempt at this Reality × DZ, 2 for the next, and so on. */
+  readonly attempt: number;
+  readonly scenarioId: string;
+  readonly modularSetIds: readonly string[];
+  /** The sets whose rewards count (the rulebook's "up to 2"): a subset of `modularSetIds`. */
+  readonly rewardModularSetIds: readonly string[];
+  /** The game's attempt seed, drawn from the run's stream and recorded in the roll log as well. */
+  readonly seed: number;
+}
+
+/** One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, or a launch. A roll
+ * is a draw; an event is a decision. Both live beside each other so a provenance screen can read the run in order. */
 export interface RunEvent {
   /** 1-based position in the run's event log. */
   readonly n: number;
   /** ISO 8601, supplied by the caller: the package never reads a clock. */
   readonly at: string;
-  readonly kind: "purchase" | "equip" | "unequip";
-  readonly agent: AgentId;
+  readonly kind: "purchase" | "equip" | "unequip" | "launch";
+  /** Which Agent the event belongs to; `"shared"` for a decision about the run itself (a launch). */
+  readonly agent: AgentId | "shared";
   /** One line a history or provenance screen can show as it stands. */
   readonly result: string;
-  /** Machine-readable detail: the bucket key and cost for a purchase, the card and its source for a move. */
-  readonly detail: PurchaseDetail | MoveDetail;
+  /** Machine-readable detail: the bucket key and cost for a purchase, the card and its source for a move, the Encounter
+   * for a launch. */
+  readonly detail: PurchaseDetail | MoveDetail | LaunchDetail;
+}
+
+/**
+ * The Encounter a run has launched and not yet settled. It lives on the run (not only in the history) because it is the
+ * one thing a finished game has to find: the game save carries `campaignId` + `nodeId`, and `nodeId` must lead back to
+ * exactly one run. Ticket 06 clears it when the result is settled.
+ */
+export interface EndeavorAttempt {
+  readonly nodeId: string;
+  readonly reality: number;
+  readonly dz: number;
+  readonly attempt: number;
+  readonly scenarioId: string;
+  readonly difficulty: string;
+  readonly modularSetIds: readonly string[];
+  readonly rewardModularSetIds: readonly string[];
+  readonly seed: number;
+  /** ISO 8601, supplied by the caller. */
+  readonly launchedAt: string;
 }
 
 /** One Agent's persistent state. */
@@ -172,4 +212,6 @@ export interface EndeavorRun {
   readonly shared: EndeavorShared;
   /** Append-only: every purchase and every deck move, in the order they happened. */
   readonly history: readonly RunEvent[];
+  /** The Encounter this run is waiting on, or null before the first launch and after a settlement (ticket 06). */
+  readonly activeAttempt: EndeavorAttempt | null;
 }

@@ -117,6 +117,8 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
     },
     // Suit-Up is the run's beginning, not a decision inside it: nothing has been bought or moved yet.
     history: [],
+    // No Encounter has been launched: the map is the next step.
+    activeAttempt: null,
   };
   return { ok: true, run };
 }

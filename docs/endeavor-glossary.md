@@ -35,7 +35,12 @@ and is never cut to reach 40. It is then an ordinary Marvel Champions deck, held
 added to it, and a difficulty. Winning it completes the Drop Zone.
 
 **Attempt** — One try at an Encounter, with its own seed. A Drop Zone may be attempted repeatedly; each
-attempt is settled separately.
+attempt is settled separately. The run stores the attempt it is waiting on (`activeAttempt`), whose node id
+(`R-01/DZ-2/1`) is what a finished game carries back.
+
+**Reward set** — Among the modular sets an Encounter brings, the (up to) two whose M tiers pay Endeavor
+rewards. They default to the two highest tiers; where an Encounter brings three the player chooses another pair.
+Every printed set is still in the game: the reward set decides pay, never play.
 
 ---
 
@@ -175,9 +180,9 @@ and the top ranks granting a Mastery Unit.
 its cause. It is the run's audit trail and what makes a settlement inspectable. Two records compose it: the
 **Roll** log for draws, and the **Run event** log for what was decided.
 
-**Run event** — One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, and
-(from the settlement ticket on) a settled Encounter. It carries its sequence, when it happened, which Agent and what
-changed.
+**Run event** — One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, or
+(from ticket 05) an Encounter being launched. It carries its sequence, when it happened, which Agent (`"shared"` for a
+launch) and what changed.
 _Avoid_: action, command, transaction.
 
 **Roll** — One draw from the run's seeded RNG, recorded with its purpose and result. A run's rolls are

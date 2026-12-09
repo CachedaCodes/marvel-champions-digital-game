@@ -1,0 +1,256 @@
+﻿import { describe, expect, it } from "vitest";
+import { cardId, type CardId } from "@mc/content";
+import { ASSET_POOL_ENTRIES } from "../data/assetPool.js";
+import { tierCHeroesOf } from "../data/heroTiers.js";
+import { suitUp } from "../run/suitUp.js";
+import type { EndeavorAgent, EndeavorRun } from "../run/types.js";
+import { equipAsset } from "./deck.js";
+import { attemptNumberOf, gameDifficultyOf, launchCheck, launchEncounter, nodeIdOf, runForNode } from "./launch.js";
+
+const ROSTER = tierCHeroesOf();
+const NOW = "2026-12-09T10:00:00.000Z";
+
+function aRun(seed = 4242): EndeavorRun {
+  const result = suitUp({
+    agents: [
+      { hero: ROSTER[0]!.id, aspect: "aggression" },
+      { hero: ROSTER[1]!.id, aspect: "protection" },
+    ],
+    seed,
+    now: NOW,
+    id: "run-1",
+    writeId: "write-1",
+  });
+  if (!result.ok) throw new Error(result.problems.join(" "));
+  return result.run;
+}
+
+/** A Justice Asset in A1's deck, so the seat has an off-Aspect copy the engine must be told is granted. */
+const JUSTICE = ASSET_POOL_ENTRIES.find(
+  (entry) => entry.aspect === "justice" && entry.quantity > 0 && entry.cardTier !== null,
+)!;
+
+function withJusticeAsset(run: EndeavorRun): EndeavorRun {
+  const agent = run.agents[0];
+  const withUnlock: EndeavorAgent = {
+    ...agent,
+    unlockedAspects: [...agent.unlockedAspects, "justice"],
+    generalAssets: [{ cardId: JUSTICE.cardId as CardId, cardTier: JUSTICE.cardTier!, source: "pool" }],
+  };
+  const prepared: EndeavorRun = { ...run, agents: [withUnlock, run.agents[1]] };
+  const equipped = equipAsset(prepared, "A1", prepared.agents[0].generalAssets[0]!, NOW);
+  if (!equipped.ok) throw new Error(equipped.problems.map((problem) => problem.message).join(" "));
+  return equipped.run;
+}
+
+const RHINO = {
+  reality: 1,
+  dz: 1,
+  scenarioId: "rhino",
+  modularSetIds: ["bomb_scare"],
+  rewardModularSetIds: ["bomb_scare"],
+} as const;
+
+describe("node ids and attempts", () => {
+  it("names the attempt the way the campaign input does", () => {
+    expect(nodeIdOf("run-1", 1, 2, 3)).toBe("run-1/R-01/DZ-2/3");
+    expect(nodeIdOf("run-9", 6, 10, 1)).toBe("run-9/R-06/DZ-10/1");
+    // Two runs launching the same DZ at their first attempt are two different keys.
+    expect(nodeIdOf("run-a", 1, 1, 1)).not.toBe(nodeIdOf("run-b", 1, 1, 1));
+  });
+
+  it("counts the launches at that Reality × DZ, not every launch", () => {
+    const once = launchEncounter(aRun(), RHINO, NOW);
+    expect(once.ok).toBe(true);
+    if (!once.ok) return;
+    expect(attemptNumberOf(once.run, 1, 1)).toBe(2);
+    expect(attemptNumberOf(once.run, 1, 2)).toBe(1);
+    const twice = launchEncounter(once.run, RHINO, NOW);
+    expect(twice.ok).toBe(true);
+    if (!twice.ok) return;
+    expect(attemptNumberOf(twice.run, 1, 1)).toBe(3);
+    expect(twice.plan.nodeId).toBe("run-1/R-01/DZ-1/2");
+    expect(twice.plan.attempt).toBe(2);
+  });
+});
+
+describe("the printed difficulty", () => {
+  it("maps every label to its modes and difficulty sets", () => {
+    expect(gameDifficultyOf("standard")).toEqual({ difficulty: "standard", modes: {} });
+    expect(gameDifficultyOf("standard-ii")).toEqual({
+      difficulty: "standard",
+      modes: {},
+      difficultySets: { standard: "standard_ii" },
+    });
+    expect(gameDifficultyOf("expert")).toEqual({ difficulty: "expert", modes: { expert: true } });
+    expect(gameDifficultyOf("expert-ii")).toEqual({
+      difficulty: "expert",
+      modes: { expert: true },
+      difficultySets: { standard: "standard_ii", expert: "expert_ii" },
+    });
+    expect(gameDifficultyOf("heroic-i").modes).toEqual({ heroic: 1 });
+    expect(gameDifficultyOf("heroic-ii").modes).toEqual({ heroic: 2 });
+    expect(gameDifficultyOf("heroic-iii").modes).toEqual({ heroic: 3 });
+    expect(gameDifficultyOf("heroic-iii").difficulty).toBe("standard");
+  });
+});
+
+describe("launchCheck", () => {
+  it("accepts Reality 01 DZ-1..3", () => {
+    const run = aRun();
+    for (const dz of [1, 2, 3]) {
+      const scenario = dz === 1 ? "rhino" : dz === 2 ? "crossbones" : "klaw";
+      const check = launchCheck(run, {
+        ...RHINO,
+        dz,
+        scenarioId: scenario,
+        modularSetIds: [],
+        rewardModularSetIds: [],
+      });
+      expect(check, `DZ-${dz}`).toEqual({ ok: true });
+    }
+  });
+
+  it("refuses a DZ the chart does not print, and one the slice cannot run", () => {
+    const run = aRun();
+    expect(launchCheck(run, { ...RHINO, reality: 9 })).toMatchObject({
+      ok: false,
+      problems: [{ code: "unknown_drop_zone" }],
+    });
+    for (const [reality, dz] of [
+      [1, 4],
+      [1, 10],
+      [2, 1],
+    ] as const) {
+      expect(launchCheck(run, { ...RHINO, reality, dz })).toMatchObject({
+        ok: false,
+        problems: [{ code: "drop_zone_not_playable" }],
+      });
+    }
+  });
+
+  it("refuses a scenario that is not one of the DZ's printed encounters", () => {
+    expect(launchCheck(aRun(), { ...RHINO, scenarioId: "klaw" })).toMatchObject({
+      ok: false,
+      problems: [{ code: "unknown_encounter" }],
+    });
+    // Klaw is a DZ-3 encounter, and DZ-3 is playable.
+    expect(launchCheck(aRun(), { ...RHINO, dz: 3, scenarioId: "klaw" })).toEqual({ ok: true });
+  });
+
+  it("refuses duplicate modular sets, a reward set out of play, and more than two reward sets", () => {
+    const run = aRun();
+    expect(launchCheck(run, { ...RHINO, modularSetIds: ["bomb_scare", "bomb_scare"] })).toMatchObject({
+      ok: false,
+      problems: [{ code: "modular_mismatch" }],
+    });
+    expect(launchCheck(run, { ...RHINO, rewardModularSetIds: ["under_attack"] })).toMatchObject({
+      ok: false,
+      problems: [{ code: "modular_mismatch" }],
+    });
+    expect(
+      launchCheck(run, {
+        ...RHINO,
+        dz: 2,
+        scenarioId: "crossbones",
+        modularSetIds: ["hydra_assault", "weap_master", "legions_of_hydra"],
+        rewardModularSetIds: ["hydra_assault", "weap_master", "legions_of_hydra"],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "too_many_reward_sets" }] });
+  });
+});
+
+describe("the launch itself", () => {
+  it("seats both Agents with their run decks and carries the DZ, campaign context and seed", () => {
+    const run = aRun(77);
+    const launched = launchEncounter(run, { ...RHINO, dz: 2, scenarioId: "crossbones" }, NOW, undefined);
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    const { plan } = launched;
+
+    expect(plan.nodeId).toBe("run-1/R-01/DZ-2/1");
+    expect(plan.campaign.campaignId).toBe("endeavor");
+    expect(plan.campaign.nodeId).toBe(plan.nodeId);
+    expect(plan.campaign.definitionVersion).toBe("2");
+    expect(plan.campaign.modes.campaign?.campaignId).toBe("endeavor");
+    expect(plan.modes.campaign?.campaignId).toBe("endeavor");
+    expect(plan.seats).toHaveLength(2);
+    expect(plan.seats[0]!.identityCardId).toBe(run.agents[0].identityCardId);
+    expect(plan.seats[0]!.aspects).toEqual(["aggression"]);
+    expect(plan.seats[0]!.deck.length).toBeGreaterThanOrEqual(40);
+    // Both decks are the run's own stored decks, expanded one copy per entry.
+    const stored = run.agents[0].deck.cards.reduce((count, line) => count + line.quantity, 0);
+    expect(plan.seats[0]!.deck).toHaveLength(stored);
+    expect(plan.campaign.seats).toEqual(plan.seats);
+    expect(plan.campaign.log.perSeat.map((seat) => seat.seatNumber)).toEqual([1, 2]);
+    expect(plan.campaign.log.perSeat[0]!.fields.xp).toEqual({ kind: "number", value: 0 });
+    expect(plan.seed).toBeTypeOf("number");
+    // The attempt is on the run, and the seed was drawn from the run's stream exactly once.
+    expect(launched.run.activeAttempt).toMatchObject({
+      nodeId: plan.nodeId,
+      reality: 1,
+      dz: 2,
+      attempt: 1,
+      scenarioId: "crossbones",
+      seed: plan.seed,
+    });
+    expect(launched.run.shared.rng.draws).toBe(1);
+    expect(launched.run.shared.rolls.at(-1)?.purpose).toBe(`launch:seed:${plan.nodeId}`);
+    expect(launched.run.history.at(-1)).toMatchObject({
+      kind: "launch",
+      agent: "shared",
+      detail: { nodeId: plan.nodeId, reality: 1, dz: 2, attempt: 1, seed: plan.seed },
+    });
+  });
+
+  it("grants every off-Aspect copy, counted toward 40–50, and passes the engine's own validator", () => {
+    const launched = launchEncounter(withJusticeAsset(aRun()), RHINO, NOW);
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    const seat = launched.plan.seats[0]!;
+    expect(seat.grantedCardIds.filter((id) => String(id) === String(JUSTICE.cardId))).toHaveLength(1);
+    expect(seat.grantDeckSizes).toEqual([{ cardId: JUSTICE.cardId, deckSize: "counted" }]);
+    // The other seat is untouched: its package is all Aggression or Basic, so no grant at all.
+    expect(launched.plan.seats[1]!.grantedCardIds).toEqual([]);
+    expect(launched.plan.seats[1]!.grantDeckSizes).toBeUndefined();
+  });
+
+  it("draws a different seed per attempt and never advances the stream on a refusal", () => {
+    const refused = launchCheck(aRun(), { ...RHINO, reality: 2, dz: 1 });
+    expect(refused.ok).toBe(false);
+    const run = aRun();
+    expect(run.shared.rng.draws).toBe(0);
+    expect(run.shared.rolls).toEqual([]);
+
+    const first = launchEncounter(run, RHINO, NOW);
+    if (!first.ok) throw new Error("unreachable");
+    const second = launchEncounter(first.run, RHINO, NOW);
+    if (!second.ok) throw new Error("unreachable");
+    expect(second.plan.seed).not.toBe(first.plan.seed);
+    expect(second.run.shared.rolls).toHaveLength(2);
+    expect(second.plan.nodeId).toBe("run-1/R-01/DZ-1/2");
+  });
+
+  it("finds the run a finished game names", () => {
+    const launched = launchEncounter(aRun(), RHINO, NOW);
+    if (!launched.ok) throw new Error("unreachable");
+    expect(runForNode([aRun(1), launched.run], launched.plan.nodeId)?.id).toBe(launched.run.id);
+    expect(runForNode([aRun(1)], "run-1/R-01/DZ-1/9")).toBeNull();
+  });
+
+  it("refuses an illegal deck before drawing anything", () => {
+    const run = aRun();
+    const agent: EndeavorAgent = {
+      ...run.agents[0],
+      deck: { ...run.agents[0].deck, cards: [{ cardId: cardId("01001a") as CardId, quantity: 1 }] },
+    };
+    const broken: EndeavorRun = { ...run, agents: [agent, run.agents[1]] };
+    const check = launchCheck(broken, RHINO);
+    expect(check.ok).toBe(false);
+    if (check.ok) return;
+    expect(check.problems.every((problem) => problem.code === "deck_illegal")).toBe(true);
+    // A refused launch leaves the run exactly as it was.
+    const launched = launchEncounter(broken, RHINO, NOW);
+    expect(launched.ok).toBe(false);
+  });
+});

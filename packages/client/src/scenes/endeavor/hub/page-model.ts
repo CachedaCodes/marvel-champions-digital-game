@@ -254,6 +254,7 @@ export function hubPageModelOf(input: {
     confirmBuy: run ? buyConfirmOf(state) : null,
     choice: run ? choiceOf(state) : null,
     decks: run ? { label: t("endeavor.hub.decks") } : null,
+    map: run ? { label: t("endeavor.map.mapButton") } : null,
     deleteRun: run ? { label: t("endeavor.hub.deleteRun") } : null,
     confirmingDelete: state.confirmingDelete,
     ask: t("endeavor.hub.ask"),

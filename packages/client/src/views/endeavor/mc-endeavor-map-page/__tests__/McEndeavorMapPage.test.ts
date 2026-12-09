@@ -1,0 +1,181 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
+import { findAll, mount, stopsOf, wordsOf } from "../../../../components/campaign/test-support.js";
+import "../mc-endeavor-map-page.js";
+import {
+  ENDEAVOR_MAP_EVENT,
+  type EndeavorLaunchDialogModel,
+  type EndeavorMapEvent,
+  type EndeavorMapPageModel,
+} from "../mc-endeavor-map-page.types.js";
+
+afterEach(() => document.body.replaceChildren());
+
+const cells = (reality: number) =>
+  Array.from({ length: 10 }, (_, index) => {
+    const dz = index + 1;
+    const playable = reality === 1 && dz <= 3;
+    return {
+      reality,
+      dz,
+      tier: "C" as const,
+      label: `DZ-${dz}`,
+      difficulty: "Standard",
+      xp: "200 XP",
+      reward: "200 XP · L-2 · L-1 · L-1",
+      playable,
+      lockedLabel: playable ? null : "Not in this build",
+      selected: false,
+    };
+  });
+
+const dialog = (over: Partial<EndeavorLaunchDialogModel> = {}): EndeavorLaunchDialogModel => ({
+  heading: "Reality 1 · DZ-2",
+  difficulty: "Standard",
+  reward: "250 XP · L-2 · L-2 · L-1",
+  encountersHeading: "Encounter",
+  encounters: [
+    { id: "absorbing-man", name: "Absorbing Man", selected: true, optional: false },
+    { id: "crossbones", name: "Crossbones", selected: false, optional: false },
+  ],
+  optionalLabel: "optional",
+  modularHeading: "Modular sets",
+  modularHint: null,
+  modulars: [
+    {
+      id: "hydra_patrol",
+      name: "Hydra Patrol",
+      tier: "M-3",
+      tierLabel: "Tier M-3",
+      rewardSet: true,
+      locked: true,
+    },
+  ],
+  rewardSetLabel: "Reward",
+  launch: { label: "Launch encounter", enabled: true, reason: null, busy: false },
+  closeLabel: "Cancel",
+  ...over,
+});
+
+const model = (over: Partial<EndeavorMapPageModel> = {}): EndeavorMapPageModel => ({
+  phone: false,
+  topBar: { backLabel: "◂ Endeavor", backName: "Endeavor", title: "Reality map", right: "9 Dec 2026", backGlyph: null },
+  intro: "Every Reality and Drop Zone of the campaign.",
+  tiers: [
+    { tier: "C", label: "Tier-C heroes", span: 3 },
+    { tier: "B", label: "Tier-B heroes", span: 2 },
+    { tier: "A", label: "Tier-A heroes", span: 3 },
+    { tier: "S", label: "Tier-S heroes", span: 2 },
+  ],
+  realities: [
+    { number: 1, label: "Reality 01 · Earth-616", cells: cells(1) },
+    { number: 2, label: "Reality 02 · Earth-1610", cells: cells(2) },
+  ],
+  dialog: null,
+  error: null,
+  failed: null,
+  loading: false,
+  reading: "Reading the run.",
+  ...over,
+});
+
+describe("mc-endeavor-map-page", () => {
+  it("draws the tier bands and both Reality rows, with only the playable DZs pressable", async () => {
+    const el = await mount("mc-endeavor-map-page", { model: model() });
+    const stops = stopsOf(el).sort();
+    expect(stops).toContain("dz:1:1");
+    expect(stops).toContain("dz:1:10");
+    expect(stops).toContain("dz:2:1");
+    const locked = findAll(el, "[data-stop='dz:1:4']")[0]!;
+    expect(locked.hasAttribute("disabled")).toBe(true);
+    expect(wordsOf(el)).toContain("Tier-C heroes");
+    expect(wordsOf(el)).toContain("Reality 02 · Earth-1610");
+    expect(wordsOf(el)).toContain("Not in this build");
+    expect(findAll(el, "mc-press-card.dz")).toHaveLength(20);
+  });
+
+  it("raises the Reality and DZ of a press, and nothing for a locked one", async () => {
+    const el = await mount("mc-endeavor-map-page", { model: model() });
+    const seen: EndeavorMapEvent[] = [];
+    el.addEventListener(ENDEAVOR_MAP_EVENT, (event) => seen.push((event as CustomEvent<EndeavorMapEvent>).detail));
+    findAll(el, "[data-stop='dz:1:2']")[0]!.click();
+    findAll(el, "[data-stop='dz:1:4']")[0]!.click();
+    findAll(el, "[data-stop='back']")[0]!.click();
+    expect(seen).toEqual([{ type: "open-dz", reality: 1, dz: 2 }, { type: "back" }]);
+  });
+
+  it("draws the launch dialog with its encounters, modular sets and two answers", async () => {
+    const el = await mount("mc-endeavor-map-page", {
+      model: model({
+        dialog: dialog({
+          modulars: [
+            {
+              id: "hydra_assault",
+              name: "Hydra Assault",
+              tier: "M-2",
+              tierLabel: "Tier M-2",
+              rewardSet: true,
+              locked: false,
+            },
+            {
+              id: "weap_master",
+              name: "Weapon Master",
+              tier: "M-2",
+              tierLabel: "Tier M-2",
+              rewardSet: false,
+              locked: false,
+            },
+          ],
+          modularHint: "Every printed set is in play.",
+        }),
+      }),
+    });
+    const stops = stopsOf(el).sort();
+    expect(stops).toContain("encounter:absorbing-man");
+    expect(stops).toContain("encounter:crossbones");
+    expect(stops).toContain("reward:hydra_assault");
+    expect(stops).toContain("launch");
+    expect(stops).toContain("close-map");
+    expect(wordsOf(el)).toContain("Reality 1 · DZ-2");
+    expect(wordsOf(el)).toContain("250 XP · L-2 · L-2 · L-1");
+    expect(wordsOf(el)).toContain("Tier M-2");
+    expect(wordsOf(el)).toContain("Every printed set is in play.");
+
+    const seen: EndeavorMapEvent[] = [];
+    el.addEventListener(ENDEAVOR_MAP_EVENT, (event) => seen.push((event as CustomEvent<EndeavorMapEvent>).detail));
+    findAll(el, "[data-stop='encounter:crossbones']")[0]!.click();
+    findAll(el, "[data-stop='reward:weap_master']")[0]!.click();
+    findAll(el, "[data-stop='launch']")[0]!.click();
+    findAll(el, "[data-stop='close-map']")[0]!.click();
+    expect(seen).toEqual([
+      { type: "pick-encounter", scenarioId: "crossbones" },
+      { type: "toggle-reward-set", setId: "weap_master" },
+      { type: "launch" },
+      { type: "close" },
+    ]);
+  });
+
+  it("holds Launch when the model says why", async () => {
+    const el = await mount("mc-endeavor-map-page", {
+      model: model({
+        dialog: dialog({
+          launch: { label: "Launch encounter", enabled: false, reason: "Choose an encounter.", busy: false },
+        }),
+      }),
+    });
+    expect(findAll(el, "mc-button[data-stop='launch']")[0]!.hasAttribute("disabled")).toBe(true);
+    expect(wordsOf(el)).toContain("Choose an encounter.");
+  });
+
+  it("shows a missing run and its way back", async () => {
+    const el = await mount("mc-endeavor-map-page", {
+      model: model({
+        realities: [],
+        failed: { message: "This run could not be found.", backLabel: "Back to the Helicarrier" },
+      }),
+    });
+    expect(findAll(el, "mc-campaign-status")).toHaveLength(1);
+    expect(findAll(el, "mc-press-card.dz")).toHaveLength(0);
+  });
+});

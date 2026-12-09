@@ -123,6 +123,8 @@ export interface EndeavorHubPageModel {
   readonly choice: EndeavorChoiceModel | null;
   /** The action that opens the deck screen; null until the run is read. */
   readonly decks: { readonly label: string } | null;
+  /** The action that opens the Reality map; null until the run is read. */
+  readonly map: { readonly label: string } | null;
   readonly deleteRun: { readonly label: string } | null;
   /** The page is asking "Delete this run?": its sentence and two answers replace the delete action. */
   readonly confirmingDelete: boolean;
@@ -153,6 +155,7 @@ export type EndeavorHubEvent =
   | { readonly type: "buy"; readonly tier: ShopTier }
   | { readonly type: "keep-buy" }
   | { readonly type: "confirm-buy" }
-  | { readonly type: "decks" };
+  | { readonly type: "decks" }
+  | { readonly type: "map" };
 
 export const ENDEAVOR_HUB_EVENT = "mc-endeavor-hub";

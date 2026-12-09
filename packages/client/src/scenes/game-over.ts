@@ -49,6 +49,7 @@ import { formFactorFor, type Rect } from "../view/layout.js";
 import { rollSeed } from "../view/seed.js";
 import type { SessionConfig } from "../engine/host.js";
 import { appSession, campaignService } from "../session.js";
+import { endeavorService } from "../endeavor/endeavor-service.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import type { MusicButtonScene } from "./music-button.js";
@@ -867,7 +868,7 @@ export class GameOverScene extends Phaser.Scene {
       const campaign = config.campaign;
       return [
         {
-          label: t("gameOver.continueCampaign"),
+          label: campaign.campaignId === "endeavor" ? t("gameOver.continueEndeavor") : t("gameOver.continueCampaign"),
           primary: true,
           run: () => void this.#continueCampaign(campaign),
           unavailable: undefined,
@@ -925,6 +926,18 @@ export class GameOverScene extends Phaser.Scene {
   async #continueCampaign(campaign: NonNullable<SessionConfig["campaign"]>): Promise<void> {
     if (this.#busy) return;
     this.#busy = true;
+    // Endeavor is its own mode: its run is found by the launched attempt's node id, not by a box campaign's record.
+    // Ticket 06 sends this to the Aftermath; until then the run home is where a finished Encounter returns to.
+    if (campaign.campaignId === "endeavor") {
+      const run = await endeavorService().runForNode(campaign.nodeId);
+      this.#busy = false;
+      if (!run) {
+        this.#status?.setText(t("gameOver.campaignMissing"));
+        return;
+      }
+      goToScreen(this, SCENES.endeavorHub, { runId: run.id });
+      return;
+    }
     const record = await campaignService().recordForGame(campaign);
     this.#busy = false;
     if (!record) {

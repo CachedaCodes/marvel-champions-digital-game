@@ -117,9 +117,10 @@ describe("Suit-Up", () => {
     expect(shared.shop.spaces.S).toEqual({ tier: "S", state: "unrestocked" });
     expect(shared.rng).toEqual({ value: 7, draws: 0 });
     expect(shared.rolls).toEqual([]);
-    expect(result.run.schemaVersion).toBe(3);
+    expect(result.run.schemaVersion).toBe(4);
     expect(result.run.modeVersion).toBe("2");
     expect(result.run.history).toEqual([]);
+    expect(result.run.activeAttempt).toBeNull();
   });
 
   test("names the run after its two heroes", () => {

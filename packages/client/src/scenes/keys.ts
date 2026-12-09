@@ -49,6 +49,7 @@ export const SCENES = {
   endeavorSuitUp: "EndeavorSuitUp",
   endeavorHub: "EndeavorHub",
   endeavorDeck: "EndeavorDeck",
+  endeavorMap: "EndeavorMap",
   /** Extras (`scenes/extras.ts`): the comics, artwork, hero and villain files and the soundtrack, opened by play. */
   extras: "Extras",
   /** Every achievement, the player's rank and lifetime points (`scenes/trophy-room.ts`), reached from Title and Extras. */

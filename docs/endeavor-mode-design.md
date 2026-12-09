@@ -148,7 +148,7 @@ The run builds a `SessionConfig` whose `campaign` is a `CampaignGameInput` shape
 | Field                 | Endeavor supplies                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `campaignId`          | `"endeavor"` (the mode, not a box)                                                                                              |
-| `nodeId`              | `"<reality>/<dz>/<attempt>"`, e.g. `R-01/DZ-2/3`                                                                                |
+| `nodeId`              | `"<run id>/<reality>/<dz>/<attempt>"`, e.g. `run-1/R-01/DZ-2/3`, so a save is attributed to one run                             |
 | `definitionVersion`   | the mode's data version; a change marks open attempts incompatible                                                              |
 | `modes`               | `{ campaign: { campaignId: "endeavor" } }` + the DZ's difficulty as `expert` / `heroic`                                         |
 | `log`                 | the run's per-seat `fields` (xp, unlocked aspects) and the bits of shared state a card reads                                    |
@@ -193,8 +193,8 @@ launch; only the two highest-tier sets count, per the rulebook.
 
 `EndeavorRun` holds: `schemaVersion`, `modeVersion`, `poolVersion`, `seed`, `agents[2]`,
 `shared { assetPool, shop, rng, rolls }` — built by ticket 03 — and grows with `influenceDeck`,
-`candidatePool`, `achievements`, `realities` (the matrix), `history[]` (every purchase and deck move, ticket 04) and
-`status`.
+`candidatePool`, `achievements`, `realities` (the matrix), `history[]` (every purchase, deck move and launch, tickets
+04–05), `activeAttempt` (the launched Encounter the run is waiting on, ticket 05) and `status`.
 
 `shared.assetPool` is `{ supplies }` keyed `(aspect, cardTier, cardId)`: **one bucket per card**, which is the
 rulebook's unit and the only key under which a purchase takes exactly one card's copy. `shared.shop` is the three
@@ -264,7 +264,8 @@ conditional write — a conflict is reported and reloaded, never overwritten.
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Endeavor shelf (`/endeavor`)      | runs: resume, new, export/delete                                                                                                                                                                                         |
 | Suit-Up (`/endeavor/suit-up`)     | two Tier-C heroes, one Aggression + one Protection; creates the run                                                                                                                                                      |
-| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the DZ picker                                                                                                                                                            |
+| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the way to the map and decks                                                                                                                                             |
+| Reality map (`/endeavor/map`)     | the full 6 × 10 Reality × DZ matrix and a launch dialog for a playable DZ: encounter, modular reward sets, difficulty, Launch (ticket 05)                                                                                |
 | HERO document (`/endeavor/hero`)  | Reality × Hero-Tier matrix, influence slots, candidates, recruit                                                                                                                                                         |
 | Deck (`/endeavor/deck`)           | one Agent at a time: a tab per Agent, the identity set and owned Assets in the deck, General Assets, a live counted size and one legality line; each row's single Equip/Unequip is dimmed with the package's own refusal |
 | Aftermath (`/endeavor/aftermath`) | the provenance screen from §5.3, then back to the hub                                                                                                                                                                    |
@@ -274,19 +275,20 @@ models in `view/` and colocated tests. The screens are Lit pages over the canvas
 
 ### 5.9 The complete list of files touched outside the package
 
-1. `packages/client/src/router/routes.ts` — the Endeavor `RouteDef`s (shelf, Suit-Up, run home, deck; the HERO and
-   Aftermath screens join them as they land).
+1. `packages/client/src/router/routes.ts` — the Endeavor `RouteDef`s (shelf, Suit-Up, run home, deck, Reality map;
+   the HERO and Aftermath screens join them as they land).
 2. `packages/client/src/router/install-router.ts` — the page map entries.
 3. `packages/client/src/save-data/databases.ts` — `mc-endeavor`.
 4. `packages/client/src/scenes/keys.ts` — scene keys for the Endeavor screens.
-5. The shared game-over path — one branch: a save whose `campaignId` is `"endeavor"` routes to the Endeavor
-   aftermath instead of the standard post-game screen. **This is the only edit inside an existing flow, and
-   the only one a reviewer should look at closely.**
+5. The shared game-over path — one branch: a save whose `campaignId` is `"endeavor"` looks its run up by the
+   launched attempt's node id and returns to the run home (ticket 05; ticket 06 sends it to the Aftermath instead).
+   **This is the only edit inside an existing flow, and the only one a reviewer should look at closely.**
 6. `packages/client/src/endeavor/endeavor-service.ts` and `idb-endeavor-storage.ts` — the mode's one doorway to
    its runs (create, load, conditional save, delete) and its IndexedDB store (`mc-endeavor`/`runs`).
 7. `packages/client/src/i18n/en.ts` — the `endeavor.*` keys, English only (owner decision, 2026-12-08).
 8. `packages/client/src/view/endeavor-*.ts` and `packages/client/src/scenes/endeavor/**` — the screens' plain-TS
-   models and their scene modules, which hold no run state of their own.
+   models and their scene modules, which hold no run state of their own (including `endeavor-map-model.ts` and
+   `scenes/endeavor/map/**`, ticket 05).
 9. The title screen's one new door and the scene table behind it: `packages/client/src/scenes/{scene-order,
    scene-table,title-actions}.ts`, `packages/client/src/view/title-page-model.ts`, and the Endeavor branch they
    reach (ticket 01).
@@ -336,6 +338,9 @@ The DZ picker (Reality 01, DZ-1..3 + modular sets), the `CampaignGameInput` buil
 _Accept_: a played game yields exactly the DZ row + minion drops + side-scheme XP + a loss compensation when
 lost; every settlement line names its source; leaving the screen commits; the run's history shows the game
 and its seed; replaying the saved game reproduces the same settlement.
+**Landed by ticket 05 (2026-12-09):** all 60 Reality × DZ rows (printed p. 6 and pp. 9A–9B), the Reality map, the
+launch dialog and the `CampaignGameInput` builder; a launched attempt is stored on the run and found by node id from
+Game over. The aftermath fold is ticket 06.
 
 **M5 — Recruit.**
 Influence slots marked on DZ completion, seeded influence draw, candidate pool, recruit at tier completion,

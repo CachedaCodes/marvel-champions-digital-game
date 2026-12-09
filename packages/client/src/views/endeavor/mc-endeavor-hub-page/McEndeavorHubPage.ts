@@ -248,6 +248,16 @@ export class McEndeavorHubPage extends LitElement {
     if (!m.deleteRun) return nothing;
     return html`<div slot="actions" class="bar">
       ${
+        m.map
+          ? html`<mc-button
+              kind="secondary"
+              data-stop="map"
+              .label=${m.map.label}
+              @mc-press=${() => this.#say({ type: "map" })}
+            ></mc-button>`
+          : nothing
+      }
+      ${
         m.decks
           ? html`<mc-button
               kind="secondary"

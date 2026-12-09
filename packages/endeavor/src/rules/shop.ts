@@ -299,7 +299,7 @@ export function purchaseCheck(run: EndeavorRun, agentId: AgentId, tier: ShopTier
   }
   const bucket = offeredBucketKeyOf(space);
   const entry = bucket === null ? undefined : ASSET_POOL_ENTRIES.find((candidate) => bucketKeyOf(candidate) === bucket);
-  if (!entry) {
+  if (bucket === null || !entry) {
     // Only a space Restock filled can be offered, so this is a data bug rather than a player's mistake: refuse, never
     // throw from a press handler.
     return {

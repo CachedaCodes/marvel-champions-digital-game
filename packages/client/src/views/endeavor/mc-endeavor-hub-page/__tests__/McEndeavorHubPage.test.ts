@@ -38,6 +38,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
   topBar: { backLabel: "◂ Endeavor", backName: "Endeavor", title: "Endeavor", right: "8 Dec 2026", backGlyph: null },
   runName: "Black Widow & Hulk · 2026-12-08",
   agentsHeading: "Agents",
+  map: { label: "Reality map" },
   agents: [
     {
       agent: "A1",
@@ -121,7 +122,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Rolled a 6: your choice");
     expect(words).toContain("Choose the Aspect");
     // Back, the waiting space's own action, then the action bar's three.
-    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "decks", "restock", "delete-run"]);
+    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "map", "decks", "restock", "delete-run"]);
   });
 
   it("carries the offered card's id on its face, so the desktop hover opens the card", async () => {
@@ -146,6 +147,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(ordered(el)).toEqual([
       "back",
       "choose-aspect:S",
+      "map",
       "decks",
       "restock",
       "delete-run",
@@ -186,6 +188,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(ordered(el)).toEqual([
       "back",
       "choose-aspect:S",
+      "map",
       "decks",
       "restock",
       "delete-run",

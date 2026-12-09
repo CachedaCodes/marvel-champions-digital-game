@@ -25,3 +25,8 @@ export interface EndeavorHubData {
 export interface EndeavorDeckData {
   readonly runId: string;
 }
+
+/** `/endeavor/map`. The Reality × DZ map of one run: the run it reads, by id. */
+export interface EndeavorMapData {
+  readonly runId: string;
+}

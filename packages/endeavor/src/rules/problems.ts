@@ -47,3 +47,18 @@ export type DeckMoveProblemCode =
   | "not_in_general_assets"
   /** An unequip named an Asset that is not in the Agent's deck. */
   | "not_in_deck";
+
+/** Why launching an Encounter was refused. */
+export type LaunchProblemCode =
+  /** The Reality × DZ pair is not on the rewards chart. */
+  | "unknown_drop_zone"
+  /** The row exists but this slice cannot launch it (only Reality 01 DZ-1..3 can). */
+  | "drop_zone_not_playable"
+  /** The scenario is not one of the DZ's printed encounters. */
+  | "unknown_encounter"
+  /** A modular set was named twice, or a reward set is not one of the sets in play. */
+  | "modular_mismatch"
+  /** More than two sets were named as reward sets (the rulebook's "up to 2 sets max"). */
+  | "too_many_reward_sets"
+  /** A seat's deck is illegal to the engine even with its off-Aspect copies granted. */
+  | "deck_illegal";

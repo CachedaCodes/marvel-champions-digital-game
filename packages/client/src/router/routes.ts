@@ -73,6 +73,7 @@ export const ROUTES: readonly RouteDef[] = [
   panel("endeavor-suit-up", "/endeavor/suit-up", SCENES.endeavorSuitUp),
   panel("endeavor-hub", "/endeavor/hub", SCENES.endeavorHub),
   panel("endeavor-deck", "/endeavor/deck", SCENES.endeavorDeck),
+  panel("endeavor-map", "/endeavor/map", SCENES.endeavorMap),
   panel("extras", "/extras", SCENES.extras, true),
   panel("extras-reader", "/extras/read", SCENES.extrasReader),
   panel("side-story", "/extras/story", SCENES.sideStoryReader),

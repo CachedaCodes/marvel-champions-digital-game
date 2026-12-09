@@ -1,0 +1,394 @@
+/**
+ * The seam out: turning a run plus a chosen Drop Zone into one ordinary game.
+ *
+ * The game is not a new engine feature. It is the `SessionConfig` every other screen starts, with a `CampaignGameInput`
+ * attached (`docs/endeavor-mode-design.md` §5.2). Endeavor supplies the campaign context (which run and DZ the game
+ * belongs to), both Agents' run-owned decks, the DZ's difficulty and modular sets, and a deterministic seed drawn from
+ * the run's own stream. From then on the game is on the ordinary table, saved by the ordinary host and replayed from
+ * its own baseline.
+ *
+ * **Why the seats need grants.** An Endeavor deck may hold several Aspects, but the engine's deck rule allows exactly
+ * one. Every deck card whose Aspect is neither Basic nor the seat's chosen Aspect is therefore declared a
+ * `CampaignGrant` with `deckSize: "counted"`: the engine waives the Aspect restriction for those copies while still
+ * counting them toward 40–50 (ticket 02's recorded seam). Identity-set cards need no grant — the engine already exempts
+ * the chosen identity's own cards — and a permanent later added to the deck (SHIELD Tech, ticket 07) will be granted
+ * without a size rule.
+ *
+ * Everything here is pure: the seed draw happens in `launchEncounter`, which returns the run with its stream advanced
+ * and the draw logged, and the caller persists it. `launchCheck` draws nothing, so a screen may ask "could this launch?"
+ * as often as it likes.
+ */
+import {
+  PLAYABLE_CARDS,
+  campaignId,
+  encounterSetId,
+  type AnyCard,
+  type CardId,
+  type CoreAspect,
+  type DeckContents,
+  type DifficultySetChoice,
+  type PlayModes,
+} from "@mc/content";
+import { nextUint32, validateDeck, type CampaignGameInput, type CampaignSeatInput, type CardPool } from "@mc/engine";
+import { dropZoneOf, type DropZoneRecord, type EndeavorDifficulty } from "../data/realities.js";
+import { ENDEAVOR_MODE_VERSION, type EndeavorAgent, type EndeavorAttempt, type EndeavorRun } from "../run/types.js";
+import { withEvent } from "./events.js";
+import type { EndeavorProblem, LaunchProblemCode } from "./problems.js";
+import { withRoll } from "./rolls.js";
+import { validateRunDeck } from "./deck.js";
+
+/** The mode's campaign id: the run is a campaign of its own, not one of the eleven printed boxes. */
+export const ENDEAVOR_CAMPAIGN_ID = campaignId("endeavor");
+
+/** What a player picked on the Reality map. */
+export interface EndeavorLaunchChoice {
+  readonly reality: number;
+  readonly dz: number;
+  readonly scenarioId: string;
+  /** Every modular set in play: the scenario's printed required/recommended sets. */
+  readonly modularSetIds: readonly string[];
+  /**
+   * The sets whose Endeavor rewards count: at most two, and a subset of `modularSetIds`. The screen defaults this to the
+   * two highest tiers (`rewardModularSetsOf`); the player may pick another pair where the encounter brings more.
+   */
+  readonly rewardModularSetIds: readonly string[];
+}
+
+/** One Agent as a campaign seat: identity, expanded deck, and the off-Aspect copies the engine must grant. */
+export type EndeavorSeat = CampaignSeatInput;
+
+/** How the printed difficulty becomes the game's own modes and difficulty sets. */
+export interface EndeavorGameDifficulty {
+  readonly difficulty: "standard" | "expert";
+  readonly modes: PlayModes;
+  readonly difficultySets?: DifficultySetChoice;
+}
+
+/** Everything the client needs to start the ordinary game and to attribute its result later. */
+export interface EndeavorLaunchPlan {
+  readonly nodeId: string;
+  readonly reality: number;
+  readonly dz: number;
+  readonly attempt: number;
+  readonly scenarioId: string;
+  readonly gameDifficulty: "standard" | "expert";
+  readonly difficulty: EndeavorDifficulty;
+  readonly difficultySets?: DifficultySetChoice;
+  readonly modes: PlayModes;
+  readonly modularSetIds: readonly string[];
+  readonly rewardModularSetIds: readonly string[];
+  readonly seed: number;
+  readonly seats: readonly [EndeavorSeat, EndeavorSeat];
+  readonly campaign: CampaignGameInput;
+}
+
+export type LaunchCheck =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<LaunchProblemCode>[] };
+
+export type LaunchOutcome =
+  | { readonly ok: true; readonly run: EndeavorRun; readonly plan: EndeavorLaunchPlan }
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<LaunchProblemCode>[] };
+
+const refuse = (code: LaunchProblemCode, message: string): LaunchCheck => ({
+  ok: false,
+  problems: [{ code, message }],
+});
+
+/**
+ * The campaign input's node id, the key a finished game carries back: `<run id>/R-01/DZ-2/3`.
+ *
+ * The run id is part of it because a player may hold several runs: `R-01/DZ-1/1` alone would name one attempt in every
+ * run, and Game over could not tell which run a finished game belongs to. The rest keeps the design document's printed
+ * shape (`<reality>/<dz>/<attempt>`).
+ */
+export function nodeIdOf(runId: string, reality: number, dz: number, attempt: number): string {
+  return `${runId}/R-${String(reality).padStart(2, "0")}/DZ-${dz}/${attempt}`;
+}
+
+/** How many attempts at this Reality × DZ the run has already launched. */
+export function attemptNumberOf(run: EndeavorRun, reality: number, dz: number): number {
+  return (
+    run.history.filter(
+      (event) =>
+        event.kind === "launch" &&
+        "reality" in event.detail &&
+        event.detail.reality === reality &&
+        event.detail.dz === dz,
+    ).length + 1
+  );
+}
+
+/**
+ * The printed difficulty as the game plays it. `Standard II`/`Expert II` are The Hood's alternative Standard/Expert
+ * sets; Heroic I–III map to the engine's heroic level, with the mode's own Heroic difference (only the first player
+ * takes the extra cards) still the open question recorded in the design document §10. Reality 01's first three DZs are
+ * all Standard, so the slice never reaches a Heroic row.
+ */
+export function gameDifficultyOf(difficulty: EndeavorDifficulty): EndeavorGameDifficulty {
+  switch (difficulty) {
+    case "standard":
+      return { difficulty: "standard", modes: {} };
+    case "standard-ii":
+      return { difficulty: "standard", modes: {}, difficultySets: { standard: encounterSetId("standard_ii") } };
+    case "expert":
+      return { difficulty: "expert", modes: { expert: true } };
+    case "expert-ii":
+      return {
+        difficulty: "expert",
+        modes: { expert: true },
+        difficultySets: { standard: encounterSetId("standard_ii"), expert: encounterSetId("expert_ii") },
+      };
+    case "heroic-i":
+      return { difficulty: "standard", modes: { heroic: 1 } };
+    case "heroic-ii":
+      return { difficulty: "standard", modes: { heroic: 2 } };
+    case "heroic-iii":
+      return { difficulty: "standard", modes: { heroic: 3 } };
+  }
+}
+
+/** A card pool indexed by id, built once per call. */
+function cardIndex(pool: CardPool): ReadonlyMap<string, AnyCard> {
+  return new Map((Array.isArray(pool) ? pool : Object.values(pool)).map((card) => [String(card.id), card]));
+}
+
+/** The deck as the flat list a campaign seat carries, one entry per copy. */
+function expandedDeckOf(agent: EndeavorAgent): readonly CardId[] {
+  return agent.deck.cards.flatMap((line) => Array.from({ length: line.quantity }, () => line.cardId));
+}
+
+/**
+ * The copies the engine must be told are campaign grants: every aspect-classified card of an Aspect other than the
+ * seat's chosen one. Basic cards are legal in any deck and the identity's own cards are exempt already, so neither is a
+ * grant; an unknown card is left ungranted, which lets the engine report it rather than hiding it.
+ */
+function grantedCopiesOf(agent: EndeavorAgent, cards: ReadonlyMap<string, AnyCard>): readonly CardId[] {
+  const chosen = agent.startingAspect as CoreAspect;
+  return expandedDeckOf(agent).filter((cardId) => {
+    const card = cards.get(String(cardId));
+    if (!card || !("aspect" in card)) return false;
+    const aspect = card.aspect;
+    if (aspect === "basic" || aspect.startsWith("hero:")) return false;
+    return aspect !== chosen;
+  });
+}
+
+/** One Agent as the campaign seat the engine judges and seats. */
+export function seatOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): EndeavorSeat {
+  const cards = cardIndex(pool);
+  const granted = grantedCopiesOf(agent, cards);
+  return {
+    seatNumber: agent.id === "A1" ? 1 : 2,
+    identityCardId: agent.identityCardId,
+    deck: expandedDeckOf(agent),
+    // Exactly the chosen Aspect, never the unlocked list: the engine allows one chosen Aspect and every other
+    // unlocked Aspect's cards arrive as grants above.
+    aspects: [agent.startingAspect as CoreAspect],
+    grantedCardIds: granted,
+    ...(granted.length > 0
+      ? { grantDeckSizes: granted.map((cardId) => ({ cardId, deckSize: "counted" as const })) }
+      : {}),
+  };
+}
+
+/** Re-judge a seat with the engine's own validator, grants included: the run module's verdict is the authority, this is
+ * the second opinion ticket 02 asked ticket 05 to run. */
+function engineDeckProblems(agent: EndeavorAgent, seat: EndeavorSeat, pool: CardPool): readonly string[] {
+  const verdict = validateDeck(agent.deck as DeckContents, pool, {
+    campaign: {
+      campaignId: ENDEAVOR_CAMPAIGN_ID,
+      // Endeavor has no campaign-specific card set: its cards come from the ordinary pool.
+      campaignSetIds: [],
+      identityCardId: String(agent.identityCardId),
+      grantedCardIds: seat.grantedCardIds,
+      ...(seat.grantDeckSizes ? { grantDeckSizes: seat.grantDeckSizes } : {}),
+    },
+  });
+  return verdict.ok ? [] : verdict.problems.map((problem) => problem.message);
+}
+
+/** The log view a game reads: the per-seat XP and unlocked Aspects, plus the run's shared counters. Nothing in this
+ * slice's instructions reads them, but they travel with the game so a later settlement never needs the live run. */
+function logViewOf(run: EndeavorRun): CampaignGameInput["log"] {
+  return {
+    shared: {
+      seed: { kind: "number", value: run.seed },
+    },
+    perSeat: run.agents.map((agent) => ({
+      seatNumber: agent.id === "A1" ? 1 : 2,
+      fields: {
+        xp: { kind: "number", value: agent.xp },
+        unlockedAspects: { kind: "text", value: agent.unlockedAspects.join(",") },
+      },
+    })),
+  };
+}
+
+/** The checks that do not depend on the seed, so a screen can dim Launch with the package's own answer. */
+export function launchCheck(
+  run: EndeavorRun,
+  choice: EndeavorLaunchChoice,
+  pool: CardPool = PLAYABLE_CARDS,
+): LaunchCheck {
+  const row = dropZoneOf(choice.reality, choice.dz);
+  if (!row) return refuse("unknown_drop_zone", `Reality ${choice.reality} has no DZ-${choice.dz}.`);
+  if (!row.playable) {
+    return refuse(
+      "drop_zone_not_playable",
+      `${row.reality === 1 ? `DZ-${row.dz}` : `Reality ${row.reality} DZ-${row.dz}`} is not playable in this slice.`,
+    );
+  }
+  if (!isEncounterOf(row, choice.scenarioId)) {
+    return refuse(
+      "unknown_encounter",
+      `${choice.scenarioId} is not one of Reality ${row.reality} DZ-${row.dz}'s encounters.`,
+    );
+  }
+  const unique = new Set(choice.modularSetIds);
+  if (unique.size !== choice.modularSetIds.length) {
+    return refuse("modular_mismatch", "A modular set is listed twice.");
+  }
+  if (new Set(choice.rewardModularSetIds).size !== choice.rewardModularSetIds.length) {
+    return refuse("modular_mismatch", "A reward set is listed twice.");
+  }
+  if (choice.rewardModularSetIds.some((id) => !unique.has(id))) {
+    return refuse("modular_mismatch", "A reward set is not one of the modular sets in play.");
+  }
+  if (choice.rewardModularSetIds.length > 2) {
+    return refuse("too_many_reward_sets", "At most two modular sets pay rewards (the rulebook's 'up to 2 sets max').");
+  }
+
+  for (const agent of run.agents) {
+    const atRunLevel = validateRunDeck(agent, pool);
+    if (!atRunLevel.ok) {
+      return {
+        ok: false,
+        problems: atRunLevel.problems.map((problem) => ({
+          code: "deck_illegal",
+          message: `${agent.id === "A1" ? "Agent 1" : "Agent 2"}: ${problem.message}`,
+        })),
+      };
+    }
+    const atSeatLevel = engineDeckProblems(agent, seatOf(agent, pool), pool);
+    if (atSeatLevel.length > 0) {
+      return {
+        ok: false,
+        problems: atSeatLevel.map((message) => ({
+          code: "deck_illegal",
+          message: `${agent.id === "A1" ? "Agent 1" : "Agent 2"}: ${message}`,
+        })),
+      };
+    }
+  }
+  return { ok: true };
+}
+
+/** Whether a scenario is one the printed row offers (its ordinary list or its optional line). */
+function isEncounterOf(row: DropZoneRecord, scenarioId: string): boolean {
+  return row.scenarioIds.includes(scenarioId) || row.optionalScenarioIds.includes(scenarioId);
+}
+
+/**
+ * Launch the chosen Encounter: draw the attempt's seed from the run's stream, record the draw and the decision, and
+ * return the run as it must be stored plus the ordinary game's configuration. A refused launch writes nothing.
+ */
+export function launchEncounter(
+  run: EndeavorRun,
+  choice: EndeavorLaunchChoice,
+  at: string,
+  pool: CardPool = PLAYABLE_CARDS,
+): LaunchOutcome {
+  const checked = launchCheck(run, choice, pool);
+  if (!checked.ok) return checked;
+
+  const row = dropZoneOf(choice.reality, choice.dz);
+  if (!row) throw new Error("unreachable: a checked launch has a printed row");
+  const attempt = attemptNumberOf(run, row.reality, row.dz);
+  const nodeId = nodeIdOf(run.id, row.reality, row.dz, attempt);
+  const [seed, rng] = nextUint32(run.shared.rng);
+  const seats = [seatOf(run.agents[0], pool), seatOf(run.agents[1], pool)] as const;
+  const game = gameDifficultyOf(row.difficulty);
+  const modes: PlayModes = { ...game.modes, campaign: { campaignId: ENDEAVOR_CAMPAIGN_ID } };
+
+  const attemptRecord: EndeavorAttempt = {
+    nodeId,
+    reality: row.reality,
+    dz: row.dz,
+    attempt,
+    scenarioId: choice.scenarioId,
+    difficulty: row.difficulty,
+    modularSetIds: [...choice.modularSetIds],
+    rewardModularSetIds: [...choice.rewardModularSetIds],
+    seed,
+    launchedAt: at,
+  };
+
+  const campaign: CampaignGameInput = {
+    campaignId: ENDEAVOR_CAMPAIGN_ID,
+    nodeId,
+    definitionVersion: ENDEAVOR_MODE_VERSION,
+    modes,
+    log: logViewOf(run),
+    // No in-game campaign instruction in this slice: the SHIELD Tech grant arrives with ticket 07's loss handling.
+    instructions: [],
+    removedFromCampaign: [],
+    seats,
+    seed,
+  };
+
+  const plan: EndeavorLaunchPlan = {
+    nodeId,
+    reality: row.reality,
+    dz: row.dz,
+    attempt,
+    scenarioId: choice.scenarioId,
+    gameDifficulty: game.difficulty,
+    difficulty: row.difficulty,
+    ...(game.difficultySets ? { difficultySets: game.difficultySets } : {}),
+    modes,
+    modularSetIds: attemptRecord.modularSetIds,
+    rewardModularSetIds: attemptRecord.rewardModularSetIds,
+    seed,
+    seats,
+    campaign,
+  };
+
+  const next: EndeavorRun = {
+    ...run,
+    shared: {
+      ...run.shared,
+      rng,
+      rolls: withRoll(run.shared.rolls, {
+        purpose: `launch:seed:${nodeId}`,
+        value: seed,
+        result: `Encounter seed ${seed} for ${choice.scenarioId}`,
+      }),
+    },
+    history: withEvent(run.history, {
+      at,
+      kind: "launch",
+      agent: "shared",
+      result: `Launched ${choice.scenarioId} at ${nodeId}`,
+      detail: {
+        nodeId,
+        reality: row.reality,
+        dz: row.dz,
+        attempt,
+        scenarioId: choice.scenarioId,
+        modularSetIds: attemptRecord.modularSetIds,
+        rewardModularSetIds: attemptRecord.rewardModularSetIds,
+        seed,
+      },
+    }),
+    activeAttempt: attemptRecord,
+  };
+
+  return { ok: true, run: next, plan };
+}
+
+/** The run whose launched Encounter a finished game names, from the campaigns the caller holds. Ticket 06 uses this to
+ * route a game-over back to the right Aftermath. */
+export function runForNode(runs: readonly EndeavorRun[], nodeId: string): EndeavorRun | null {
+  return runs.find((run) => run.activeAttempt?.nodeId === nodeId) ?? null;
+}

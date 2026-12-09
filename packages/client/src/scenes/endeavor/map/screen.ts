@@ -1,0 +1,222 @@
+/**
+ * One visit to the Reality map: the read of the run (by id), opening a DZ's launch dialog, the encounter and
+ * modular-reward choices, and the launch itself, which is the only write this screen makes.
+ *
+ * Nothing is drawn or rolled until the player presses Launch: opening a DZ is local state, `launchCheck` only reads, and
+ * `launchEncounter` is the one call that advances the run's stream and appends its history. That write is conditional
+ * (`saveRun`), and only then does the ordinary host start the game (`store.start`), which is the same path every other
+ * screen uses. A refused or conflicted write starts nothing.
+ */
+import { dropZoneOf, launchCheck, launchEncounter } from "@mc/endeavor";
+import { appSession } from "../../../session.js";
+import { endeavorService } from "../../../endeavor/endeavor-service.js";
+import { t } from "../../../i18n/translate.js";
+import { requestScreenAsync } from "../../../ui/transitions.js";
+import "../../../views/endeavor/mc-endeavor-map-page/mc-endeavor-map-page.js";
+import { ENDEAVOR_MAP_EVENT } from "../../../views/endeavor/mc-endeavor-map-page/mc-endeavor-map-page.types.js";
+import type { EndeavorMapEvent } from "../../../views/endeavor/mc-endeavor-map-page/mc-endeavor-map-page.types.js";
+import type { CampaignRouteStart, CampaignScreenView } from "../../campaign/shared/campaign-screen-host.js";
+import { SCENES } from "../../keys.js";
+import type { EndeavorMapData } from "../routes.js";
+import { defaultRewardSetIdsOf, launchChoiceOf, mapPageModelOf, mapStateFor, modularSetIdsOf } from "./page-model.js";
+import { sessionConfigOf } from "./session.js";
+
+export function startEndeavorMapScreen(
+  start: CampaignRouteStart<"mc-endeavor-map-page", EndeavorMapData>,
+): CampaignScreenView<"mc-endeavor-map-page"> {
+  const { scene, data, host, hints } = start;
+  const state = mapStateFor();
+  /** A launch is in flight: a second press must not draw a second seed over the same read. */
+  let launching = false;
+
+  const scroller = (): HTMLElement | null => (host.alive ? host.element.scrollerFor(host.focusedElement()) : null);
+
+  /** Asks for another screen through the host; a refused hand-over gives the page back. */
+  const go = (key: string, payload?: object): Promise<boolean> =>
+    host.navigate(() => requestScreenAsync(scene, key, payload));
+
+  /** Reads the run by id; a run that is gone (or a read that failed) is said on the page, with the way back. */
+  const load = async (): Promise<void> => {
+    if (data.runId === "") {
+      state.loading = false;
+      state.failure = "missing";
+      host.draw();
+      return;
+    }
+    const outcome = await host.load("run", () => endeavorService().loadRun(data.runId));
+    if (outcome.status === "stale") return;
+    if (outcome.status === "error") {
+      state.loading = false;
+      state.failure = "unreadable";
+      host.draw();
+      return;
+    }
+    state.run = outcome.value;
+    state.loading = false;
+    state.failure = outcome.value === null ? "missing" : null;
+    host.draw();
+  };
+
+  /** Opens a playable DZ with its first printed encounter and the two highest reward sets preselected. */
+  const openDz = (reality: number, dz: number): void => {
+    const row = dropZoneOf(reality, dz);
+    if (!row || !row.playable) return;
+    const first = row.scenarioIds[0] ?? row.optionalScenarioIds[0] ?? null;
+    state.openDz = { reality, dz };
+    state.encounterId = first;
+    state.rewardSetIds = defaultRewardSetIdsOf(first);
+    state.error = null;
+    host.draw();
+  };
+
+  /** Chooses an encounter of the open DZ; its modular sets and their default rewards follow. */
+  const pickEncounter = (scenarioId: string): void => {
+    const open = state.openDz;
+    const row = open === null ? undefined : dropZoneOf(open.reality, open.dz);
+    if (!row || (!row.scenarioIds.includes(scenarioId) && !row.optionalScenarioIds.includes(scenarioId))) return;
+    state.encounterId = scenarioId;
+    state.rewardSetIds = defaultRewardSetIdsOf(scenarioId);
+    state.error = null;
+    host.draw();
+  };
+
+  /**
+   * A reward set on or off. With two sets or fewer all of them count, so the toggle does nothing. With three, the two
+   * chosen sets are a rolling window (picking a third drops the oldest), and never fewer than two are left chosen: the
+   * rulebook rewards "2 of those sets".
+   */
+  const toggleRewardSet = (setId: string): void => {
+    const inPlay = modularSetIdsOf(state.encounterId);
+    if (inPlay.length <= 2 || !inPlay.includes(setId)) return;
+    const selected = state.rewardSetIds;
+    if (selected.includes(setId)) {
+      if (selected.length <= 2) return;
+      state.rewardSetIds = selected.filter((id) => id !== setId);
+    } else {
+      const next = [...selected, setId];
+      state.rewardSetIds = next.length > 2 ? next.slice(next.length - 2) : next;
+    }
+    host.draw();
+  };
+
+  const close = (): void => {
+    state.openDz = null;
+    state.encounterId = null;
+    state.rewardSetIds = [];
+    state.error = null;
+    host.draw();
+  };
+
+  /**
+   * Saves the launched run, then starts the ordinary game. A refused package call writes nothing; a conflicted save
+   * reloads and says so; a failed start leaves the attempt on the run (it is harmless and can be launched again) but
+   * never navigates to a table that is not there.
+   */
+  const launch = async (): Promise<void> => {
+    if (launching) return;
+    const choice = launchChoiceOf(state);
+    if (!state.run || !choice) return;
+    // The page's dimmed button is the package's answer; a stale press must not slip past it.
+    if (!launchCheck(state.run, choice).ok) return;
+    launching = true;
+    state.launching = true;
+    state.error = null;
+    host.draw();
+    const stop = (message: string): void => {
+      launching = false;
+      state.launching = false;
+      if (!host.alive) return;
+      state.error = message;
+      host.draw();
+    };
+
+    const outcome = launchEncounter(state.run, choice, endeavorService().timestamp());
+    if (!outcome.ok) {
+      stop(outcome.problems.map((problem) => problem.message).join(" "));
+      return;
+    }
+
+    try {
+      const saved = await endeavorService().saveRun(outcome.run);
+      if (!host.alive) return;
+      if (!saved.ok) {
+        const reloaded = await endeavorService().loadRun(outcome.run.id);
+        if (!host.alive) return;
+        state.run = reloaded;
+        state.failure = reloaded === null ? "missing" : null;
+        stop(t("endeavor.map.conflict"));
+        return;
+      }
+      state.run = saved.run;
+    } catch {
+      stop(t("endeavor.map.launchFailed"));
+      return;
+    }
+
+    const store = appSession().store;
+    const started = await store.start(sessionConfigOf(outcome.plan));
+    if (!host.alive) return;
+    if (!started) {
+      stop(t("endeavor.map.launchFailed"));
+      return;
+    }
+    if (store.state.status === "failed") {
+      stop(
+        store.state.setupError?.illegalDecks[0]
+          ? t("briefing.error.illegalDeck")
+          : (store.state.error ?? t("endeavor.map.launchFailed")),
+      );
+      return;
+    }
+    const accepted = await go(SCENES.setupDeal);
+    if (!accepted && host.alive) stop(t("endeavor.map.launchFailed"));
+  };
+
+  const heard = (detail: EndeavorMapEvent): void => {
+    switch (detail.type) {
+      case "back":
+        if (state.openDz !== null) return close();
+        return void go(SCENES.endeavorHub, { runId: data.runId });
+      case "open-dz":
+        return openDz(detail.reality, detail.dz);
+      case "pick-encounter":
+        return pickEncounter(detail.scenarioId);
+      case "toggle-reward-set":
+        return toggleRewardSet(detail.setId);
+      case "close":
+        return close();
+      case "launch":
+        return void launch();
+    }
+  };
+
+  host.element.addEventListener(ENDEAVOR_MAP_EVENT, (event) => heard((event as CustomEvent<EndeavorMapEvent>).detail));
+  void load();
+
+  return {
+    ready: () => true,
+    paint: (page, _leases, frame) => {
+      page.model = mapPageModelOf({ frame, state, glyph: hints.glyph("back") });
+    },
+    // A dialog over the page owns the focus route: its answers are the only stops while it is up.
+    arrange: (keys) => {
+      if (state.openDz === null) return keys;
+      return keys.filter(
+        (key) => key === "close-map" || key === "launch" || key.startsWith("encounter:") || key.startsWith("reward:"),
+      );
+    },
+    hoverBlocked: () => state.openDz !== null,
+    focus: () => ({
+      onCancel: () => {
+        if (state.openDz !== null) close();
+        else void go(SCENES.endeavorHub, { runId: data.runId });
+      },
+      onScroll: (_dx, dy) => scroller()?.scrollBy({ top: dy }),
+      onPage: (direction) => scroller()?.scrollBy({ top: direction * (scroller()?.clientHeight ?? 0) * 0.9 }),
+      onHomeEnd: (edge) => {
+        const page = scroller();
+        if (page) page.scrollTop = edge === "home" ? 0 : page.scrollHeight;
+      },
+    }),
+  };
+}

@@ -1,0 +1,250 @@
+import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
+import { repeat } from "lit/directives/repeat.js";
+import { ThemeStyles, type PressEvent } from "@mc/ui";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
+import { scrollerHolding } from "../../../dom/scroll-target.js";
+import { EndeavorResponsive } from "../responsive.styles.js";
+import { McEndeavorMapPageStyles } from "./mc-endeavor-map-page.styles.js";
+import {
+  ENDEAVOR_MAP_EVENT,
+  type EndeavorLaunchDialogModel,
+  type EndeavorMapCellModel,
+  type EndeavorMapEvent,
+  type EndeavorMapPageModel,
+  type EndeavorRealityMapModel,
+} from "./mc-endeavor-map-page.types.js";
+
+/** What a press-card's action carries. */
+type MapAction =
+  | { readonly kind: "dz"; readonly reality: number; readonly dz: number }
+  | { readonly kind: "encounter"; readonly scenarioId: string }
+  | { readonly kind: "reward"; readonly setId: string };
+
+/**
+ * # Reality map (page)
+ * The whole Endeavor campaign as the H.E.R.O. document draws it: six Reality rows of ten Drop Zones under the four
+ * Hero-Tier bands, with only the zones this build can run pressable. A playable zone opens a dialog over the page: its
+ * encounter list, the modular sets in play with their tier, the two whose rewards count, and Launch.
+ *
+ * Every control is a stop of its own; the dialog, when it is up, is the only route. The page draws what the model says
+ * and says what was pressed as one typed event (`EndeavorMapEvent`).
+ *
+ * @element mc-endeavor-map-page
+ * @prop model - `EndeavorMapPageModel`.
+ * @attr phone - Set from the model: the map pans horizontally and the dialog fills the width.
+ * @fires mc-endeavor-map - `EndeavorMapEvent`, from any part.
+ */
+export class McEndeavorMapPage extends LitElement {
+  static override styles = [ThemeStyles, EndeavorResponsive, McEndeavorMapPageStyles];
+
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+    phone: { type: Boolean, reflect: true },
+  };
+
+  declare model: EndeavorMapPageModel | null;
+  declare phone: boolean;
+
+  constructor() {
+    super();
+    this.model = null;
+    this.phone = false;
+  }
+
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".body");
+  }
+
+  get scrollers(): HTMLElement[] {
+    const body = this.scroller;
+    return body ? [body] : [];
+  }
+
+  scrollerFor(target: Element | null): HTMLElement | null {
+    return scrollerHolding(target, this.scrollers);
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.addEventListener("mc-pressed", this.#pressed);
+  }
+
+  override disconnectedCallback(): void {
+    this.removeEventListener("mc-pressed", this.#pressed);
+    super.disconnectedCallback();
+  }
+
+  protected override willUpdate(): void {
+    this.phone = this.model?.phone ?? false;
+  }
+
+  #say(detail: EndeavorMapEvent): void {
+    this.dispatchEvent(
+      new CustomEvent<EndeavorMapEvent>(ENDEAVOR_MAP_EVENT, { detail, bubbles: true, composed: true }),
+    );
+  }
+
+  readonly #pressed = (event: PressEvent): void => {
+    const action = event.detail.action as Partial<MapAction> | null;
+    if (!action || action.kind === undefined) return;
+    event.stopPropagation();
+    if (action.kind === "dz" && action.reality !== undefined && action.dz !== undefined) {
+      this.#say({ type: "open-dz", reality: action.reality, dz: action.dz });
+    } else if (action.kind === "encounter" && action.scenarioId !== undefined) {
+      this.#say({ type: "pick-encounter", scenarioId: action.scenarioId });
+    } else if (action.kind === "reward" && action.setId !== undefined) {
+      this.#say({ type: "toggle-reward-set", setId: action.setId });
+    }
+  };
+
+  #cell(cell: EndeavorMapCellModel): TemplateResult {
+    return html`<mc-press-card
+      class="dz"
+      data-stop=${`dz:${cell.reality}:${cell.dz}`}
+      .disabled=${!cell.playable}
+      .selected=${cell.selected}
+      .action=${{ kind: "dz", reality: cell.reality, dz: cell.dz } satisfies MapAction}
+    >
+      <span class="dz-name">${cell.label}</span>
+      <span class="dz-diff">${cell.difficulty}</span>
+      <span class="dz-xp">${cell.xp}</span>
+      ${cell.lockedLabel ? html`<span class="dz-lock">${cell.lockedLabel}</span>` : nothing}
+    </mc-press-card>`;
+  }
+
+  #reality(reality: EndeavorRealityMapModel): TemplateResult {
+    return html`<section class="reality" aria-label=${reality.label}>
+      <h2 class="reality-name">${reality.label}</h2>
+      <div class="dz-row">${reality.cells.map((cell) => this.#cell(cell))}</div>
+    </section>`;
+  }
+
+  #encounter(option: EndeavorLaunchDialogModel["encounters"][number], optionalLabel: string): TemplateResult {
+    return html`<mc-press-card
+      class="encounter"
+      data-stop=${`encounter:${option.id}`}
+      .selected=${option.selected}
+      .action=${{ kind: "encounter", scenarioId: option.id } satisfies MapAction}
+    >
+      <span class="encounter-name">${option.name}</span>
+      ${option.optional ? html`<span class="optional">${optionalLabel}</span>` : nothing}
+    </mc-press-card>`;
+  }
+
+  #modular(option: EndeavorLaunchDialogModel["modulars"][number], label: string): TemplateResult {
+    const body = html`
+      <span class="modular-name">${option.name}</span>
+      <span class="modular-tier">${option.tierLabel}</span>
+      ${option.rewardSet ? html`<span class="reward-mark">${label}</span>` : nothing}
+    `;
+    // With two sets or fewer every set is a reward set, so the row is information, not a control.
+    return option.locked
+      ? html`<div class="modular locked">${body}</div>`
+      : html`<mc-press-card
+          class="modular"
+          data-stop=${`reward:${option.id}`}
+          .selected=${option.rewardSet}
+          .action=${{ kind: "reward", setId: option.id } satisfies MapAction}
+        >
+          ${body}
+        </mc-press-card>`;
+  }
+
+  #dialog(dialog: EndeavorLaunchDialogModel): TemplateResult {
+    return html`<mc-dialog
+      slot="overlay"
+      .heading=${dialog.heading}
+      .width=${560}
+      @mc-dialog-dismiss=${(event: Event) => {
+        event.stopPropagation();
+        this.#say({ type: "close" });
+      }}
+    >
+      <p class="dialog-facts">
+        <span class="fact">${dialog.difficulty}</span>
+        <span class="fact">${dialog.reward}</span>
+      </p>
+      <h3 class="dialog-heading">${dialog.encountersHeading}</h3>
+      <div class="encounters">
+        ${repeat(
+          dialog.encounters,
+          (option) => option.id,
+          (option) => this.#encounter(option, dialog.optionalLabel),
+        )}
+      </div>
+      <h3 class="dialog-heading">${dialog.modularHeading}</h3>
+      ${dialog.modularHint ? html`<p class="modular-hint">${dialog.modularHint}</p>` : nothing}
+      <div class="modulars">
+        ${repeat(
+          dialog.modulars,
+          (option) => option.id,
+          (option) => this.#modular(option, dialog.rewardSetLabel),
+        )}
+      </div>
+      ${dialog.launch.reason ? html`<p class="launch-reason" role="status">${dialog.launch.reason}</p>` : nothing}
+      <div slot="footer" class="dialog-footer">
+        <mc-button
+          kind="secondary"
+          data-stop="close-map"
+          .label=${dialog.closeLabel}
+          @mc-press=${() => this.#say({ type: "close" })}
+        ></mc-button>
+        <mc-button
+          kind="primary"
+          data-stop="launch"
+          .label=${dialog.launch.label}
+          .disabled=${!dialog.launch.enabled || dialog.launch.busy}
+          .reason=${dialog.launch.reason ?? ""}
+          @mc-press=${() => this.#say({ type: "launch" })}
+        ></mc-button>
+      </div>
+    </mc-dialog>`;
+  }
+
+  #content(m: EndeavorMapPageModel): TemplateResult {
+    if (m.failed)
+      return html`<mc-campaign-status
+        kind="error"
+        .message=${m.failed.message}
+        .backLabel=${m.failed.backLabel}
+        @mc-campaign-back=${(event: Event) => {
+          event.stopPropagation();
+          this.#say({ type: "back" });
+        }}
+      ></mc-campaign-status>`;
+    if (m.loading) return html`<mc-campaign-status kind="loading" .message=${m.reading}></mc-campaign-status>`;
+    return html`<p class="intro">${m.intro}</p>
+      <div class="map-scroll">
+        <div class="map">
+          <div class="tier-band">
+            ${m.tiers.map(
+              (tier) => html`<span class="tier" style=${`grid-column: span ${tier.span}`}>${tier.label}</span>`,
+            )}
+          </div>
+          ${m.realities.map((reality) => this.#reality(reality))}
+        </div>
+      </div>`;
+  }
+
+  override render() {
+    const m = this.model;
+    if (!m) return nothing;
+    const bar = m.topBar;
+    return html`<mc-campaign-page
+      .heading=${bar.title}
+      .right=${bar.right}
+      .backLabel=${bar.backLabel}
+      .backName=${bar.backName}
+      .backGlyph=${bar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${(event: Event) => {
+        event.stopPropagation();
+        this.#say({ type: "back" });
+      }}
+    >
+      <div class="body">${this.#content(m)}</div>
+      ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}
+      ${m.dialog ? this.#dialog(m.dialog) : nothing}
+    </mc-campaign-page>`;
+  }
+}

@@ -194,6 +194,8 @@ export function startEndeavorHubScreen(
         return void go(SCENES.endeavorShelf);
       case "decks":
         return void go(SCENES.endeavorDeck, { runId: data.runId });
+      case "map":
+        return void go(SCENES.endeavorMap, { runId: data.runId });
       case "delete-run":
         state.confirmingDelete = true;
         state.error = null;
