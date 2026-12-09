@@ -50,7 +50,7 @@ import { rollSeed } from "../view/seed.js";
 import type { SessionConfig } from "../engine/host.js";
 import { appSession, campaignService } from "../session.js";
 import { endeavorService } from "../endeavor/endeavor-service.js";
-import { ENDEAVOR_CAMPAIGN_ID } from "@mc/endeavor";
+import { ENDEAVOR_CAMPAIGN_ID, settleEncounter, type EncounterOutcome } from "@mc/endeavor";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import type { MusicButtonScene } from "./music-button.js";
@@ -931,15 +931,43 @@ export class GameOverScene extends Phaser.Scene {
     if (this.#busy) return;
     this.#busy = true;
     // Endeavor is its own mode: its run is found by the launched attempt's node id, not by a box campaign's record.
-    // Ticket 06 sends this to the Aftermath; until then the run home is where a finished Encounter returns to.
+    // A victory works out the Settlement draft and opens its Aftermath; a loss is ticket 07's and goes to the run home.
     if (campaign.campaignId === ENDEAVOR_CAMPAIGN_ID) {
       const run = await endeavorService().runForNode(campaign.nodeId);
-      this.#busy = false;
       if (!run) {
+        this.#busy = false;
         this.#status?.setText(t("gameOver.campaignMissing"));
         return;
       }
-      goToScreen(this, SCENES.endeavorHub, { runId: run.id });
+      const outcome = appSession().store.state.game?.outcome;
+      if (!outcome) {
+        this.#busy = false;
+        this.#status?.setText(t("gameOver.campaignMissing"));
+        return;
+      }
+      const verdict: EncounterOutcome = {
+        result:
+          outcome.result === "win"
+            ? "win"
+            : outcome.result === "conceded"
+              ? "conceded"
+              : outcome.result === "teams"
+                ? "teams"
+                : "loss",
+        reason: outcome.reason,
+      };
+      const settled = await this.#settleEndeavor(run.id, campaign.nodeId, verdict);
+      this.#busy = false;
+      if (settled === "loss") {
+        this.#status?.setText(t("gameOver.endeavorLossPending"));
+        if (this.sys.isActive()) goToScreen(this, SCENES.endeavorHub, { runId: run.id });
+        return;
+      }
+      if (settled === "failed") {
+        this.#status?.setText(t("gameOver.endeavorSettleFailed"));
+        return;
+      }
+      goToScreen(this, SCENES.endeavorAftermath, { runId: run.id });
       return;
     }
     const record = await campaignService().recordForGame(campaign);
@@ -949,6 +977,42 @@ export class GameOverScene extends Phaser.Scene {
       return;
     }
     goToScreen(this, SCENES.campaignAftermath, { runId: record.id });
+  }
+
+  /**
+   * Works out and stores the Endeavor run's Settlement draft. The save is conditional; a conflict reloads and settles
+   * again once, which is idempotent because the draft lives on the run. A victory is `ready` even when the draft already
+   * existed (a second press on Continue), so the Aftermath opens without a redundant write.
+   */
+  async #settleEndeavor(
+    runId: string,
+    nodeId: string,
+    outcome: EncounterOutcome,
+  ): Promise<"ready" | "loss" | "failed"> {
+    try {
+      const run = await endeavorService().loadRun(runId);
+      if (!run) return "failed";
+      const settle = (current: typeof run) =>
+        settleEncounter(current, { nodeId, outcome }, endeavorService().timestamp());
+
+      const first = settle(run);
+      if (first.kind === "refused") return "failed";
+      if (first.kind === "loss") return "loss";
+      if (first.existing) return "ready";
+
+      let saved = await endeavorService().saveRun(first.run);
+      if (saved.ok) return "ready";
+      const reloaded = await endeavorService().loadRun(runId);
+      if (!reloaded) return "failed";
+      const again = settle(reloaded);
+      if (again.kind === "refused") return "failed";
+      if (again.kind === "loss") return "loss";
+      if (again.existing) return "ready";
+      saved = await endeavorService().saveRun(again.run);
+      return saved.ok ? "ready" : "failed";
+    } catch {
+      return "failed";
+    }
   }
 
   async #rematch(config: SessionConfig): Promise<void> {

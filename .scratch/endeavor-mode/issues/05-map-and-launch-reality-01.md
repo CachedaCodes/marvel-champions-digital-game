@@ -58,8 +58,8 @@ _Ticket 05 has no plan section of its own in the tracker (01–04 do); this reco
 - `run/types.ts` — record schema 4, `EndeavorAttempt`, `LaunchDetail`, the `launch` event kind (`agent: "shared"`).
 - Client: `scenes/endeavor/map/{page-model,screen,session}.ts`, `views/endeavor/mc-endeavor-map-page/**`,
   `mc-endeavor-map-route`, the route/scene/key registrations, the Hub's "Reality map" button, the service's
-  `runForNode`, and the one branch in Game over that returns an Endeavor save to its run home (ticket 06 will send it
-  to the Aftermath instead).
+  `runForNode`, and the one branch in Game over that returns an Endeavor save to its run home (ticket 06 has since
+  made that branch settle the run and open the Aftermath).
 
 ### Verification
 
@@ -85,9 +85,9 @@ schema 4 with `activeAttempt`, mode version stays `"2"`, all printed modular set
 rewards (the player may choose another pair where three are in play), and the Heroic labels mapping to the engine's
 level with the mode's own Heroic difference still open.
 
-**Deliberately not in this ticket:** the Aftermath fold (06), which is why a finished Endeavor game currently returns to
-the run home; SHIELD Tech grants (07); H.E.R.O. progression and Recruit (08); and unlocking Aspects. The Heroic rows
-are data-only until §10's discrepancy is settled.
+**Deliberately not in this ticket:** the Aftermath (landed by ticket 06, which now settles a victory and opens it);
+SHIELD Tech grants (07); H.E.R.O. progression and Recruit (08); and unlocking Aspects. The Heroic rows are data-only
+until §10's discrepancy is settled.
 
 ### Review fixes (2026-12-09, on top of `31848391d`)
 

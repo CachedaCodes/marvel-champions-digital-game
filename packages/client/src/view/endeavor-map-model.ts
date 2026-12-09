@@ -4,7 +4,13 @@
  * without a DOM.
  */
 import type { EndeavorDifficulty, InfluenceTier, LootTier, RealityDropZone } from "@mc/endeavor";
+import { POOL_SCENARIOS } from "../content/pool.js";
 import { t } from "../i18n/translate.js";
+
+/** The scenario's display name from the app's pool, never blank even when the pool cannot name the id. */
+export function encounterNameOf(scenarioId: string): string {
+  return POOL_SCENARIOS.find((scenario) => (scenario.id as string) === scenarioId)?.name ?? scenarioId;
+}
 
 /** "Standard", "Standard II", "Expert", … as the rewards chart names it. */
 export function endeavorDifficultyLabelOf(difficulty: EndeavorDifficulty): string {

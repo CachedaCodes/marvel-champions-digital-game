@@ -61,6 +61,15 @@ export {
   type ModularTierReward,
 } from "./data/modularSets.js";
 export {
+  LOOT_TIERS,
+  REWARD_CARD_TIER,
+  REWARD_TABLE,
+  isCardReward,
+  needsAspectRoll,
+  rewardTypeOf,
+} from "./data/rewardTable.js";
+export { SHAWARMA_CARD_ID, SHAWARMA_SUPPLY } from "./data/shawarma.js";
+export {
   ALL_BUCKET_KEYS,
   PRINTED_BUCKET_KEYS,
   bucketKeyOf,
@@ -80,6 +89,37 @@ export {
 export { drawDie, drawPosition, withRoll } from "./rules/rolls.js";
 export { withEvent } from "./rules/events.js";
 export {
+  COMPENSATION_XP,
+  TIER_C_COMPENSATION_XP,
+  bucketHasCard,
+  compensationOf,
+  copiesLeftInDraft,
+  dropOf,
+  fallbackChainOf,
+  openBucketOf,
+  pickedBefore,
+  type OpenBucket,
+} from "./rules/loot.js";
+export {
+  aftermathOf,
+  canCommitByCompensation,
+  commitSettlement,
+  nameDropAspect,
+  openDrop,
+  settleEncounter,
+  takeDropCard,
+  type AftermathAgent,
+  type AftermathLine,
+  type AftermathLineSource,
+  type CommitOutcome,
+  type DropOutcome,
+  type EncounterOutcome,
+  type EndeavorAftermath,
+  type OpenDropOutcome,
+  type SettleOutcome,
+  type SettleRequest,
+} from "./rules/settlement.js";
+export {
   countedCardsOf,
   deckOf,
   equipAsset,
@@ -94,6 +134,7 @@ export type {
   EndeavorProblem,
   LaunchProblemCode,
   RunDeckProblemCode,
+  SettlementProblemCode,
 } from "./rules/problems.js";
 export {
   ENDEAVOR_CAMPAIGN_ID,
@@ -117,7 +158,6 @@ export {
   SHOP_COST,
   SHOP_TIERS,
   buyOffer,
-  fallbackChainOf,
   offeredBucketKeyOf,
   purchaseCheck,
   resolveShopChoice,
@@ -157,13 +197,17 @@ export {
   type EndeavorAgent,
   type EndeavorAttempt,
   type EndeavorRun,
+  type EndeavorSettlement,
   type EndeavorShared,
   type LaunchDetail,
   type MoveDetail,
   type OwnedAsset,
   type PurchaseDetail,
+  type RewardType,
   type Roll,
   type RunEvent,
+  type SettlementDetail,
+  type SettlementDrop,
   type Shop,
   type ShopSpace,
   type ShopTier,

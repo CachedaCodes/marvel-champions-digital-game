@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { PLAYABLE_CARDS, cardId, heroAspect, type DeckContents } from "@mc/content";
 import { validateDeck } from "@mc/engine";
+import { SHAWARMA_SUPPLY } from "../data/shawarma.js";
 import { poolCopies } from "../rules/pool.js";
 import { suitUp, type StartingAspect, type SuitUpResult } from "./suitUp.js";
 
@@ -117,10 +118,12 @@ describe("Suit-Up", () => {
     expect(shared.shop.spaces.S).toEqual({ tier: "S", state: "unrestocked" });
     expect(shared.rng).toEqual({ value: 7, draws: 0 });
     expect(shared.rolls).toEqual([]);
-    expect(result.run.schemaVersion).toBe(4);
+    expect(shared.shawarma).toBe(SHAWARMA_SUPPLY);
+    expect(result.run.schemaVersion).toBe(5);
     expect(result.run.modeVersion).toBe("2");
     expect(result.run.history).toEqual([]);
     expect(result.run.activeAttempt).toBeNull();
+    expect(result.run.pendingSettlement).toBeNull();
   });
 
   test("names the run after its two heroes", () => {

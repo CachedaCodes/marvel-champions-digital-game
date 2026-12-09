@@ -13,6 +13,7 @@ import { PLAYABLE_CARDS, type CardId } from "@mc/content";
 import { createRng, type CardPool } from "@mc/engine";
 import { STARTING_ASPECTS, type StartingAspect } from "../data/starterPackages.js";
 import { heroTierOf } from "../data/heroTiers.js";
+import { SHAWARMA_SUPPLY } from "../data/shawarma.js";
 import { printedAssetPool } from "../rules/pool.js";
 import { unrestockedShop } from "../rules/shop.js";
 import { startingDeckFor } from "../rules/startingDeck.js";
@@ -108,10 +109,12 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
     revision: 1,
     writeId: request.writeId ?? randomToken(),
     agents: [agentA, agentB],
-    // A run is complete the moment it exists: the pool is stocked, the shop is empty and the RNG sits at the seed.
+    // A run is complete the moment it exists: the pool is stocked, the Shawarma supply is full, the shop is empty and
+    // the RNG sits at the seed.
     shared: {
       assetPool: printedAssetPool(),
       shop: unrestockedShop(),
+      shawarma: SHAWARMA_SUPPLY,
       rng: createRng(request.seed),
       rolls: [],
     },
@@ -119,6 +122,8 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
     history: [],
     // No Encounter has been launched: the map is the next step.
     activeAttempt: null,
+    // Nothing has been won yet: the first settlement draft arrives with a finished Encounter.
+    pendingSettlement: null,
   };
   return { ok: true, run };
 }

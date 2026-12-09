@@ -126,15 +126,17 @@ Each decision is recorded with the reason it went that way, so it is not re-liti
 packages/endeavor/
   src/
     data/        assetPool.ts (rulebook p. 14, 330 entries), heroTiers.ts,
-                 starterPackages.ts, realities.ts (6 × 10 DZ rows), lootTable.ts, rewards.ts
-    run/         EndeavorRun, Agent, AssetPool, Shop, Roll and their storage contract
+                 starterPackages.ts, realities.ts (6 × 10 DZ rows), rewardTable.ts
+                 (the 6 × 8 D6 Analog Chart), shawarma.ts (the finite supply)
+    run/         EndeavorRun, Agent, AssetPool, Shop, Roll, SettlementDraft and their storage contract
     rules/       pool.ts (one bucket per card), shop.ts (restock, the Agent's choice,
                  the tier chain, Buy), rolls.ts (the seeded draws and the log),
                  deck.ts (the run deck: ownership, moves, legality), events.ts (the
-                 run's decision log), problems.ts (typed refusals), loot, XP,
-                 influence, recruit
-    seam/        gameInput.ts (run → CampaignGameInput + seats),
-                 settle.ts (finished game → run), resultView.ts (what the client hands in)
+                 run's decision log), problems.ts (typed refusals), loot.ts (the
+                 drop's fallback chain and compensation), settlement.ts (the draft,
+                 the drop answers, the one commit, the Aftermath), XP, influence, recruit
+    seam/        launch.ts (run → CampaignGameInput + seats), resultView (what the
+                 client hands in); settlement.ts is the finished game → run seam
   GLOSSARY → ../docs/endeavor-glossary.md (linked, not duplicated)
 ```
 
@@ -168,38 +170,42 @@ setup applies as a turn-over at setup.
 
 ### 5.3 The seam in — settling a game
 
-At game end the client holds the final `GameState`, the `GameEvent[]` and the `GameSummary` (including
-per-seat `feats`). It hands the module:
+**Victory landed with ticket 06 (2026-12-09).** At game end the client holds the final `GameState` and its `GameOutcome`
+(and later the event log, for ticket 07's minion and side-scheme credit). Game over presses Continue, finds the run by
+`campaignId` + `nodeId`, and hands `rules/settlement.ts` only what the run and the result say:
 
 ```
-settle(run, {
-  nodeId, difficulty, outcome,          // from GameOutcome
-  minionsDefeatedBySeat,               // feats — per seat, already correct
-  sideSchemesDefeated,                 // count — D11: both Agents
-  modularSetIds,                       // chosen at launch, for M-tier XP
-  events,                              // for provenance and for anything feats does not cover
-  seedUsed,
-}) → { run, lines: SettlementLine[], choices: Choice[] }
+settleEncounter(run, { nodeId, outcome }, at) → { kind: "win", run, draft } | { kind: "loss", run } | refused
 ```
 
-`SettlementLine` carries its own provenance (`source: "dz" | "minion" | "sideScheme" | "loss" | "modular"`
-plus the ids/healths that produced it), which is exactly what the provenance screen renders and what the
-run history keeps. Nothing in the settle step reads the live campaign log or trusts the player.
+The first call works out a **Settlement draft** and stores it on the run, awarding nothing: six Loot Drops (Agent 1's
+three, then Agent 2's, in the printed order), every Reward Table and Aspect Roll drawn from `shared.rng` and logged, the
+DZ row's XP and the drop outcomes. Reopening the Aftermath draws nothing. The Agent then resolves the drops in order
+(`nameDropAspect`, `takeDropCard`, and `openDrop` for a drained chain's compensation), and the Aftermath's exit calls
+`commitSettlement` exactly once: both Agents' XP and Assets, the copies out of the pool, the Shawarma supply and one
+`settle` event, then `pendingSettlement` and `activeAttempt` are cleared. A second commit is a successful no-op.
 
-Modular-set tiers (M-1..M-5 → +25…+125 XP and an L-1..L-4 drop) are computed from the chosen sets at
-launch; only the two highest-tier sets count, per the rulebook.
+`aftermathOf(run)` is the screen's read model: the Encounter, per-Agent XP before/after, one line per source (`dz`,
+`loot`, `shawarma`, `nothing`, `compensation`), the resolved/total count and the next drop. Nothing in the settle step
+reads the live campaign log or trusts the player.
+
+Ticket 07 widens the same input with minion credit, side-scheme XP, modular rewards and the loss row; it extends the
+draft's lines rather than reshaping the seam. Modular-set tiers (M-1..M-5 → +25…+125 XP and an L-1..L-4 drop) come from
+the sets chosen at launch; only the two highest-tier sets count, per the rulebook.
 
 ### 5.4 Run state (shape, not schema)
 
 `EndeavorRun` holds: `schemaVersion`, `modeVersion`, `poolVersion`, `seed`, `agents[2]`,
-`shared { assetPool, shop, rng, rolls }` — built by ticket 03 — and grows with `influenceDeck`,
+`shared { assetPool, shop, shawarma, rng, rolls }` — built by tickets 03 and 06 — and grows with `influenceDeck`,
 `candidatePool`, `achievements`, `realities` (the matrix), `history[]` (every purchase, deck move and launch, tickets
-04–05), `activeAttempt` (the launched Encounter the run is waiting on, ticket 05) and `status`.
+04–05, and every settlement, ticket 06), `activeAttempt` (the launched Encounter the run is waiting on, ticket 05),
+`pendingSettlement` (its worked-out, unapplied draft, ticket 06) and `status`.
 
 `shared.assetPool` is `{ supplies }` keyed `(aspect, cardTier, cardId)`: **one bucket per card**, which is the
 rulebook's unit and the only key under which a purchase takes exactly one card's copy. `shared.shop` is the three
-spaces keyed by tier, each `unrestocked | unresolved | offered | empty`; `shared.rng` is the engine's `RngState`
-and `shared.rolls` is the append-only log (`n`, `purpose`, `value`, `result`).
+spaces keyed by tier, each `unrestocked | unresolved | offered | empty`; `shared.shawarma` is the finite campaign supply
+(ticket 06); `shared.rng` is the engine's `RngState` and `shared.rolls` is the append-only log (`n`, `purpose`, `value`,
+`result`).
 
 `Agent` holds: `id`, `tier` position and `reality`, `identityCardId`, `deck: DeckContents`,
 `deckAssets: OwnedAsset[]` (the owned Assets in it), `generalAssets: OwnedAsset[]`, `xp`,
@@ -264,11 +270,11 @@ conditional write — a conflict is reported and reloaded, never overwritten.
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Endeavor shelf (`/endeavor`)      | runs: resume, new, export/delete                                                                                                                                                                                         |
 | Suit-Up (`/endeavor/suit-up`)     | two Tier-C heroes, one Aggression + one Protection; creates the run                                                                                                                                                      |
-| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the way to the map and decks                                                                                                                                             |
+| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the way to the map and decks; a pending Settlement draft replaces the shop and the map with **Show the Aftermath** (ticket 06)                                           |
 | Reality map (`/endeavor/map`)     | the full 6 × 10 Reality × DZ matrix and a launch dialog for a playable DZ: encounter, modular reward sets, difficulty, Launch (ticket 05)                                                                                |
 | HERO document (`/endeavor/hero`)  | Reality × Hero-Tier matrix, influence slots, candidates, recruit                                                                                                                                                         |
 | Deck (`/endeavor/deck`)           | one Agent at a time: a tab per Agent, the identity set and owned Assets in the deck, General Assets, a live counted size and one legality line; each row's single Equip/Unequip is dimmed with the package's own refusal |
-| Aftermath (`/endeavor/aftermath`) | the provenance screen from §5.3, then back to the hub                                                                                                                                                                    |
+| Aftermath (`/endeavor/aftermath`) | the Settlement draft from §5.3: the Encounter, both Agents' XP, one line per source, the six drops resolved in order, then the one exit that commits and returns to the hub (ticket 06)                                  |
 
 Views follow the existing pattern: `views/<screen>/mc-<screen>-page/**` + a `RouteDef`, with plain-TS
 models in `view/` and colocated tests. The screens are Lit pages over the canvas, like the campaign ones.
@@ -281,8 +287,9 @@ models in `view/` and colocated tests. The screens are Lit pages over the canvas
 3. `packages/client/src/save-data/databases.ts` — `mc-endeavor`.
 4. `packages/client/src/scenes/keys.ts` — scene keys for the Endeavor screens.
 5. The shared game-over path — one branch: a save whose `campaignId` is `"endeavor"` looks its run up by the
-   launched attempt's node id and returns to the run home (ticket 05; ticket 06 sends it to the Aftermath instead).
-   **This is the only edit inside an existing flow, and the only one a reviewer should look at closely.**
+   launched attempt's node id, works out and saves its Settlement draft on a victory, and opens the Aftermath; a loss
+   leaves the attempt for ticket 07 and returns to the run home (tickets 05–06). **This is the only edit inside an
+   existing flow, and the only one a reviewer should look at closely.**
 6. `packages/client/src/endeavor/endeavor-service.ts` and `idb-endeavor-storage.ts` — the mode's one doorway to
    its runs (create, load, conditional save, delete) and its IndexedDB store (`mc-endeavor`/`runs`).
 7. `packages/client/src/i18n/en.ts` — the `endeavor.*` keys, English only (owner decision, 2026-12-08).
@@ -319,9 +326,10 @@ Run creation, seeded RNG + roll log, loot (Reward Table → aspect roll → card
 compensation → Shawarma exhaustion), shop (restock, resolve an "agent's choice" space, buy with XP gated by
 unlocked Aspect) and pool buckets. _Accept_: **done for the shop by ticket 03** — the printed checksums are
 asserted, a fixed seed reproduces its shop and its roll log, a 6 waits for the Agent, the tier chain falls
-S→A→B→C with no XP for an empty space, and a restock reserves nothing. Still open in M1: loot, XP compensation,
-buying. The companion's shop/loot test cases remain fixtures where they assert a rule; a purchase moves exactly
-one card from bucket to General Assets and decrements the bucket.
+S→A→B→C with no XP for an empty space, and a restock reserves nothing. Buying landed with ticket 04; loot, the downward
+chain, XP Compensation and the finite Shawarma supply with ticket 06. The companion's shop/loot test cases remain
+fixtures where they assert a rule; a purchase or a winning pick moves exactly one card from bucket to General Assets and
+decrements the bucket.
 
 **M2 — Suit-Up.**
 Two different Tier-C heroes, one Aggression and one Protection, each into its 40-card starting deck (41 for
@@ -334,13 +342,15 @@ and the run log. _Accept_: state survives a reload byte-identically; an unafford
 refused; the restock does not reserve cards (the bucket decrements on purchase).
 
 **M4 — Launch and settle.**
-The DZ picker (Reality 01, DZ-1..3 + modular sets), the `CampaignGameInput` builder, and the aftermath fold.
+The DZ picker (Reality 01, DZ-1..3 + modular sets), the `CampaignGameInput` builder, and the Aftermath screen.
 _Accept_: a played game yields exactly the DZ row + minion drops + side-scheme XP + a loss compensation when
 lost; every settlement line names its source; leaving the screen commits; the run's history shows the game
 and its seed; replaying the saved game reproduces the same settlement.
 **Landed by ticket 05 (2026-12-09):** all 60 Reality × DZ rows (printed p. 6 and pp. 9A–9B), the Reality map, the
 launch dialog and the `CampaignGameInput` builder; a launched attempt is stored on the run and found by node id from
-Game over. The aftermath fold is ticket 06.
+Game over.
+**Landed by ticket 06 (2026-12-09):** the Reward Table and the Loot Drop chain, the Settlement draft and its one
+commit, and the Aftermath screen the victory returns to. Minion, side-scheme, modular and loss rewards are ticket 07.
 
 **M5 — Recruit.**
 Influence slots marked on DZ completion, seeded influence draw, candidate pool, recruit at tier completion,

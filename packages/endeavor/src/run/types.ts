@@ -7,7 +7,7 @@
 import type { CardId, DeckContents } from "@mc/content";
 import type { RngState } from "@mc/engine";
 import type { BucketKey, CardTier, PoolAspect } from "../data/assetPool.js";
-import type { EndeavorDifficulty } from "../data/realities.js";
+import type { EndeavorDifficulty, LootTier } from "../data/realities.js";
 import type { AssetPool } from "../rules/pool.js";
 import type { StartingAspect } from "../data/starterPackages.js";
 
@@ -17,9 +17,10 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * `shared`: the Asset Pool, the shop, the run's random state and its roll log. Version 3 (ticket 04) gave an owned
  * Asset its source and a nullable Card Tier, gave an Agent its `deckAssets` and the run its `history` of decisions.
  * Version 4 (ticket 05) added `activeAttempt`: the launched Encounter the run is waiting on, and the history event that
- * put it there.
+ * put it there. Version 5 (ticket 06) added the settlement draft (`pendingSettlement`) and the run's finite Shawarma
+ * supply.
  */
-export const ENDEAVOR_RECORD_SCHEMA = 4;
+export const ENDEAVOR_RECORD_SCHEMA = 5;
 
 /**
  * The version of the mode's own data (tiers, packages, the pool). Stored so a later build can tell a run written
@@ -35,10 +36,16 @@ export type AgentId = "A1" | "A2";
 
 /**
  * Where an Agent's copy of a card came from. A pool Asset names the bucket it was taken from; a package card was dealt
- * with the starter package, so no bucket ever held it and it must never be returned to one. Loot and clearance join this
- * union in later milestones.
+ * with the starter package, so no bucket ever held it and it must never be returned to one. A looted card came out of a
+ * pool bucket as a Loot Drop's pick (and does return to one if sold); a Shawarma copy is the special reward card, which
+ * no bucket holds. Clearance joins this union in a later milestone.
  */
-export type AssetSource = "package" | "pool";
+export type AssetSource = "package" | "pool" | "loot" | "shawarma";
+
+/**
+ * What one Loot Drop's D6 came to (printed p. 5): nothing, a Tier-C Basic card, a Tier B/A/S card roll, or Shawarma.
+ */
+export type RewardType = "nothing" | "tier-c-basic" | "tier-b-roll" | "tier-a-roll" | "tier-s-roll" | "shawarma";
 
 /**
  * One Asset an Agent owns. Its identity is the pair `(cardId, cardTier, source)`: the same card may sit in two Card Tiers
@@ -98,10 +105,15 @@ export interface Shop {
   readonly spaces: Readonly<Record<ShopTier, ShopSpace>>;
 }
 
-/** What both Agents share: the pool, the shop, and the one seeded random stream every mode roll comes from. */
+/** What both Agents share: the pool, the shop, the Shawarma supply and the one seeded random stream every mode roll comes from. */
 export interface EndeavorShared {
   readonly assetPool: AssetPool;
   readonly shop: Shop;
+  /**
+   * Copies of Shawarma left for the whole run (ticket 06). Finite and outside the Asset Pool; a result that rolls
+   * Shawarma once it is empty pays XP Compensation instead (printed p. 5).
+   */
+  readonly shawarma: number;
   /** The engine's mulberry32 state: same run plus same state, the same shop and the same rolls. */
   readonly rng: RngState;
   /** Append-only, one entry per draw. */
@@ -140,21 +152,93 @@ export interface LaunchDetail {
   readonly seed: number;
 }
 
-/** One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, or a launch. A roll
- * is a draw; an event is a decision. Both live beside each other so a provenance screen can read the run in order. */
+/**
+ * One Loot Drop of a settlement draft: what it rolled and how far it has been resolved.
+ *
+ * A drop is resolved by a card (`pick`), by the special Shawarma copy (`shawarma`), by XP Compensation
+ * (`compensation`), or by `nothing`. A Tier B/A/S roll whose Aspect Roll came up 6 waits as `state: "aspect"` until the
+ * Agent names one; every other card drop is `state: "card"`, waiting for the Agent to pick from its bucket.
+ */
+export interface SettlementDrop {
+  /** 1..6, in draw order: Agent 1's three in printed Loot Tier order, then Agent 2's. */
+  readonly n: number;
+  readonly agent: AgentId;
+  readonly lootTier: LootTier;
+  /** The Reward Table's die. */
+  readonly d6: number;
+  readonly reward: RewardType;
+  /** The Aspect Roll's die, absent for a Tier-C Basic card and `nothing`. */
+  readonly aspectRoll?: number;
+  /** The Aspect it named, absent while a rolled 6 waits for the Agent. */
+  readonly aspect?: PoolAspect;
+  readonly state: "aspect" | "card" | "resolved";
+  /** Resolved by a card: the copy the Agent picks, out of the bucket's Card Tier. */
+  readonly pick?: OwnedAsset;
+  /** Resolved as a Shawarma copy (source `"shawarma"`). */
+  readonly shawarma?: true;
+  /** Resolved as XP instead of a card (50 for a Tier-C Basic reward, 100 otherwise). */
+  readonly compensation?: number;
+  /** The Card Tier the reward named, so a line can say the chain fell from it. */
+  readonly rewardTier?: CardTier;
+  /** The Card Tier the drop actually drew from, once it has a card. */
+  readonly bucketTier?: CardTier;
+}
+
+/**
+ * The worked-out, unapplied result of one finished Encounter: a Settlement draft. It lives on the run, so it survives a
+ * reload, and nothing is awarded until `commitSettlement` applies it.
+ */
+export interface EndeavorSettlement {
+  /** The launched attempt's node id; the run has exactly one draft at a time. */
+  readonly nodeId: string;
+  readonly attempt: EndeavorAttempt;
+  readonly outcome: "win";
+  /** The engine's own reason, e.g. "villainDefeated". */
+  readonly reason: string;
+  /** ISO 8601, supplied by the caller. */
+  readonly settledAt: string;
+  /** The DZ row's XP, awarded to each Agent. */
+  readonly dzXp: number;
+  /** The six drops, in draw order. */
+  readonly drops: readonly SettlementDrop[];
+  /** The roll-log range the draft drew, 1-based and inclusive; null when it drew nothing. */
+  readonly rolls: { readonly from: number; readonly to: number } | null;
+}
+
+/** What a settlement awarded, kept on its `settle` event so the run's history is the provenance record. */
+export interface SettlementDetail {
+  readonly nodeId: string;
+  readonly reality: number;
+  readonly dz: number;
+  readonly attempt: number;
+  readonly scenarioId: string;
+  readonly difficulty: EndeavorDifficulty;
+  readonly seed: number;
+  /** What each Agent gained: the row's XP plus their own compensation. */
+  readonly xp: Readonly<Record<AgentId, number>>;
+  /** Every Asset each Agent gained: looted picks and Shawarma copies. */
+  readonly cards: Readonly<Record<AgentId, readonly OwnedAsset[]>>;
+  /** Shawarma copies awarded, both Agents together. */
+  readonly shawarma: number;
+  readonly rolls: { readonly from: number; readonly to: number } | null;
+}
+
+/** One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, a launch, or a
+ * settled Encounter. A roll is a draw; an event is a decision. Both live beside each other so a provenance screen can
+ * read the run in order. */
 export interface RunEvent {
   /** 1-based position in the run's event log. */
   readonly n: number;
   /** ISO 8601, supplied by the caller: the package never reads a clock. */
   readonly at: string;
-  readonly kind: "purchase" | "equip" | "unequip" | "launch";
-  /** Which Agent the event belongs to; `"shared"` for a decision about the run itself (a launch). */
+  readonly kind: "purchase" | "equip" | "unequip" | "launch" | "settle";
+  /** Which Agent the event belongs to; `"shared"` for a decision about the run itself (a launch or a settlement). */
   readonly agent: AgentId | "shared";
   /** One line a history or provenance screen can show as it stands. */
   readonly result: string;
   /** Machine-readable detail: the bucket key and cost for a purchase, the card and its source for a move, the Encounter
-   * for a launch. */
-  readonly detail: PurchaseDetail | MoveDetail | LaunchDetail;
+   * for a launch, what each Agent gained for a settlement. */
+  readonly detail: PurchaseDetail | MoveDetail | LaunchDetail | SettlementDetail;
 }
 
 /**
@@ -215,4 +299,9 @@ export interface EndeavorRun {
   readonly history: readonly RunEvent[];
   /** The Encounter this run is waiting on, or null before the first launch and after a settlement (ticket 06). */
   readonly activeAttempt: EndeavorAttempt | null;
+  /**
+   * The Settlement draft of a finished Encounter: worked out, persisted, awarding nothing. While it exists the run
+   * cannot shop or launch; its own Aftermath resolves it and `commitSettlement` clears it (ticket 06).
+   */
+  readonly pendingSettlement: EndeavorSettlement | null;
 }

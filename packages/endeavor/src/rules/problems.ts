@@ -60,5 +60,30 @@ export type LaunchProblemCode =
   | "modular_mismatch"
   /** More than two sets were named as reward sets (the rulebook's "up to 2 sets max"). */
   | "too_many_reward_sets"
+  /** A settlement draft exists: the run must settle its Aftermath before another Encounter can launch. */
+  | "settlement_pending"
   /** A seat's deck is illegal to the engine even with its off-Aspect copies granted. */
   | "deck_illegal";
+
+/** Why a settlement step was refused. */
+export type SettlementProblemCode =
+  /** The run has no launched Encounter to settle. */
+  | "no_active_attempt"
+  /** The run is waiting on a different Encounter than the one the game names. */
+  | "attempt_mismatch"
+  /** The run holds a Settlement draft for a different Encounter. */
+  | "draft_mismatch"
+  /** No drop numbered `n` exists in the draft. */
+  | "unknown_drop"
+  /** A drop was addressed before the earlier unresolved one had been resolved. */
+  | "out_of_order"
+  /** The drop already resolved (or was never a card) and is not waiting for an Aspect. */
+  | "drop_not_waiting_for_aspect"
+  /** The drop is not waiting for a card (its Aspect is still unknown, or it is resolved). */
+  | "drop_not_waiting_for_card"
+  /** The named Aspect is not one of the pool's five. */
+  | "invalid_aspect"
+  /** The card is not in the drop's open bucket, or its copies are already spent by this draft. */
+  | "card_not_available"
+  /** At least one drop is still unresolved. */
+  | "drops_unresolved";

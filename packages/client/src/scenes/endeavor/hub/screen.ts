@@ -138,7 +138,7 @@ export function startEndeavorHubScreen(
 
   /** The only place the shop's dice are rolled: a confirmed Restock, one package call, then the conditional save. */
   const restock = (): void => {
-    if (!state.run) return;
+    if (!state.run || state.run.pendingSettlement) return;
     void commit(restockShop(state.run));
   };
 
@@ -148,7 +148,7 @@ export function startEndeavorHubScreen(
    */
   const buy = (): void => {
     const tier = state.buyingTier;
-    if (!state.run || tier === null) return;
+    if (!state.run || tier === null || state.run.pendingSettlement) return;
     const outcome = buyOffer(state.run, {
       agent: state.buyer[tier],
       tier,
@@ -195,7 +195,11 @@ export function startEndeavorHubScreen(
       case "decks":
         return void go(SCENES.endeavorDeck, { runId: data.runId });
       case "map":
+        // A pending draft must be settled first; the page hides the action, and a stale press gets nothing.
+        if (state.run?.pendingSettlement) return;
         return void go(SCENES.endeavorMap, { runId: data.runId });
+      case "show-aftermath":
+        return void go(SCENES.endeavorAftermath, { runId: data.runId });
       case "delete-run":
         state.confirmingDelete = true;
         state.error = null;
@@ -208,7 +212,7 @@ export function startEndeavorHubScreen(
       case "confirm-delete":
         return void remove();
       case "restock":
-        if (state.confirmingDelete) return;
+        if (state.confirmingDelete || state.run?.pendingSettlement) return;
         state.confirmingRestock = true;
         state.error = null;
         host.draw();
@@ -221,7 +225,7 @@ export function startEndeavorHubScreen(
         return restock();
       case "choose-aspect": {
         // Only a space that rolled a 6 is waiting for an answer; any other space has nothing to choose.
-        if (state.confirmingDelete) return;
+        if (state.confirmingDelete || state.run?.pendingSettlement) return;
         const space = state.shop?.spaces.find((candidate) => candidate.tier === detail.tier);
         if (!space || space.state !== "unresolved") return;
         state.choosingTier = detail.tier;
@@ -238,7 +242,7 @@ export function startEndeavorHubScreen(
         return;
       case "buy": {
         // Only a space holding an offer can be bought; the page only draws the action there, but a stale press must not ask.
-        if (state.confirmingDelete) return;
+        if (state.confirmingDelete || state.run?.pendingSettlement) return;
         const space = state.shop?.spaces.find((candidate) => candidate.tier === detail.tier);
         if (!space || space.state !== "offered") return;
         state.buyingTier = detail.tier;

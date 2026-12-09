@@ -3,9 +3,14 @@
  * Helicarrier's tier, cost and state words. The run record is the authority for all of it; nothing here decides a rule.
  */
 import type { DeckContents } from "@mc/content";
-import type { ShopSpace, ShopTier } from "@mc/endeavor";
+import type { AgentId, ShopSpace, ShopTier } from "@mc/endeavor";
 import { t } from "../i18n/translate.js";
 import { formatCount } from "./number-format.js";
+
+/** "Agent 1" / "Agent 2", the label every Endeavor screen uses for a seat. */
+export function currentAgentLabelOf(agent: AgentId): string {
+  return t("endeavor.suitUp.agent", { number: agent === "A1" ? 1 : 2 });
+}
 
 /** The number of cards in a deck: every line's quantity, added up (the identity card is not part of it). */
 export function deckSizeOf(deck: DeckContents): number {

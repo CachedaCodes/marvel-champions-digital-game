@@ -86,6 +86,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
     ],
     restock: { label: "Restock", glyph: null },
   },
+  settlement: null,
   confirmRestock: null,
   confirmBuy: null,
   choice: null,
@@ -123,6 +124,33 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Choose the Aspect");
     // Back, the waiting space's own action, then the action bar's three.
     expect(ordered(el)).toEqual(["back", "choose-aspect:S", "map", "decks", "restock", "delete-run"]);
+  });
+
+  it("gives a pending draft the shop's place and raises the way to its Aftermath", async () => {
+    const el = await mount("mc-endeavor-hub-page", {
+      model: model({
+        shop: null,
+        map: null,
+        settlement: {
+          heading: "Encounter to settle",
+          encounter: "Breakout",
+          line: "Reality 01 · DZ-1 · Attempt 1",
+          label: "Show the Aftermath",
+        },
+      }),
+    });
+    const words = wordsOf(el);
+    expect(words).toContain("Encounter to settle");
+    expect(words).toContain("Breakout");
+    expect(words).toContain("Reality 01 · DZ-1 · Attempt 1");
+    expect(words).toContain("Show the Aftermath");
+    expect(words).not.toContain("Helicarrier shop");
+    expect(ordered(el)).toEqual(["back", "show-aftermath", "decks", "delete-run"]);
+
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='show-aftermath']")[0]!.click();
+    expect(seen).toEqual([{ type: "show-aftermath" }]);
   });
 
   it("carries the offered card's id on its face, so the desktop hover opens the card", async () => {

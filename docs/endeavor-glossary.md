@@ -136,7 +136,10 @@ R&D); one D6 per space decides the offered Aspect; a 6 leaves the space to the A
 4 Aggression, 5 Justice, 6 the Agent's choice.
 
 **Loot Drop** — A rolled reward: a D6 against the Reward Table for its Loot Tier, then an Aspect Roll, then
-the Agent picks a card of that Card Tier and Aspect from the pool.
+the Agent picks a card of that Card Tier and Aspect from the pool. A rolled "nothing" is a real result and pays
+nothing. When the bucket is empty the drop falls one Card Tier down at the same Aspect; when the whole chain is
+empty it pays **XP Compensation** instead. A drop is never declined: the only choices are the rolled 6's Aspect and
+which card to take.
 _Avoid_: loot box, chest, "botín".
 
 **Loot Tier** — L-1 … L-8: how good a drop is. Chosen by what granted it (a Drop Zone row, a modular set
@@ -146,7 +149,9 @@ tier, a minion's health, a loss).
 
 **Reward Type** — `nothing`, a Tier-C Basic card, a Tier B/A/S roll, or Shawarma.
 
-**Pending Drop** — A Loot Drop granted by an event but not yet rolled; held by the Agent until rolled.
+**Pending Drop** — A Loot Drop granted by an event but not yet resolved; the Agent holds it until it is. The Aftermath
+resolves its own drops before the run moves on, so no drop is left behind there.
+_Avoid_: unrolled drop, owed loot.
 
 **XP Compensation** — The fallback when the rewarded tier and every tier below it is empty: 100 XP, or 50 XP
 if the reward was a Tier-C Basic card.
@@ -180,9 +185,9 @@ and the top ranks granting a Mastery Unit.
 its cause. It is the run's audit trail and what makes a settlement inspectable. Two records compose it: the
 **Roll** log for draws, and the **Run event** log for what was decided.
 
-**Run event** — One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, or
-(from ticket 05) an Encounter being launched. It carries its sequence, when it happened, which Agent (`"shared"` for a
-launch) and what changed.
+**Run event** — One thing that happened to a run and changed it: a purchase, an Asset entering or leaving a deck, an
+Encounter being launched, or a finished Encounter being settled. It carries its sequence, when it happened, which
+Agent (`"shared"` for a launch or a settlement) and what changed.
 _Avoid_: action, command, transaction.
 
 **Roll** — One draw from the run's seeded RNG, recorded with its purpose and result. A run's rolls are
@@ -191,3 +196,18 @@ replayable; a roll is never re-made silently.
 **Settlement line** — One awarded line after an Encounter (a Drop Zone row, a minion's drop, a side scheme's
 XP, a loss compensation), carrying the source that produced it. The provenance screen shows these; nothing
 is awarded without one.
+
+**Settlement draft** — What a finished Encounter has earned, worked out but not yet applied: the Drop Zone row, one
+line per Loot Drop with its rolls, and the picks made so far. The run holds it, so it survives a reload; nothing is
+awarded while it exists.
+_Avoid_: pending settlement, uncommitted rewards.
+
+**Settlement** — Applying a **Settlement draft** to the run: both Agents' XP, the Assets won, the copies taken out of
+the Asset Pool, the Shawarma supply and one **Run event**. It happens once, and only a draft whose every line is
+resolved can be applied.
+_Avoid_: claim, finalize.
+
+**Aftermath** — The screen after an Endeavor Encounter, where the **Settlement draft** is shown with its
+**Settlement lines** and resolved. Leaving it settles the run. It is not the box campaigns' Aftermath scene, which
+belongs to their own story.
+_Avoid_: debrief, results screen.

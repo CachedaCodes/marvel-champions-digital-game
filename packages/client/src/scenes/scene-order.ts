@@ -44,6 +44,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.endeavorHub,
   SCENES.endeavorDeck,
   SCENES.endeavorMap,
+  SCENES.endeavorAftermath,
   SCENES.extras,
   SCENES.extrasReader,
   SCENES.sideStoryReader,

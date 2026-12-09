@@ -72,6 +72,37 @@ function aRun(spaces?: Shop["spaces"], xp = 0): EndeavorRun {
   return spaces ? { ...run, shared: { ...run.shared, shop: { spaces } } } : run;
 }
 
+/** A run holding a Settlement draft, the way Game over leaves it after a victory. */
+function aPendingRun(): EndeavorRun {
+  const run = aRun();
+  const attempt = {
+    nodeId: "run-1/R-01/DZ-1/1",
+    reality: 1,
+    dz: 1,
+    attempt: 1,
+    scenarioId: "breakout",
+    difficulty: "standard" as const,
+    modularSetIds: [],
+    rewardModularSetIds: [],
+    seed: 7,
+    launchedAt: "2026-12-08T12:00:00.000Z",
+  };
+  return {
+    ...run,
+    activeAttempt: attempt,
+    pendingSettlement: {
+      nodeId: attempt.nodeId,
+      attempt,
+      outcome: "win",
+      reason: "villainDefeated",
+      settledAt: "2026-12-08T13:00:00.000Z",
+      dzXp: 200,
+      drops: [],
+      rolls: null,
+    },
+  };
+}
+
 /** A Basic card neither package deals, so a purchase is the only copy of its title the deck could hold. */
 const SPARE = ASSET_POOL_ENTRIES.find(
   (entry) =>
@@ -323,5 +354,25 @@ describe("the Helicarrier screen", () => {
     press({ type: "decks" });
     await flush();
     expect(h.requests).toEqual([{ key: "EndeavorDeck", data: { runId: "run-1" } }]);
+  });
+
+  it("gives a pending draft the shop's place, refuses the shop and the map, and opens its Aftermath", async () => {
+    h.loaded = deepFreeze(aPendingRun());
+    const { model, press } = open();
+    await flush();
+    expect(model().settlement?.encounter).toBe("Breakout");
+    expect(model().shop).toBeNull();
+    expect(model().map).toBeNull();
+
+    press({ type: "map" });
+    press({ type: "restock" });
+    await flush();
+    expect(h.requests).toEqual([]);
+    expect(model().confirmRestock).toBeNull();
+    expect(h.saves).toEqual([]);
+
+    press({ type: "show-aftermath" });
+    await flush();
+    expect(h.requests).toEqual([{ key: "EndeavorAftermath", data: { runId: "run-1" } }]);
   });
 });

@@ -37,6 +37,36 @@ function withShop(spaces: Shop["spaces"]): EndeavorRun {
   return { ...RUN, shared: { ...RUN.shared, shop: { spaces } } };
 }
 
+/** The fixture run holding a Settlement draft, the way Game over leaves it after a victory. */
+function withPendingSettlement(): EndeavorRun {
+  const attempt = {
+    nodeId: "run-1/R-01/DZ-1/1",
+    reality: 1,
+    dz: 1,
+    attempt: 1,
+    scenarioId: "breakout",
+    difficulty: "standard" as const,
+    modularSetIds: [],
+    rewardModularSetIds: [],
+    seed: 7,
+    launchedAt: "2026-12-08T12:00:00.000Z",
+  };
+  return {
+    ...RUN,
+    activeAttempt: attempt,
+    pendingSettlement: {
+      nodeId: attempt.nodeId,
+      attempt,
+      outcome: "win",
+      reason: "villainDefeated",
+      settledAt: "2026-12-08T13:00:00.000Z",
+      dzXp: 200,
+      drops: [],
+      rolls: null,
+    },
+  };
+}
+
 const OFFERED_AND_WAITING = withShop({
   B: { tier: "B", state: "unresolved" },
   A: { tier: "A", state: "offered", aspect: "protection", cardId: cardId("01080"), cardTier: "S" },
@@ -156,6 +186,22 @@ describe("the Helicarrier page model", () => {
     expect(model.runName).toBe("");
     expect(model.agents).toEqual([]);
     expect(model.shop).toBeNull();
+  });
+
+  it("gives a pending Settlement draft the shop's and the map's place, with the way to its Aftermath", () => {
+    const run = withPendingSettlement();
+    const model = modelOf(state(run));
+    expect(model.shop).toBeNull();
+    expect(model.map).toBeNull();
+    expect(model.settlement).toEqual({
+      heading: "Encounter to settle",
+      encounter: "Breakout",
+      line: "Reality 01 · DZ-1 · Attempt 1",
+      label: "Show the Aftermath",
+    });
+    // The deck screen and Delete run stay reachable: only shopping and launching wait for the settlement.
+    expect(model.decks).not.toBeNull();
+    expect(model.deleteRun).not.toBeNull();
   });
 });
 

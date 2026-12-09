@@ -30,3 +30,8 @@ export interface EndeavorDeckData {
 export interface EndeavorMapData {
   readonly runId: string;
 }
+
+/** `/endeavor/aftermath`. The run whose Settlement draft is resolved and committed. */
+export interface EndeavorAftermathData {
+  readonly runId: string;
+}

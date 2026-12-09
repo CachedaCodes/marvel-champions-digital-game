@@ -22,7 +22,6 @@ import type { RngState } from "@mc/engine";
 import {
   ASSET_POOL_ENTRIES,
   POOL_ASPECTS,
-  type CardTier,
   type BucketKey,
   type PoolAspect,
   type PoolEntry,
@@ -30,6 +29,7 @@ import {
 import type { AgentId, EndeavorAgent, EndeavorRun, Roll, Shop, ShopSpace, ShopTier } from "../run/types.js";
 import { bucketKeyOf, bucketSupply, eligibleEntries, supplyOf, takeFromBucketKey, type AssetPool } from "./pool.js";
 import type { BuyProblemCode, EndeavorProblem } from "./problems.js";
+import { fallbackChainOf } from "./loot.js";
 import { withEvent } from "./events.js";
 import { drawDie, drawPosition, withRoll } from "./rolls.js";
 
@@ -58,17 +58,6 @@ const ASPECT_LABEL: Readonly<Record<PoolAspect, string>> = {
   aggression: "Aggression",
   justice: "Justice",
 };
-
-/** The tiers an offer falls through when its own bucket has no copies left. */
-const FALLBACK_CHAIN: Readonly<Record<CardTier, readonly CardTier[]>> = {
-  C: ["C"],
-  B: ["B", "C"],
-  A: ["A", "B", "C"],
-  S: ["S", "A", "B", "C"],
-};
-
-/** The Card Tiers an offer at `tier` may draw from, in the order it tries them. */
-export const fallbackChainOf = (tier: CardTier): readonly CardTier[] => FALLBACK_CHAIN[tier];
 
 /** A shop with three spaces, none restocked yet: what a new run starts with. */
 export const unrestockedShop = (): Shop => ({

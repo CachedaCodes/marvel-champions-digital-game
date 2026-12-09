@@ -6,7 +6,6 @@
  * launch happens in `screen.ts`, which draws the seed and saves the run. The map's launch button is dimmed by the
  * package's own `launchCheck`, so the page and the rule cannot disagree.
  */
-import type { Scenario } from "@mc/content";
 import {
   DROP_ZONES,
   ENCOUNTER_MODULAR_SETS,
@@ -20,13 +19,14 @@ import {
   type EndeavorLaunchChoice,
   type EndeavorRun,
 } from "@mc/endeavor";
-import { POOL_ENCOUNTER_SETS, POOL_SCENARIOS } from "../../../content/pool.js";
+import { POOL_ENCOUNTER_SETS } from "../../../content/pool.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
   dzLabelOf,
   dzRewardLabelOf,
+  encounterNameOf,
   endeavorDifficultyLabelOf,
   influenceTierLabelOf,
   modularTierLabelOf,
@@ -79,11 +79,6 @@ export function mapStateFor(): EndeavorMapScreenState {
   };
 }
 
-/** The scenario record behind an id, or undefined when this build's pool does not hold it. */
-function scenarioOf(id: string): Scenario | undefined {
-  return POOL_SCENARIOS.find((scenario) => (scenario.id as string) === id);
-}
-
 /** The sets the scenario brings, in its printed order: what is in play for that encounter. */
 export function modularSetIdsOf(scenarioId: string | null): readonly string[] {
   if (scenarioId === null) return [];
@@ -107,11 +102,6 @@ export function launchChoiceOf(state: EndeavorMapScreenState): EndeavorLaunchCho
     modularSetIds: modularSetIdsOf(state.encounterId),
     rewardModularSetIds: state.rewardSetIds,
   };
-}
-
-/** The scenario's display name, never blank even when the pool cannot name the id. */
-export function encounterNameOf(scenarioId: string): string {
-  return scenarioOf(scenarioId)?.name ?? scenarioId;
 }
 
 /** A set's display name from the app's encounter-set pool, never blank. */

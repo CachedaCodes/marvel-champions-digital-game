@@ -1,0 +1,187 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import {
+  emptyAssetPool,
+  entriesOfBucket,
+  launchEncounter,
+  printedAssetPool,
+  suitUp,
+  tierCHeroesOf,
+  type EndeavorRun,
+  type EndeavorSettlement,
+  type SettlementDrop,
+} from "@mc/endeavor";
+import { PictureLeases } from "../../../dom/picture-leases.js";
+import { campaignFrameOf } from "../../../view/campaign-frame.js";
+import { encounterNameOf } from "../../../view/endeavor-map-model.js";
+import { aftermathPageModelOf, aftermathStateFor, type EndeavorAftermathState } from "./page-model.js";
+
+const ROSTER = tierCHeroesOf();
+const NOW = "2026-12-09T10:00:00.000Z";
+
+function launchedRun(): EndeavorRun {
+  const built = suitUp({
+    agents: [
+      { hero: ROSTER[0]!.id, aspect: "aggression" },
+      { hero: ROSTER[1]!.id, aspect: "protection" },
+    ],
+    seed: 4242,
+    now: NOW,
+    id: "run-1",
+    writeId: "write-1",
+  });
+  if (!built.ok) throw new Error(built.problems.join(" "));
+  const launched = launchEncounter(
+    built.run,
+    { reality: 1, dz: 1, scenarioId: "breakout", modularSetIds: [], rewardModularSetIds: [] },
+    NOW,
+  );
+  if (!launched.ok) throw new Error(launched.problems.map((problem) => problem.message).join(" "));
+  return launched.run;
+}
+
+function drop(
+  n: number,
+  agent: "A1" | "A2",
+  lootTier: SettlementDrop["lootTier"],
+  reward: SettlementDrop["reward"],
+  over: Partial<SettlementDrop> = {},
+): SettlementDrop {
+  return { n, agent, lootTier, d6: 1, reward, state: "card", ...over };
+}
+
+function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[], pool = printedAssetPool()): EndeavorRun {
+  const attempt = run.activeAttempt!;
+  const draft: EndeavorSettlement = {
+    nodeId: attempt.nodeId,
+    attempt,
+    outcome: "win",
+    reason: "villainDefeated",
+    settledAt: NOW,
+    dzXp: 200,
+    drops,
+    rolls: { from: 1, to: 4 },
+  };
+  return { ...run, pendingSettlement: draft, shared: { ...run.shared, assetPool: pool } };
+}
+
+function state(run: EndeavorRun | null, over: Partial<EndeavorAftermathState> = {}): EndeavorAftermathState {
+  return { ...aftermathStateFor(), run, loading: false, ...over };
+}
+
+const modelOf = (s: EndeavorAftermathState) =>
+  aftermathPageModelOf({
+    frame: campaignFrameOf({ width: 1440, height: 900 }),
+    state: s,
+    leases: new PictureLeases(),
+    glyph: null,
+  });
+
+const ENTRY = entriesOfBucket("C", "basic")[0]!;
+
+const DRAFT = [
+  drop(1, "A1", "L-2", "tier-c-basic", {
+    state: "resolved",
+    aspect: "basic",
+    rewardTier: "C",
+    pick: { cardId: ENTRY.cardId, cardTier: "C", source: "loot" },
+  }),
+  drop(2, "A1", "L-1", "nothing", { state: "resolved" }),
+  drop(3, "A1", "L-6", "tier-a-roll", { state: "aspect", aspectRoll: 6, rewardTier: "A" }),
+  drop(4, "A2", "L-2", "tier-b-roll", { state: "card", aspect: "basic", rewardTier: "B" }),
+  drop(5, "A2", "L-1", "tier-c-basic", { state: "resolved", compensation: 50 }),
+  drop(6, "A2", "L-7", "shawarma", { state: "resolved", shawarma: true }),
+] as const;
+
+describe("the Aftermath page model", () => {
+  it("names the Encounter, both Agents' XP, the lines and the six drops", () => {
+    const run = withDraft(launchedRun(), [...DRAFT]);
+    const model = modelOf(state(run));
+    expect(model.encounter.name).toBe(encounterNameOf("breakout"));
+    expect(model.encounter.line).toBe("Reality 01 · DZ-1 · Attempt 1");
+    expect(model.encounter.difficulty).toBe("Standard");
+    expect(model.encounter.rolls).toBe("Rolls 1-4");
+    expect(model.agents.map((agent) => agent.title)).toEqual(["Agent 1", "Agent 2"]);
+    expect(model.agents[0]!.xp).toBe("0 XP → 200 XP (+200)");
+    expect(model.agents[1]!.xp).toBe("0 XP → 250 XP (+250)");
+    expect(model.progress).toBe("4 of 6 drops resolved");
+    expect(model.drops).toHaveLength(6);
+    expect(model.lines.map((line) => line.source)).toEqual(["dz", "dz", "loot", "nothing", "compensation", "shawarma"]);
+    expect(model.lines[0]).toMatchObject({ agent: "Agent 1", amount: "+200 XP" });
+    expect(model.lines[2]!.description).toContain(ENTRY.printedName);
+    expect(model.lines[4]!.description).toBe("50 XP compensation");
+  });
+
+  it("marks only the next unresolved drop as the one to answer", () => {
+    const run = withDraft(launchedRun(), [...DRAFT]);
+    const model = modelOf(state(run));
+    expect(model.drops.filter((entry) => entry.current).map((entry) => entry.n)).toEqual([3]);
+    expect(model.drops[2]!.aspects?.map((aspect) => aspect.id)).toEqual([
+      "basic",
+      "protection",
+      "leadership",
+      "aggression",
+      "justice",
+    ]);
+    expect(model.drops[3]!.aspects).toBeNull();
+    expect(model.drops[0]!.outcome).toContain(ENTRY.printedName);
+    expect(model.drops[5]!.outcome).toBe("Shawarma");
+  });
+
+  it("offers the current card drop's bucket with the copies this draft may still draw", () => {
+    // Drop 3 resolved first, so drop 4 is the current card drop.
+    const resolved = DRAFT.map((entry) =>
+      entry.n === 3 ? { ...entry, state: "resolved" as const, aspect: "justice" as const, compensation: 100 } : entry,
+    );
+    const run = withDraft(launchedRun(), resolved);
+    const model = modelOf(state(run));
+    const bucket = model.drops[3]!.bucket!;
+    expect(bucket.heading).toBe("Choose a card from Basic Tier B");
+    expect(bucket.cards.length).toBeGreaterThan(0);
+    for (const card of bucket.cards) expect(card.remaining).toBeGreaterThan(0);
+  });
+
+  it("advertises compensation when the current drop's whole chain is empty", () => {
+    const resolved = DRAFT.map((entry) =>
+      entry.n === 3 ? { ...entry, state: "resolved" as const, aspect: "justice" as const, compensation: 100 } : entry,
+    );
+    const run = withDraft(launchedRun(), resolved, emptyAssetPool());
+    const model = modelOf(state(run));
+    expect(model.drops[3]!.bucket).toBeNull();
+    expect(model.drops[3]!.emptyChain).toBe("The chain is empty: this drop pays 100 XP compensation.");
+    // Nothing left to choose for that drop, so the exit may resolve it as it commits.
+    expect(model.leave.enabled).toBe(true);
+  });
+
+  it("opens the exit only once every drop is resolved, and says why otherwise", () => {
+    const run = withDraft(launchedRun(), [...DRAFT]);
+    const blocked = modelOf(state(run));
+    expect(blocked.leave.enabled).toBe(false);
+    expect(blocked.leave.reason).toBe("Resolve every drop first.");
+
+    const allResolved = DRAFT.map((entry) => ({
+      ...entry,
+      state: "resolved" as const,
+      ...(entry.state === "card" || entry.state === "aspect" ? { aspect: "basic" as const, compensation: 50 } : {}),
+    }));
+    const open = modelOf(state(withDraft(launchedRun(), allResolved)));
+    expect(open.leave.enabled).toBe(true);
+    expect(open.leave.reason).toBeNull();
+  });
+
+  it("says there is no settlement when the run holds no draft, and never draws one", () => {
+    const run = { ...launchedRun(), activeAttempt: null, pendingSettlement: null };
+    const model = modelOf(state(run, { failure: "settled" }));
+    expect(model.failed?.message).toBe("This run has no settlement waiting.");
+    expect(model.drops).toEqual([]);
+    expect(model.lines).toEqual([]);
+    expect(model.agents).toEqual([]);
+  });
+
+  it("shows a loading page with no encounter", () => {
+    const model = modelOf({ ...aftermathStateFor(), run: null });
+    expect(model.loading).toBe(true);
+    expect(model.drops).toEqual([]);
+    expect(model.encounter.name).toBe("");
+  });
+});

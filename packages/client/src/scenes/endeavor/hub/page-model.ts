@@ -22,6 +22,7 @@ import { heroPictureOf } from "../../../dom/hero-picture.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
+import { encounterNameOf } from "../../../view/endeavor-map-model.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
   deckSizeLabelOf,
@@ -234,6 +235,7 @@ export function hubPageModelOf(input: {
 }): EndeavorHubPageModel {
   const { frame, state, leases, glyphs } = input;
   const run = state.run;
+  const pending = run?.pendingSettlement ?? null;
   return {
     phone: frame.phone,
     topBar: {
@@ -246,15 +248,28 @@ export function hubPageModelOf(input: {
     runName: run?.name ?? "",
     agentsHeading: t("endeavor.hub.agents"),
     agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
+    // A pending Settlement draft takes the shop's place: the run cannot buy, restock or launch until it is settled.
     shop:
-      run && state.shop
+      run && state.shop && !pending
         ? shopModelOf(state.shop, run, state.buyer, leases, glyphs.restock, !state.confirmingDelete)
         : null,
+    settlement: pending
+      ? {
+          heading: t("endeavor.hub.settlementHeading"),
+          encounter: encounterNameOf(pending.attempt.scenarioId),
+          line: t("endeavor.hub.settlementLine", {
+            reality: String(pending.attempt.reality).padStart(2, "0"),
+            dz: pending.attempt.dz,
+            attempt: pending.attempt.attempt,
+          }),
+          label: t("endeavor.hub.settlementPending"),
+        }
+      : null,
     confirmRestock: run ? restockConfirmOf(state) : null,
     confirmBuy: run ? buyConfirmOf(state) : null,
     choice: run ? choiceOf(state) : null,
     decks: run ? { label: t("endeavor.hub.decks") } : null,
-    map: run ? { label: t("endeavor.map.mapButton") } : null,
+    map: run && !pending ? { label: t("endeavor.map.mapButton") } : null,
     deleteRun: run ? { label: t("endeavor.hub.deleteRun") } : null,
     confirmingDelete: state.confirmingDelete,
     ask: t("endeavor.hub.ask"),

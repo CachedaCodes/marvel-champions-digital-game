@@ -275,6 +275,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "gameOver.setupMissing": "la configuración de esta partida no está disponible",
   "gameOver.campaignMissing":
     "No se encontró esta campaña: puede que se haya abandonado o que se hayan borrado sus datos.",
+  "gameOver.endeavorSettleFailed": "No se pudo resolver este Encuentro. Inténtalo de nuevo.",
+  "gameOver.endeavorLossPending":
+    "La derrota se resolverá en una entrega posterior. La partida sigue pendiente de este Encuentro.",
   "gameOver.rematchFailed": "no se pudo empezar la revancha",
   "gameOver.meta.round": "Ronda {round}",
   "gameOver.meta.heroes_one": "{count} héroe",

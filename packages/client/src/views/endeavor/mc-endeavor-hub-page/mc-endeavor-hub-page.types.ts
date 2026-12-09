@@ -105,6 +105,18 @@ export interface EndeavorChoiceModel {
   readonly aspects: readonly { readonly id: PoolAspect; readonly label: string }[];
 }
 
+/** The banner a pending Settlement draft puts in the shop's place: what it is, and the one way to it. */
+export interface EndeavorSettlementBannerModel {
+  /** "Encounter to settle". */
+  readonly heading: string;
+  /** The scenario's name. */
+  readonly encounter: string;
+  /** "Reality 01 · DZ-1 · Attempt 1". */
+  readonly line: string;
+  /** "Show the Aftermath". */
+  readonly label: string;
+}
+
 /** Everything the Helicarrier shows. */
 export interface EndeavorHubPageModel {
   readonly phone: boolean;
@@ -113,8 +125,10 @@ export interface EndeavorHubPageModel {
   readonly runName: string;
   readonly agentsHeading: string;
   readonly agents: readonly EndeavorAgentCardModel[];
-  /** The shop as it stands; null until the run is read. */
+  /** The shop as it stands; null until the run is read, and while a Settlement draft is pending. */
   readonly shop: EndeavorShopModel | null;
+  /** The draft waiting to be settled; while it exists the shop and the map give way to it. */
+  readonly settlement: EndeavorSettlementBannerModel | null;
   /** The Restock confirmation while the page is asking; null otherwise. */
   readonly confirmRestock: EndeavorRestockConfirmModel | null;
   /** The Buy confirmation while the page is asking; null otherwise. */
@@ -156,6 +170,7 @@ export type EndeavorHubEvent =
   | { readonly type: "keep-buy" }
   | { readonly type: "confirm-buy" }
   | { readonly type: "decks" }
-  | { readonly type: "map" };
+  | { readonly type: "map" }
+  | { readonly type: "show-aftermath" };
 
 export const ENDEAVOR_HUB_EVENT = "mc-endeavor-hub";

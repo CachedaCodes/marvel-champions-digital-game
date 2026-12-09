@@ -116,6 +116,45 @@ export const McEndeavorHubPageStyles = css`
     line-height: 1.4;
     opacity: 0.7;
   }
+  .settlement {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    max-width: 900px;
+    box-sizing: border-box;
+    padding: 14px 16px;
+    background: var(--mc-fill-parchment);
+    outline: 3px solid var(--mc-fill-cost);
+    outline-offset: -3px;
+  }
+  .settlement-heading {
+    margin: 0;
+    font-weight: 800;
+    font-size: var(--mc-small-9);
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--mc-text-blue);
+  }
+  .settlement-encounter {
+    margin: 0;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 22px;
+    letter-spacing: 0.4px;
+    line-height: 1.15;
+  }
+  .settlement-line {
+    margin: 0 0 8px;
+    font-weight: 700;
+    font-size: 13px;
+    opacity: 0.75;
+  }
+  .settlement mc-button {
+    min-width: 240px;
+    height: 44px;
+    --mc-button-size: 12px;
+  }
   .shop {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

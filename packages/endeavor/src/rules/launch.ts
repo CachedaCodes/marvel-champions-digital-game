@@ -282,6 +282,13 @@ export function launchCheck(
   if (choice.rewardModularSetIds.length > 2) {
     return refuse("too_many_reward_sets", "At most two modular sets pay rewards (the rulebook's 'up to 2 sets max').");
   }
+  // A pending Settlement draft must be resolved at its Aftermath first: otherwise the map route could orphan it.
+  if (run.pendingSettlement !== null) {
+    return refuse(
+      "settlement_pending",
+      `This run still has ${run.pendingSettlement.attempt.scenarioId} to settle. Open its Aftermath first.`,
+    );
+  }
 
   for (const agent of run.agents) {
     const atRunLevel = validateRunDeck(agent, pool);

@@ -192,6 +192,21 @@ export class McEndeavorHubPage extends LitElement {
     </article>`;
   }
 
+  /** A pending Settlement draft: the Encounter still to settle and the one way to its Aftermath. */
+  #settlement(settlement: NonNullable<EndeavorHubPageModel["settlement"]>): TemplateResult {
+    return html`<section class="settlement" aria-label=${settlement.heading}>
+      <p class="settlement-heading">${settlement.heading}</p>
+      <h3 class="settlement-encounter">${settlement.encounter}</h3>
+      <p class="settlement-line">${settlement.line}</p>
+      <mc-button
+        kind="primary"
+        data-stop="show-aftermath"
+        .label=${settlement.label}
+        @mc-press=${() => this.#say({ type: "show-aftermath" })}
+      ></mc-button>
+    </section>`;
+  }
+
   #content(m: EndeavorHubPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -213,6 +228,7 @@ export class McEndeavorHubPage extends LitElement {
           (agent) => this.#agent(agent),
         )}
       </div>
+      ${m.settlement ? this.#settlement(m.settlement) : nothing}
       ${
         m.shop
           ? html`<p class="shop-heading">${m.shop.heading}</p>

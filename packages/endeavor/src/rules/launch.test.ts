@@ -7,6 +7,7 @@ import { suitUp } from "../run/suitUp.js";
 import type { EndeavorAgent, EndeavorRun } from "../run/types.js";
 import { equipAsset } from "./deck.js";
 import { attemptNumberOf, gameDifficultyOf, launchCheck, launchEncounter, nodeIdOf, runForNode } from "./launch.js";
+import { settleEncounter } from "./settlement.js";
 
 const ROSTER = tierCHeroesOf();
 const NOW = "2026-12-09T10:00:00.000Z";
@@ -178,6 +179,21 @@ describe("launchCheck", () => {
         rewardModularSetIds: ["hydra_assault", "weap_master", "legions_of_hydra"],
       }),
     ).toMatchObject({ ok: false, problems: [{ code: "too_many_reward_sets" }] });
+  });
+
+  it("refuses a launch while a Settlement draft is pending", () => {
+    const launched = launchEncounter(aRun(), RHINO, NOW);
+    if (!launched.ok) throw new Error(launched.problems.map((problem) => problem.message).join(" "));
+    const settled = settleEncounter(
+      launched.run,
+      { nodeId: launched.run.activeAttempt!.nodeId, outcome: { result: "win", reason: "villainDefeated" } },
+      NOW,
+    );
+    if (settled.kind !== "win") throw new Error(`expected a draft, got ${settled.kind}`);
+    expect(launchCheck(settled.run, choiceFor(3, "klaw"))).toMatchObject({
+      ok: false,
+      problems: [{ code: "settlement_pending" }],
+    });
   });
 });
 
