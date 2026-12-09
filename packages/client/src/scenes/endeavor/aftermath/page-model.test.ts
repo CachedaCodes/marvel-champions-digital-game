@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
+import { cardId } from "@mc/content";
 import {
   TECH_DISPLAY,
   emptyAssetPool,
@@ -65,6 +66,7 @@ function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[], pool = pr
     drops,
     tech: [],
     unbandedMinions: [],
+    influence: [],
     rolls: { from: 1, to: 4 },
   };
   return { ...run, pendingSettlement: draft, shared: { ...run.shared, assetPool: pool } };
@@ -192,6 +194,48 @@ describe("the Aftermath page model", () => {
   });
 });
 
+describe("a win's influence award", () => {
+  it("words the two choices, the revealed hero, and blocks leaving until each is answered", () => {
+    const run = launchedRun();
+    const attempt = run.activeAttempt!;
+    const draft: EndeavorSettlement = {
+      nodeId: attempt.nodeId,
+      attempt,
+      outcome: "win",
+      reason: "villainDefeated",
+      settledAt: NOW,
+      xp: [
+        { agent: "A1", source: "dz", amount: 200 },
+        { agent: "A2", source: "dz", amount: 200 },
+      ],
+      drops: [],
+      tech: [],
+      unbandedMinions: [],
+      influence: [
+        { agent: "A1", reality: 1, tier: "C", slot: 1, options: ["reveal", "loot"], resolution: null },
+        {
+          agent: "A2",
+          reality: 1,
+          tier: "C",
+          slot: 1,
+          options: ["reveal", "loot"],
+          resolution: { kind: "reveal", identityCardId: cardId("01001a"), deckIndex: 0 },
+        },
+      ],
+      rolls: null,
+    };
+    const model = modelOf(state({ ...run, pendingSettlement: draft }));
+    expect(model.influence).toHaveLength(2);
+    expect(model.influence[0]!.checkbox).toBe("Reality 01 · Tier C · box 1");
+    expect(model.influence[0]!.target).toBe("Reveals a B hero");
+    expect(model.influence[0]!.options.map((option) => option.label)).toEqual(["Reveal a hero", "Take an L-2 drop"]);
+    expect(model.influence[0]!.chosen).toBeNull();
+    expect(model.influence[1]!.chosen).toContain("Spider-Man");
+    expect(model.leave.enabled).toBe(false);
+    expect(model.leave.reason).toContain("Choose a hero or the Loot Drop first.");
+  });
+});
+
 describe("a loss's Aftermath", () => {
   it("words the loss, the side schemes, the minions and the Tech chooser", () => {
     const run = launchedRun();
@@ -222,6 +266,7 @@ describe("a loss's Aftermath", () => {
         { agent: "A2", kind: "upgrade", cardIds: [TECH_DISPLAY[2]!], decision: { kind: "keep" } },
       ],
       unbandedMinions: [{ agent: "A1", cardId: "51034" as never, hp: 1 }],
+      influence: [],
       rolls: { from: 1, to: 2 },
     };
     const model = modelOf(state({ ...run, pendingSettlement: draft }));

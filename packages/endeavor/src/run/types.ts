@@ -7,7 +7,7 @@
 import type { CardId, DeckContents } from "@mc/content";
 import type { RngState } from "@mc/engine";
 import type { BucketKey, CardTier, PoolAspect } from "../data/assetPool.js";
-import type { EndeavorDifficulty, LootTier } from "../data/realities.js";
+import type { EndeavorDifficulty, InfluenceTier, LootTier, RealityNumber } from "../data/realities.js";
 import type { ModularTier } from "../data/modularSets.js";
 import type { AssetPool } from "../rules/pool.js";
 import type { StartingAspect } from "../data/starterPackages.js";
@@ -20,9 +20,10 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * Version 4 (ticket 05) added `activeAttempt`: the launched Encounter the run is waiting on, and the history event that
  * put it there. Version 5 (ticket 06) added the settlement draft (`pendingSettlement`) and the run's finite Shawarma
  * supply. Version 6 (ticket 07) added the held SHIELD Tech card and the loss streak to each Agent, the run's owed
- * debrief, the settlement's own outcome and XP lines, and the `undo` history event.
+ * debrief, the settlement's own outcome and XP lines, and the `undo` history event. Version 7 (ticket 08) added each
+ * Agent's H.E.R.O. document, the shared influence decks and Candidate Pool, and the settlement's influence awards.
  */
-export const ENDEAVOR_RECORD_SCHEMA = 6;
+export const ENDEAVOR_RECORD_SCHEMA = 7;
 
 /**
  * The version of the mode's own data (tiers, packages, the pool). Stored so a later build can tell a run written
@@ -30,8 +31,10 @@ export const ENDEAVOR_RECORD_SCHEMA = 6;
  *
  * Ticket 04 does not move it: the catalogue, the packages and the Hero Tiers are unchanged, and only the record's shape
  * moved (schema 2 → 3). Version "2" is the catalogue ticket 03 stocked, whatever shape the record carrying it has.
+ * Version "3" (ticket 08) changes the mode's data: the Hero Tier table now covers every hero deck, which changes the
+ * influence decks a Suit-Up stocks.
  */
-export const ENDEAVOR_MODE_VERSION = "2";
+export const ENDEAVOR_MODE_VERSION = "3";
 
 /** Which of the two Agents a value belongs to. */
 export type AgentId = "A1" | "A2";
@@ -120,6 +123,10 @@ export interface EndeavorShared {
   readonly rng: RngState;
   /** Append-only, one entry per draw. */
   readonly rolls: readonly Roll[];
+  /** The unrevealed hero decks, one list per tier, in the table's order (ticket 08). */
+  readonly influenceDeck: InfluenceDeck;
+  /** The heroes revealed but not yet recruited, shared by both Agents (ticket 08). */
+  readonly candidates: readonly Candidate[];
 }
 
 /** What a purchase changed: the bucket its copy left, and what it cost. */
@@ -162,7 +169,7 @@ export interface LaunchDetail {
  * Agent names one; every other card drop is `state: "card"`, waiting for the Agent to pick from its bucket.
  */
 export interface SettlementDrop {
-  /** 1..6, in draw order: Agent 1's drops, then Agent 2's. */
+  /** In draw order: Agent 1's drops, then Agent 2's (an influence loot appends after them). */
   readonly n: number;
   readonly agent: AgentId;
   /** Which settlement source paid it (ticket 07); the page words each source differently. */
@@ -194,7 +201,7 @@ export interface SettlementDrop {
 
 /** Where a drop came from. The DZ row and the loss row each pay a flat set of tiers; a minion and a modular set name
  * the card or set that produced theirs. */
-export type DropSource = "dz" | "modular" | "minion" | "loss";
+export type DropSource = "dz" | "modular" | "minion" | "loss" | "influence";
 
 /** One awarded XP line of a settlement draft. The DZ row used to be a bare `dzXp`; every source is a line now, so the
  * Aftermath reads one list and the history keeps the provenance of each number. */
@@ -210,6 +217,83 @@ export interface SettlementXpLine {
   readonly difficulty?: EndeavorDifficulty;
   /** A modular line: the counted sets it summed, highest tier first. */
   readonly modularSets?: readonly { readonly setId: string; readonly tier: ModularTier }[];
+}
+
+/** One cell of an Agent's H.E.R.O. document. Its three checkboxes are derived from the win log, never stored. */
+export interface HeroCell {
+  /** The starting hero written into R-01/Tier C at Suit-Up, or the hero recruited into this cell. */
+  readonly recruit: CardId | null;
+}
+
+/** An Agent's H.E.R.O. document: six Realities × four tiers, one cell each. */
+export type HeroDocument = Readonly<Record<RealityNumber, Readonly<Record<InfluenceTier, HeroCell>>>>;
+
+/** A revealed but unrecruited hero. The Candidate Pool is shared by both Agents. */
+export interface Candidate {
+  readonly identityCardId: CardId;
+  /** The hero's own tier, which is the completed cell's next tier (a Tier-C checkbox reveals a Tier-B hero). */
+  readonly tier: InfluenceTier;
+  readonly revealedBy: AgentId;
+  /** The settle event that earned the checkbox, once committed; null while it is still a draft. */
+  readonly settlement: number | null;
+  /** Where it was revealed, for provenance. */
+  readonly source: { readonly reality: RealityNumber; readonly tier: InfluenceTier; readonly slot: 1 | 2 | 3 };
+}
+
+/** The unrevealed hero decks, one list per tier, in table order. Shared by both Agents. */
+export interface InfluenceDeck {
+  readonly byTier: Readonly<Record<InfluenceTier, readonly CardId[]>>;
+}
+
+/** What an influence checkbox's award may be answered with. */
+export type InfluenceChoice = "reveal" | "loot";
+
+/**
+ * One influence checkbox a win filled, and the choice it earned. It lives on the Settlement draft until the commit; the
+ * choice must be made before the Aftermath can be left, so no award outlives its draft in this slice.
+ */
+export interface InfluenceAward {
+  readonly agent: AgentId;
+  readonly reality: RealityNumber;
+  /** The cell whose checkbox was crossed: the DZ's own tier. */
+  readonly tier: InfluenceTier;
+  readonly slot: 1 | 2 | 3;
+  /** `["reveal"]`, or `["reveal", "loot"]` once a candidate of the target tier exists. */
+  readonly options: readonly InfluenceChoice[];
+  readonly resolution:
+    | {
+        readonly kind: "reveal";
+        readonly identityCardId: CardId;
+        /** Where in the tier deck the hero sat, so undo reinserts it exactly. */
+        readonly deckIndex: number;
+      }
+    | { readonly kind: "loot"; readonly lootTier: LootTier }
+    | null;
+}
+
+/** What an influence choice recorded (a pre-commit choice rides the `settle` event; a post-commit one would be its own). */
+export interface InfluenceDetail {
+  readonly settlement: number;
+  readonly reality: RealityNumber;
+  readonly tier: InfluenceTier;
+  readonly slot: 1 | 2 | 3;
+  readonly choice: InfluenceChoice;
+  readonly identityCardId?: CardId;
+  readonly lootTier?: LootTier;
+}
+
+/** What a recruit wrote: the hero, the completed cell and the cell it went into. */
+export interface RecruitDetail {
+  readonly reality: RealityNumber;
+  readonly completedTier: InfluenceTier;
+  readonly targetTier: InfluenceTier;
+  readonly identityCardId: CardId;
+}
+
+/** What returning a completed cell's unchosen candidates put back into a tier's deck. */
+export interface InfluenceReturnDetail {
+  readonly tier: InfluenceTier;
+  readonly identityCardIds: readonly CardId[];
 }
 
 /**
@@ -235,6 +319,8 @@ export interface EndeavorSettlement {
   /** Credited defeats whose printed health has no Loot band (1). They pay no drop but the Aftermath still names the
    * defeat, because it happened; keeping them apart from `drops` means no fake roll enters the log. */
   readonly unbandedMinions: readonly UnbandedMinion[];
+  /** The influence checkboxes a victory filled, Agent 1 then Agent 2; a loss and a void have none. */
+  readonly influence: readonly InfluenceAward[];
   /** The roll-log range the draft drew, 1-based and inclusive; null when it drew nothing. */
   readonly rolls: { readonly from: number; readonly to: number } | null;
 }
@@ -305,6 +391,8 @@ export interface SettlementDetail {
   readonly techAfter: Readonly<Record<AgentId, HeldTech | null>>;
   /** Each Agent's consecutive-loss count before the commit (`techBefore`'s companion). */
   readonly lossStreakBefore: Readonly<Record<AgentId, number>>;
+  /** The influence checkboxes the win filled and the choice each earned, so undo can reverse a reveal exactly. */
+  readonly influence?: readonly InfluenceAward[];
 }
 
 /** Undoing a settlement: the event it reverses. */
@@ -321,14 +409,22 @@ export interface RunEvent {
   readonly n: number;
   /** ISO 8601, supplied by the caller: the package never reads a clock. */
   readonly at: string;
-  readonly kind: "purchase" | "equip" | "unequip" | "launch" | "settle" | "undo";
+  readonly kind: "purchase" | "equip" | "unequip" | "launch" | "settle" | "undo" | "recruit" | "influence-return";
   /** Which Agent the event belongs to; `"shared"` for a decision about the run itself (a launch or a settlement). */
   readonly agent: AgentId | "shared";
   /** One line a history or provenance screen can show as it stands. */
   readonly result: string;
   /** Machine-readable detail: the bucket key and cost for a purchase, the card and its source for a move, the Encounter
    * for a launch, what each Agent gained for a settlement, which settlement an undo reverses. */
-  readonly detail: PurchaseDetail | MoveDetail | LaunchDetail | SettlementDetail | UndoDetail;
+  readonly detail:
+    | PurchaseDetail
+    | MoveDetail
+    | LaunchDetail
+    | SettlementDetail
+    | InfluenceDetail
+    | RecruitDetail
+    | InfluenceReturnDetail
+    | UndoDetail;
 }
 
 /**
@@ -369,6 +465,8 @@ export interface EndeavorAgent {
   readonly shieldTech: HeldTech | null;
   /** Losses since the last victory: the second consecutive one allows the flip or the swap. */
   readonly lossesInARow: number;
+  /** The Agent's H.E.R.O. document: the starting hero, then every recruit, by Reality and tier (ticket 08). */
+  readonly heroDocument: HeroDocument;
 }
 
 /** One stored Endeavor campaign. */

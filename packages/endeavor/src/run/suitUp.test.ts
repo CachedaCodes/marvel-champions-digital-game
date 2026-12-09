@@ -119,8 +119,8 @@ describe("Suit-Up", () => {
     expect(shared.rng).toEqual({ value: 7, draws: 0 });
     expect(shared.rolls).toEqual([]);
     expect(shared.shawarma).toBe(SHAWARMA_SUPPLY);
-    expect(result.run.schemaVersion).toBe(6);
-    expect(result.run.modeVersion).toBe("2");
+    expect(result.run.schemaVersion).toBe(7);
+    expect(result.run.modeVersion).toBe("3");
     expect(result.run.history).toEqual([]);
     expect(result.run.activeAttempt).toBeNull();
     expect(result.run.pendingSettlement).toBeNull();
@@ -129,6 +129,20 @@ describe("Suit-Up", () => {
       [null, 0],
       [null, 0],
     ]);
+    // Each starting hero is written into R-01/Tier C; every other cell waits for a win and a recruit (ticket 08).
+    expect(result.run.agents.map((agent) => agent.heroDocument[1].C.recruit)).toEqual([
+      cardId("08001a"),
+      cardId("10001a"),
+    ]);
+    expect(result.run.agents[0].heroDocument[1].B.recruit).toBeNull();
+    expect(result.run.agents[0].heroDocument[6].S.recruit).toBeNull();
+    // The shared influence decks hold one hero per deck except the two chosen, in the table's order.
+    expect(result.run.shared.influenceDeck.byTier.C).toHaveLength(12);
+    expect(result.run.shared.influenceDeck.byTier.B).toHaveLength(25);
+    expect(result.run.shared.influenceDeck.byTier.A).toHaveLength(17);
+    expect(result.run.shared.influenceDeck.byTier.S).toHaveLength(15);
+    expect(result.run.shared.influenceDeck.byTier.C).not.toContain(cardId("08001a"));
+    expect(result.run.shared.candidates).toEqual([]);
   });
 
   test("names the run after its two heroes", () => {

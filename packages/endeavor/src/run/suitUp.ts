@@ -12,13 +12,20 @@
 import { PLAYABLE_CARDS, type CardId } from "@mc/content";
 import { createRng, type CardPool } from "@mc/engine";
 import { STARTING_ASPECTS, type StartingAspect } from "../data/starterPackages.js";
-import { heroTierOf } from "../data/heroTiers.js";
+import { heroDecksByTier, heroTierOf } from "../data/heroTiers.js";
+import { emptyHeroDocument } from "../rules/influence.js";
 import { SHAWARMA_SUPPLY } from "../data/shawarma.js";
 import { printedAssetPool } from "../rules/pool.js";
 import { unrestockedShop } from "../rules/shop.js";
 import { startingDeckFor } from "../rules/startingDeck.js";
 import { randomToken } from "./tokens.js";
-import { ENDEAVOR_MODE_VERSION, ENDEAVOR_RECORD_SCHEMA, type EndeavorAgent, type EndeavorRun } from "./types.js";
+import {
+  ENDEAVOR_MODE_VERSION,
+  ENDEAVOR_RECORD_SCHEMA,
+  type EndeavorAgent,
+  type EndeavorRun,
+  type HeroDocument,
+} from "./types.js";
 
 export type { StartingAspect };
 
@@ -54,6 +61,24 @@ export function runNameOf(first: string, second: string, now: string): string {
   return `${first} & ${second} · ${now.slice(0, 10)}`;
 }
 
+/**
+ * The support decks at Suit-Up: every hero deck once, in the table's order, less the two starting heroes (they are in
+ * R-01/Tier C instead). The Hero Lock comment lives on `Candidate`; the deck is one copy of each hero, shared by both
+ * Agents (printed p. 8).
+ */
+function influenceDeckWithout(chosen: readonly CardId[]) {
+  const taken = new Set(chosen.map((cardId_) => String(cardId_)));
+  const byTier = heroDecksByTier();
+  return {
+    byTier: {
+      C: byTier.C.filter((hero) => !taken.has(String(hero))),
+      B: byTier.B.filter((hero) => !taken.has(String(hero))),
+      A: byTier.A.filter((hero) => !taken.has(String(hero))),
+      S: byTier.S.filter((hero) => !taken.has(String(hero))),
+    },
+  };
+}
+
 export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS): SuitUpResult {
   const problems: string[] = [];
   const [first, second] = request.agents;
@@ -82,6 +107,9 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
   const agents: EndeavorAgent[] = request.agents.map((choice, index) => {
     const built = deckResults[index];
     if (!built?.ok) throw new Error("unreachable: a failed deck was already reported");
+    // The starting hero is written into R-01/Tier C; every other cell waits for a win and a recruit.
+    const document = emptyHeroDocument();
+    const heroDocument: HeroDocument = { ...document, 1: { ...document[1], C: { recruit: choice.hero } } };
     return {
       id: index === 0 ? "A1" : "A2",
       identityCardId: choice.hero,
@@ -96,6 +124,7 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
       // No Encounter has been lost: the display holds all eight Tech cards.
       shieldTech: null,
       lossesInARow: 0,
+      heroDocument,
     };
   });
 
@@ -113,13 +142,15 @@ export function suitUp(request: SuitUpRequest, pool: CardPool = PLAYABLE_CARDS):
     writeId: request.writeId ?? randomToken(),
     agents: [agentA, agentB],
     // A run is complete the moment it exists: the pool is stocked, the Shawarma supply is full, the shop is empty and
-    // the RNG sits at the seed.
+    // the RNG sits at the seed. The influence decks hold one hero per deck except the two the Agents chose.
     shared: {
       assetPool: printedAssetPool(),
       shop: unrestockedShop(),
       shawarma: SHAWARMA_SUPPLY,
       rng: createRng(request.seed),
       rolls: [],
+      influenceDeck: influenceDeckWithout(request.agents.map((choice) => choice.hero)),
+      candidates: [],
     },
     // Suit-Up is the run's beginning, not a decision inside it: nothing has been bought or moved yet.
     history: [],

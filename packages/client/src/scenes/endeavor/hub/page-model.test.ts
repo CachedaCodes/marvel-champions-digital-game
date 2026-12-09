@@ -67,6 +67,7 @@ function withPendingSettlement(): EndeavorRun {
       drops: [],
       tech: [],
       unbandedMinions: [],
+      influence: [],
       rolls: null,
     },
   };

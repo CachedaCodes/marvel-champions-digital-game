@@ -14,7 +14,9 @@ import {
   canCommitByCompensation,
   compensationOf,
   copiesLeftInDraft,
+  influenceLootTierOf,
   openBucketOf,
+  targetTierOf,
   type AftermathLine,
   type EndeavorAftermath,
   type EndeavorRun,
@@ -42,6 +44,7 @@ import type {
   EndeavorAftermathAgentModel,
   EndeavorAftermathBucketCardModel,
   EndeavorAftermathDropModel,
+  EndeavorAftermathInfluenceModel,
   EndeavorAftermathLineModel,
   EndeavorAftermathPageModel,
   EndeavorAftermathTechModel,
@@ -81,6 +84,20 @@ function cardPictureOf(leases: PictureLeases, card: AnyCard | undefined): Pictur
 }
 
 const aspectLabelOf = (aspect: PoolAspect): string => t(`aspect.${aspect}`);
+
+/** A Hero Tier's label (`endeavor.hero.tier.*`); a named function so the key is checked, not concatenated. */
+const heroTierLabelOf = (tier: "C" | "B" | "A" | "S"): string => {
+  switch (tier) {
+    case "C":
+      return t("endeavor.hero.tier.C");
+    case "B":
+      return t("endeavor.hero.tier.B");
+    case "A":
+      return t("endeavor.hero.tier.A");
+    case "S":
+      return t("endeavor.hero.tier.S");
+  }
+};
 
 /** The settlement source behind a drop's line, appended so a minion's or a set's card says where it came from. */
 function sourceSuffixOf(line: AftermathLine): string {
@@ -327,6 +344,33 @@ function techModelsOf(
   });
 }
 
+/** The influence checkboxes this victory filled, with the choice each earned or still owes. */
+function influenceModelsOf(aftermath: EndeavorAftermath): readonly EndeavorAftermathInfluenceModel[] {
+  return aftermath.influence.map((award) => ({
+    agent: award.agent,
+    title: currentAgentLabelOf(award.agent),
+    checkbox: t("endeavor.aftermath.influenceCheckbox", {
+      reality: String(award.reality).padStart(2, "0"),
+      tier: award.tier,
+      slot: award.slot,
+    }),
+    target: t("endeavor.aftermath.influenceTarget", { tier: targetTierOf(award) }),
+    options: award.options.map((option) => ({
+      id: option,
+      label:
+        option === "reveal"
+          ? t("endeavor.aftermath.influenceReveal")
+          : t("endeavor.aftermath.influenceLoot", { tier: influenceLootTierOf(award) }),
+    })),
+    chosen:
+      award.resolution === null
+        ? null
+        : award.resolution.kind === "reveal"
+          ? `${cardNameOf(award.resolution.identityCardId)} (${heroTierLabelOf(targetTierOf(award))})`
+          : t("endeavor.aftermath.influenceLootChosen", { tier: award.resolution.lootTier }),
+  }));
+}
+
 /** The whole page. */
 export function aftermathPageModelOf(input: {
   readonly frame: CampaignFrame;
@@ -337,8 +381,12 @@ export function aftermathPageModelOf(input: {
   const { frame, state, leases, glyph } = input;
   const run = state.run;
   const aftermath = run ? aftermathOf(run) : null;
+  // A win's influence award must be answered here: the commit refuses an unanswered one.
+  const influencePending = aftermath?.influence.some((award) => award.resolution === null) ?? false;
   // A draft whose only unresolved drops are drained chains has nothing left to choose: leaving resolves them.
-  const leaveBlocked = aftermath ? aftermath.nextDrop !== null && !(run && canCommitByCompensation(run)) : true;
+  const leaveBlocked = aftermath
+    ? influencePending || (aftermath.nextDrop !== null && !(run && canCommitByCompensation(run)))
+    : true;
   const failed = state.failure
     ? {
         message: t(
@@ -389,13 +437,20 @@ export function aftermathPageModelOf(input: {
       : [],
     techHeading: t("endeavor.aftermath.techHeading"),
     tech: aftermath ? techModelsOf(aftermath, run!, leases) : [],
+    influenceHeading: t("endeavor.aftermath.influenceHeading"),
+    influence: aftermath ? influenceModelsOf(aftermath) : [],
     progress: aftermath
       ? t("endeavor.aftermath.progress", { resolved: aftermath.resolved, total: aftermath.total })
       : "",
     leave: {
       label: t("endeavor.aftermath.leave"),
       enabled: aftermath !== null && !leaveBlocked && !state.busy,
-      reason: aftermath !== null && leaveBlocked ? t("endeavor.aftermath.leaveBlocked") : null,
+      reason:
+        aftermath !== null && leaveBlocked
+          ? influencePending
+            ? t("endeavor.aftermath.influenceLeaveBlocked")
+            : t("endeavor.aftermath.leaveBlocked")
+          : null,
       busy: state.busy,
     },
     error: state.error,

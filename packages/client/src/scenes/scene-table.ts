@@ -45,6 +45,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.endeavorDeck]: () => import("./endeavor/deck.js").then((m) => m.EndeavorDeckScene),
   [SCENES.endeavorMap]: () => import("./endeavor/map.js").then((m) => m.EndeavorMapScene),
   [SCENES.endeavorAftermath]: () => import("./endeavor/aftermath.js").then((m) => m.EndeavorAftermathScene),
+  [SCENES.endeavorHero]: () => import("./endeavor/hero.js").then((m) => m.EndeavorHeroScene),
   [SCENES.extras]: () => import("./extras.js").then((m) => m.ExtrasScene),
   [SCENES.credits]: () => import("./credits.js").then((m) => m.CreditsScene),
   [SCENES.modStore]: () => import("./mod-store.js").then((m) => m.ModStoreScene),

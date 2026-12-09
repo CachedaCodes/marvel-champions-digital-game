@@ -113,6 +113,7 @@ export function attemptNumberOf(run: EndeavorRun, reality: number, dz: number): 
       (event) =>
         event.kind === "launch" &&
         "reality" in event.detail &&
+        "dz" in event.detail &&
         event.detail.reality === reality &&
         event.detail.dz === dz,
     ).length + 1

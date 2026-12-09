@@ -97,6 +97,21 @@ export interface EndeavorAftermathTechCardModel {
   readonly picture: PictureSource | null;
 }
 
+/** The influence checkbox a victory filled, and the choice it earns. */
+export interface EndeavorAftermathInfluenceModel {
+  readonly agent: AgentId;
+  /** "Agent 1". */
+  readonly title: string;
+  /** "Reality 01 · Tier C · box 2". */
+  readonly checkbox: string;
+  /** "Reveals a Tier-B hero". */
+  readonly target: string;
+  /** The choices the rulebook offers: reveal a hero, or take the tier's Loot Drop. */
+  readonly options: readonly { readonly id: "reveal" | "loot"; readonly label: string }[];
+  /** The choice as it stands: the revealed hero's name, the Loot Tier, or null while it waits. */
+  readonly chosen: string | null;
+}
+
 /** One Agent's SHIELD Tech choice on a lost Encounter. */
 export interface EndeavorAftermathTechModel {
   readonly agent: AgentId;
@@ -130,6 +145,8 @@ export interface EndeavorAftermathPageModel {
   readonly drops: readonly EndeavorAftermathDropModel[];
   readonly techHeading: string;
   readonly tech: readonly EndeavorAftermathTechModel[];
+  readonly influenceHeading: string;
+  readonly influence: readonly EndeavorAftermathInfluenceModel[];
   readonly progress: string;
   /** The screen's one exit: it settles the run. */
   readonly leave: {
@@ -152,6 +169,7 @@ export type EndeavorAftermathEvent =
   | { readonly type: "take-card"; readonly cardId: string }
   | { readonly type: "tech-card"; readonly agent: AgentId; readonly cardId: string }
   | { readonly type: "tech-decision"; readonly agent: AgentId; readonly kind: "none" | "keep" | "enhance" }
+  | { readonly type: "influence-choice"; readonly agent: AgentId; readonly choice: "reveal" | "loot" }
   | { readonly type: "leave" };
 
 export const ENDEAVOR_AFTERMATH_EVENT = "mc-endeavor-aftermath";

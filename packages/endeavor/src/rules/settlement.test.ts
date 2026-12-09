@@ -107,6 +107,7 @@ function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[], rowXp = 2
     drops,
     tech: [],
     unbandedMinions: [],
+    influence: [],
     rolls: { from: 1, to: 1 },
   };
   return { ...run, pendingSettlement: draft };
@@ -178,7 +179,9 @@ describe("settling a finished Encounter", () => {
     const before = { draws: run.shared.rng.draws, rolls: run.shared.rolls.length };
     const { draft, run: settled } = settle(run);
     const aspectRolls = draft.drops.filter((entry) => entry.aspectRoll !== undefined).length;
-    const draws = 6 + aspectRolls;
+    // DZ-1 reveals a Tier-B hero for each Agent, which is one weighted draw each, after the six row drops.
+    const reveals = draft.influence.filter((award) => award.resolution?.kind === "reveal").length;
+    const draws = 6 + aspectRolls + reveals;
     expect(draft.rolls).toEqual({ from: before.rolls + 1, to: before.rolls + draws });
     expect(settled.shared.rolls).toHaveLength(before.rolls + draws);
     expect(settled.shared.rng.draws).toBe(before.draws + draws);
@@ -668,10 +671,11 @@ describe("the rewards a finished Encounter brings", () => {
     const settled = settleEncounter(run, request(run, { minionsDefeated: { A1: [cardId("51034")], A2: [] } }), NOW);
     if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
     expect(settled.draft.unbandedMinions).toEqual([{ agent: "A1", cardId: "51034", hp: 1 }]);
-    // The six row drops drew; the unbanded defeat added no seventh.
+    // The six row drops drew; the unbanded defeat added no seventh, and the influence reveals come after them.
     expect(settled.draft.drops).toHaveLength(6);
+    const reveals = settled.draft.influence.filter((award) => award.resolution?.kind === "reveal").length;
     expect(settled.run.shared.rolls.length).toBe(
-      before + 6 + settled.draft.drops.filter((entry) => entry.aspectRoll !== undefined).length,
+      before + 6 + settled.draft.drops.filter((entry) => entry.aspectRoll !== undefined).length + reveals,
     );
     expect(aftermathOf(settled.run)!.lines.some((line) => line.source === "minion")).toBe(true);
   });

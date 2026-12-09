@@ -91,6 +91,8 @@ const model = (over: Partial<EndeavorAftermathPageModel> = {}): EndeavorAftermat
   failed: null,
   loading: false,
   reading: "Reading the settlement.",
+  influenceHeading: "Influence",
+  influence: [],
   ...over,
 });
 

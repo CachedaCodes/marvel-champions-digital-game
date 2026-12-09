@@ -23,8 +23,8 @@
  * needs to know which kind it opened.
  */
 import { PLAYABLE_CARDS, type CardId } from "@mc/content";
-import type { CardPool } from "@mc/engine";
-import { dropZoneOf, type LootTier } from "../data/realities.js";
+import type { CardPool, RngState } from "@mc/engine";
+import { dropZoneOf, type DropZoneNumber, type LootTier, type RealityNumber } from "../data/realities.js";
 import { REWARD_CARD_TIER, needsAspectRoll, rewardTypeOf } from "../data/rewardTable.js";
 import { POOL_ASPECTS, type CardTier, type PoolAspect } from "../data/assetPool.js";
 import { SHAWARMA_CARD_ID } from "../data/shawarma.js";
@@ -37,7 +37,10 @@ import type {
   EndeavorRun,
   EndeavorSettlement,
   HeldTech,
+  InfluenceAward,
+  InfluenceChoice,
   OwnedAsset,
+  Roll,
   RewardType,
   SettlementDrop,
   SettlementXpLine,
@@ -52,6 +55,7 @@ import { ASPECT_OF_ROLL } from "./shop.js";
 import { deckOf } from "./deck.js";
 import { lootTierOfMinionHealth, minionHealthOf, SIDE_SCHEME_XP } from "./minions.js";
 import { settledTechOf, techOfferFor } from "./tech.js";
+import { awardForWin, drawInfluence, influenceLootTierOf, targetTierOf } from "./influence.js";
 
 /** The result the finished game carries. */
 export interface EncounterOutcome {
@@ -235,6 +239,81 @@ function dropsToDraw(
 /** Thrown inside the draft builder for facts no payment can represent; `settleEncounter` turns it into a refusal. */
 class InvalidGameFacts extends Error {}
 
+/** The mutable draw state one drop's rolls advance (the settlement's own, or a post-commit influence loot's). */
+interface DropRollState {
+  readonly rng: RngState;
+  readonly rolls: readonly Roll[];
+  readonly shawarmaLeft: number;
+}
+
+/**
+ * Rolls one planned drop: the Reward Table's die, then the Aspect Roll when the reward needs one, appending both draws
+ * to the log. The card is deliberately not picked here — the bucket is read when the Agent reaches the drop.
+ */
+function rollOneDrop(input: {
+  readonly planned: DrawnDrop;
+  readonly n: number;
+  readonly nodeId: string;
+  readonly state: DropRollState;
+}): { readonly drop: SettlementDrop; readonly state: DropRollState } {
+  const { planned, n, nodeId } = input;
+  let { rng, rolls, shawarmaLeft } = input.state;
+  const [face, afterReward] = drawDie(rng, 6);
+  rng = afterReward;
+  const reward = rewardTypeOf(planned.lootTier, face);
+  rolls = withRoll(rolls, {
+    purpose: `loot:reward:${nodeId}:${n}`,
+    value: face,
+    result: `${planned.lootTier} → ${rewardLabelOf(reward)} (${agentLabelOf(planned.agent)})`,
+  });
+
+  const base = {
+    n,
+    agent: planned.agent,
+    source: planned.source,
+    lootTier: planned.lootTier,
+    d6: face,
+    reward,
+    ...(planned.minion ? { minion: planned.minion } : {}),
+    ...(planned.modularSet ? { modularSet: planned.modularSet } : {}),
+  };
+  if (reward === "nothing") {
+    return { drop: { ...base, state: "resolved" }, state: { rng, rolls, shawarmaLeft } };
+  }
+  if (reward === "shawarma") {
+    if (shawarmaLeft > 0) {
+      shawarmaLeft -= 1;
+      return { drop: { ...base, state: "resolved", shawarma: true }, state: { rng, rolls, shawarmaLeft } };
+    }
+    return {
+      drop: { ...base, state: "resolved", compensation: compensationOf(reward) },
+      state: { rng, rolls, shawarmaLeft },
+    };
+  }
+  if (!needsAspectRoll(reward)) {
+    // Tier-C Basic: Basic by definition, so it waits for a card and never for an Aspect.
+    return { drop: { ...base, state: "card", aspect: "basic", rewardTier: "C" }, state: { rng, rolls, shawarmaLeft } };
+  }
+  const [aspectFace, afterAspect] = drawDie(rng, 6);
+  rng = afterAspect;
+  const aspect = ASPECT_OF_ROLL[aspectFace];
+  rolls = withRoll(rolls, {
+    purpose: `loot:aspect:${nodeId}:${n}`,
+    value: aspectFace,
+    result: aspect ? `Aspect ${aspect}` : "Your choice",
+  });
+  return {
+    drop: {
+      ...base,
+      state: aspect ? "card" : "aspect",
+      aspectRoll: aspectFace,
+      ...(aspect ? { aspect } : {}),
+      rewardTier: REWARD_CARD_TIER[reward] as CardTier,
+    },
+    state: { rng, rolls, shawarmaLeft },
+  };
+}
+
 /** The XP lines a draft owes, per Agent, in payout order: the row first, then the modular sum, then the side schemes. */
 function xpLinesToPay(run: EndeavorRun, outcome: "win" | "loss", request: SettleRequest): readonly SettlementXpLine[] {
   const attempt = run.activeAttempt;
@@ -330,69 +409,61 @@ export function settleEncounter(
   }
   const xp = xpLinesToPay(run, outcome, request);
 
-  let rng = run.shared.rng;
-  let rolls = run.shared.rolls;
-  const from = rolls.length + 1;
-  let shawarmaLeft = run.shared.shawarma;
-  const drops: SettlementDrop[] = [];
-
-  for (const [index, planned] of drawn.drops.entries()) {
-    const n = index + 1;
-    const [face, afterReward] = drawDie(rng, 6);
-    rng = afterReward;
-    const reward = rewardTypeOf(planned.lootTier, face);
-    rolls = withRoll(rolls, {
-      purpose: `loot:reward:${attempt.nodeId}:${n}`,
-      value: face,
-      result: `${planned.lootTier} → ${rewardLabelOf(reward)} (${agentLabelOf(planned.agent)})`,
-    });
-
-    const base = {
-      n,
-      agent: planned.agent,
-      source: planned.source,
-      lootTier: planned.lootTier,
-      d6: face,
-      reward,
-      ...(planned.minion ? { minion: planned.minion } : {}),
-      ...(planned.modularSet ? { modularSet: planned.modularSet } : {}),
-    };
-    if (reward === "nothing") {
-      drops.push({ ...base, state: "resolved" });
-      continue;
+  // The influence checkboxes a victory filled. The award is worked out before the drops but a reveal is drawn after
+  // them, so the DZ's own rewards keep their printed order and the draft's roll range covers the reveals too.
+  const influence: InfluenceAward[] = [];
+  let influenceDeck = run.shared.influenceDeck;
+  if (outcome === "win") {
+    for (const agent of run.agents) {
+      const awarded = awardForWin(run, {
+        reality: attempt.reality as RealityNumber,
+        dz: attempt.dz as DropZoneNumber,
+        agent: agent.id,
+      });
+      if (!awarded.ok) return { kind: "refused", problems: awarded.problems };
+      if (!awarded.value) continue;
+      const award = awarded.value;
+      // A deck that can only pay its Loot alternative is answered now: there is no hero to reveal, so no choice.
+      influence.push(
+        award.options.length === 1 && award.options[0] === "loot"
+          ? { ...award, resolution: { kind: "loot", lootTier: influenceLootTierOf(award) } }
+          : award,
+      );
     }
-    if (reward === "shawarma") {
-      if (shawarmaLeft > 0) {
-        shawarmaLeft -= 1;
-        drops.push({ ...base, state: "resolved", shawarma: true });
-      } else {
-        drops.push({ ...base, state: "resolved", compensation: compensationOf(reward) });
-      }
-      continue;
-    }
-    if (!needsAspectRoll(reward)) {
-      // Tier-C Basic: Basic by definition, so it waits for a card and never for an Aspect.
-      drops.push({ ...base, state: "card", aspect: "basic", rewardTier: "C" });
-      continue;
-    }
-    const [aspectFace, afterAspect] = drawDie(rng, 6);
-    rng = afterAspect;
-    const aspect = ASPECT_OF_ROLL[aspectFace];
-    rolls = withRoll(rolls, {
-      purpose: `loot:aspect:${attempt.nodeId}:${n}`,
-      value: aspectFace,
-      result: aspect ? `Aspect ${aspect}` : "Your choice",
-    });
-    drops.push({
-      ...base,
-      state: aspect ? "card" : "aspect",
-      aspectRoll: aspectFace,
-      ...(aspect ? { aspect } : {}),
-      rewardTier: REWARD_CARD_TIER[reward] as CardTier,
-    });
   }
 
-  const to = rolls.length;
+  const planned: DrawnDrop[] = [
+    ...drawn.drops,
+    ...influence.flatMap((award) =>
+      award.resolution?.kind === "loot"
+        ? [{ agent: award.agent, source: "influence" as const, lootTier: award.resolution.lootTier }]
+        : [],
+    ),
+  ];
+
+  let state: DropRollState = { rng: run.shared.rng, rolls: run.shared.rolls, shawarmaLeft: run.shared.shawarma };
+  const from = state.rolls.length + 1;
+  const drops: SettlementDrop[] = [];
+  for (const [index, plan] of planned.entries()) {
+    const rolled = rollOneDrop({ planned: plan, n: index + 1, nodeId: attempt.nodeId, state });
+    drops.push(rolled.drop);
+    state = rolled.state;
+  }
+
+  const awards: InfluenceAward[] = [];
+  for (const award of influence) {
+    if (award.resolution !== null || award.options.length !== 1 || award.options[0] !== "reveal") {
+      awards.push(award);
+      continue;
+    }
+    const revealed = drawInfluence({ rng: state.rng, rolls: state.rolls, influenceDeck }, award, pool);
+    if (!revealed.ok) return { kind: "refused", problems: revealed.problems };
+    awards.push(revealed.value.award);
+    state = { ...state, rng: revealed.value.state.rng, rolls: revealed.value.state.rolls };
+    influenceDeck = revealed.value.state.influenceDeck;
+  }
+
+  const to = state.rolls.length;
   const draft: EndeavorSettlement = {
     nodeId: attempt.nodeId,
     attempt,
@@ -403,6 +474,7 @@ export function settleEncounter(
     drops,
     tech: outcome === "loss" ? [techOfferFor(run, "A1"), techOfferFor(run, "A2")] : [],
     unbandedMinions: drawn.unbanded,
+    influence: awards,
     rolls: to >= from ? { from, to } : null,
   };
 
@@ -410,11 +482,81 @@ export function settleEncounter(
     kind: "draft",
     run: {
       ...run,
-      shared: { ...run.shared, rng, rolls },
+      shared: { ...run.shared, rng: state.rng, rolls: state.rolls, influenceDeck },
       pendingSettlement: draft,
     },
     draft,
     existing: false,
+  };
+}
+
+/** The run with one award of its draft answered. */
+function withInfluenceAward(draft: EndeavorSettlement, index: number, award: InfluenceAward): EndeavorSettlement {
+  return { ...draft, influence: draft.influence.map((current, at) => (at === index ? award : current)) };
+}
+
+/**
+ * Answers one Agent's influence choice on the draft. `reveal` draws the next-tier hero now (one weighted draw, logged);
+ * `loot` appends the tier's Loot Drop to the draft, rolled exactly like the DZ's own. No event is appended: the choice
+ * rides the `settle` event, so undo can still reverse it until the draft is committed.
+ */
+export function chooseInfluence(run: EndeavorRun, agent: AgentId, choice: InfluenceChoice): DropOutcome {
+  const draft = run.pendingSettlement;
+  if (!draft) return refuse("no_active_attempt", "The run is not holding a settlement.");
+  const index = draft.influence.findIndex((award) => award.agent === agent);
+  const award = index < 0 ? undefined : draft.influence[index];
+  if (!award) {
+    return refuse("influence_choice_not_offered", `${agentLabelOf(agent)} has no influence award to answer here.`);
+  }
+  if (award.resolution !== null) {
+    return refuse("influence_choice_not_offered", `${agentLabelOf(agent)}'s influence choice is already resolved.`);
+  }
+  if (!award.options.includes(choice)) {
+    return refuse(
+      "influence_choice_not_offered",
+      `${agentLabelOf(agent)}'s award offers ${award.options.join(" or ")}; ${choice} is not one of them.`,
+    );
+  }
+
+  if (choice === "reveal") {
+    const revealed = drawInfluence(
+      { rng: run.shared.rng, rolls: run.shared.rolls, influenceDeck: run.shared.influenceDeck },
+      award,
+    );
+    if (!revealed.ok) return { ok: false, problems: revealed.problems };
+    return {
+      ok: true,
+      run: {
+        ...run,
+        shared: {
+          ...run.shared,
+          rng: revealed.value.state.rng,
+          rolls: revealed.value.state.rolls,
+          influenceDeck: revealed.value.state.influenceDeck,
+        },
+        pendingSettlement: withInfluenceAward(draft, index, revealed.value.award),
+      },
+    };
+  }
+
+  const lootTier = influenceLootTierOf(award);
+  const rolled = rollOneDrop({
+    planned: { agent, source: "influence", lootTier },
+    n: draft.drops.length + 1,
+    nodeId: draft.nodeId,
+    state: { rng: run.shared.rng, rolls: run.shared.rolls, shawarmaLeft: run.shared.shawarma },
+  });
+  const resolved: InfluenceAward = { ...award, resolution: { kind: "loot", lootTier } };
+  return {
+    ok: true,
+    run: {
+      ...run,
+      shared: { ...run.shared, rng: rolled.state.rng, rolls: rolled.state.rolls },
+      pendingSettlement: {
+        ...withInfluenceAward(draft, index, resolved),
+        drops: [...draft.drops, rolled.drop],
+      },
+    },
   };
 }
 
@@ -567,6 +709,15 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
   if (unresolved.length > 0) {
     return refuse("drops_unresolved", `Drops ${unresolved.map((drop) => drop.n).join(", ")} are still unresolved.`);
   }
+  // A win's influence award must be answered at the Aftermath: leaving with a reveal-or-loot still open would need a
+  // pending-award path, which this slice deliberately does not have.
+  const unanswered = draft.influence.filter((award) => award.resolution === null);
+  if (unanswered.length > 0) {
+    return refuse(
+      "influence_pending",
+      `${unanswered.map((award) => agentLabelOf(award.agent)).join(" and ")} must choose a hero or the Loot Drop first.`,
+    );
+  }
 
   const xp: Record<AgentId, number> = { A1: 0, A2: 0 };
   const cards: Record<AgentId, OwnedAsset[]> = { A1: [], A2: [] };
@@ -639,7 +790,25 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     techBefore,
     techAfter,
     lossStreakBefore,
+    influence: draft.influence,
   };
+
+  const candidatePool = [
+    ...run.shared.candidates,
+    ...draft.influence.flatMap((award) =>
+      award.resolution?.kind === "reveal"
+        ? [
+            {
+              identityCardId: award.resolution.identityCardId,
+              tier: targetTierOf(award),
+              revealedBy: award.agent,
+              settlement: run.history.length + 1,
+              source: { reality: award.reality, tier: award.tier, slot: award.slot },
+            },
+          ]
+        : [],
+    ),
+  ];
 
   const history = withEvent(run.history, {
     at,
@@ -659,6 +828,8 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
         ...run.shared,
         assetPool,
         shawarma: Math.max(0, run.shared.shawarma - awardedShawarma),
+        // The revealed heroes join the shared Candidate Pool; each reveal already left its tier's deck at draw time.
+        candidates: candidatePool,
       },
       history,
       activeAttempt: null,
@@ -709,6 +880,25 @@ export function undoLatestSettlement(run: EndeavorRun, at: string): UndoOutcome 
 
   let assetPool = run.shared.assetPool;
   let restoredShawarma = 0;
+  // Reversing a reveal puts its hero back at the deck position it left and drops it from the Candidate Pool. The draw
+  // itself is not unmade: the roll log stays advanced, exactly as 07's rule says.
+  let influenceDeck = run.shared.influenceDeck;
+  let candidates = run.shared.candidates;
+  for (const award of detail.influence ?? []) {
+    const resolution = award.resolution;
+    if (resolution?.kind !== "reveal") continue;
+    candidates = candidates.filter(
+      (candidate) =>
+        !(
+          String(candidate.identityCardId) === String(resolution.identityCardId) &&
+          candidate.settlement === latest.event.n
+        ),
+    );
+    const tier = targetTierOf(award);
+    const restored = [...influenceDeck.byTier[tier]];
+    restored.splice(Math.min(resolution.deckIndex, restored.length), 0, resolution.identityCardId);
+    influenceDeck = { byTier: { ...influenceDeck.byTier, [tier]: restored } };
+  }
   const agents = run.agents.map((agent) => {
     let generalAssets = agent.generalAssets;
     for (const asset of detail.cards[agent.id]) {
@@ -739,6 +929,8 @@ export function undoLatestSettlement(run: EndeavorRun, at: string): UndoOutcome 
         ...run.shared,
         assetPool,
         shawarma: run.shared.shawarma + restoredShawarma,
+        influenceDeck,
+        candidates,
       },
       history: withUndoEvent(run.history, at, latest.event.n),
       // The debrief was the settlement's consequence; undoing the settlement puts the shop back where it was, so the
@@ -810,6 +1002,8 @@ export interface EndeavorAftermath {
   readonly lines: readonly AftermathLine[];
   readonly drops: readonly SettlementDrop[];
   readonly tech: EndeavorSettlement["tech"];
+  /** The influence checkboxes this victory filled and what each has chosen so far (ticket 08). */
+  readonly influence: readonly InfluenceAward[];
   readonly resolved: number;
   readonly total: number;
   /** The drop the Agent must answer next, or null when every drop is resolved. */
@@ -945,6 +1139,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
     lines,
     drops: draft.drops,
     tech: draft.tech,
+    influence: draft.influence,
     resolved: draft.drops.filter((drop) => drop.state === "resolved").length,
     total: draft.drops.length,
     nextDrop: next?.n ?? null,

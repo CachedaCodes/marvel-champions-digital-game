@@ -170,6 +170,8 @@ export interface EndeavorHubPageModel {
   readonly decks: { readonly label: string } | null;
   /** The action that opens the Reality map; null until the run is read. */
   readonly map: { readonly label: string } | null;
+  /** The action that opens the H.E.R.O. document; null until the run is read. */
+  readonly hero: { readonly label: string } | null;
   readonly deleteRun: { readonly label: string } | null;
   /** The page is asking "Delete this run?": its sentence and two answers replace the delete action. */
   readonly confirmingDelete: boolean;
@@ -202,6 +204,7 @@ export type EndeavorHubEvent =
   | { readonly type: "confirm-buy" }
   | { readonly type: "decks" }
   | { readonly type: "map" }
+  | { readonly type: "hero" }
   | { readonly type: "show-aftermath" }
   | { readonly type: "debrief-restock" }
   | { readonly type: "debrief-keep" }

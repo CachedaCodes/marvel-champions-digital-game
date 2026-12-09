@@ -35,3 +35,8 @@ export interface EndeavorMapData {
 export interface EndeavorAftermathData {
   readonly runId: string;
 }
+
+/** `/endeavor/hero`. The run whose H.E.R.O. document is shown and recruited from. */
+export interface EndeavorHeroData {
+  readonly runId: string;
+}

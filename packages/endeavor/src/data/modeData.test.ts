@@ -12,7 +12,7 @@ describe("mode data", () => {
       const card = pool.get(String(entry.identityCardId));
       expect(card?.type, String(entry.identityCardId)).toBe("hero_identity");
     }
-    expect(tierCHeroesOf()).toHaveLength(8);
+    expect(tierCHeroesOf()).toHaveLength(14);
   });
 
   test("gives every tiered hero a precon to read signature cards from", () => {

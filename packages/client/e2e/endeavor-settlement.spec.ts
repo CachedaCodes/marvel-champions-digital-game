@@ -137,6 +137,15 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
   // The shop is back: the settlement banner and the debrief are gone.
   expect(await findVisibleText(page, "Helicarrier shop", "EndeavorHub")).not.toHaveLength(0);
 
+  // The DZ-1 win also filled R-01/Tier C and revealed one Tier-B hero per Agent. Open the H.E.R.O. document and see the
+  // starting hero, the two candidates and their provenance (the same box is marked in both Agents' documents).
+  await clickStop(page, "hero", "EndeavorHub");
+  await waitForScene(page, "EndeavorHero", 30_000);
+  expect(await findVisibleText(page, "Shared Candidate Pool", "EndeavorHero")).not.toHaveLength(0);
+  expect(await findVisibleText(page, "Black Widow", "EndeavorHero")).not.toHaveLength(0);
+  expect(await findVisibleText(page, "Revealed by Agent 1", "EndeavorHero")).not.toHaveLength(0);
+  expect(await findVisibleText(page, "Revealed by Agent 2", "EndeavorHero")).not.toHaveLength(0);
+
   // Reload: a bare /endeavor/hub is not cold-loadable, so the way back is Title → Endeavor → the stored run.
   await page.reload();
   await waitForScene(page, "Title", 30_000);
@@ -154,6 +163,11 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
   const afterReload = (await findVisibleText(page, "XP ", "EndeavorHub")).map((match) => match.text);
   expect(afterReload.filter((line) => /XP 0(?!\d)/.test(line))).toEqual([]);
   expect(await findVisibleText(page, "Helicarrier shop", "EndeavorHub")).not.toHaveLength(0);
+  // The H.E.R.O. document survived the reload too.
+  await clickStop(page, "hero", "EndeavorHub");
+  await waitForScene(page, "EndeavorHero", 30_000);
+  expect(await findVisibleText(page, "Revealed by Agent 1", "EndeavorHero")).not.toHaveLength(0);
+  expect(await findVisibleText(page, "Revealed by Agent 2", "EndeavorHero")).not.toHaveLength(0);
 
   // The stored run tells the same story: one settlement, and neither the draft nor the attempt is left behind.
   const stored = await page.evaluate(async () => {
@@ -174,9 +188,14 @@ test("a won Endeavor Encounter settles once and its visible state survives a rel
       settlements: settlements.length,
       generalAssets: run.agents.reduce((count, agent) => count + agent.generalAssets.length, 0),
       settledCards,
+      candidates: run.shared.candidates.length,
+      startingHeroes: run.agents.map((agent: { heroDocument: Record<string, { C: { recruit: string } }> }) =>
+        String(agent.heroDocument["1"].C.recruit),
+      ),
     };
   });
-  expect(stored).toMatchObject({ pendingSettlement: false, activeAttempt: false, settlements: 1 });
+  expect(stored).toMatchObject({ pendingSettlement: false, activeAttempt: false, settlements: 1, candidates: 2 });
+  expect(stored?.startingHeroes).toEqual(["08001a", "10001a"]);
   // Every Asset the settlement awarded is in General Assets after the reload: nothing was lost on the way to storage.
   expect(stored?.generalAssets).toBe(stored?.settledCards);
 

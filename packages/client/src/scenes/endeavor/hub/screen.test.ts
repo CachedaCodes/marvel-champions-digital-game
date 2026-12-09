@@ -103,6 +103,7 @@ function aPendingRun(): EndeavorRun {
       drops: [],
       tech: [],
       unbandedMinions: [],
+      influence: [],
       rolls: null,
     },
   };

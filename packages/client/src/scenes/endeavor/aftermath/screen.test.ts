@@ -94,6 +94,7 @@ function withDraft(run: EndeavorRun, drops: readonly SettlementDrop[]): Endeavor
     drops,
     tech: [],
     unbandedMinions: [],
+    influence: [],
     rolls: { from: 1, to: 2 },
   };
   return { ...run, pendingSettlement: draft };

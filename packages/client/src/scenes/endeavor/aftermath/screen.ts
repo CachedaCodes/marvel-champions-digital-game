@@ -9,6 +9,7 @@
  */
 import type { CardId } from "@mc/content";
 import {
+  chooseInfluence,
   chooseTech,
   commitSettlement,
   nameDropAspect,
@@ -222,6 +223,21 @@ export function startEndeavorAftermathScreen(
     chooseTechFor(agent, offer.kind === "take" ? { kind: "take", cardId } : { kind: "swap", cardId });
   };
 
+  /**
+   * Answers one Agent's influence award: reveal the next-tier hero now, or append the tier's Loot Drop to the draft. A
+   * reveal may leave the draft as it was; a loot adds a drop, which the empty-chain check may then pay as compensation.
+   */
+  const chooseInfluenceFor = (agent: AgentId, choice: "reveal" | "loot"): void => {
+    if (acting || !state.run) return;
+    const chosen = chooseInfluence(state.run, agent, choice);
+    if (!chosen.ok) {
+      state.error = chosen.problems.map((problem) => problem.message).join(" ") || t("endeavor.aftermath.saveFailed");
+      host.draw();
+      return;
+    }
+    void save(settleEmptyChains(chosen.run));
+  };
+
   const heard = (detail: EndeavorAftermathEvent): void => {
     switch (detail.type) {
       case "back":
@@ -235,6 +251,8 @@ export function startEndeavorAftermathScreen(
         return chooseTechCard(detail.agent, detail.cardId as CardId);
       case "tech-decision":
         return chooseTechFor(detail.agent, { kind: detail.kind });
+      case "influence-choice":
+        return chooseInfluenceFor(detail.agent, detail.choice);
     }
   };
 

@@ -221,7 +221,7 @@ describe("the launch itself", () => {
     expect(plan.nodeId).toBe("run-1/R-01/DZ-2/1");
     expect(plan.campaign.campaignId).toBe("endeavor");
     expect(plan.campaign.nodeId).toBe(plan.nodeId);
-    expect(plan.campaign.definitionVersion).toBe("2");
+    expect(plan.campaign.definitionVersion).toBe("3");
     expect(plan.campaign.modes.campaign?.campaignId).toBe("endeavor");
     expect(plan.modes.campaign?.campaignId).toBe("endeavor");
     expect(plan.seats).toHaveLength(2);

@@ -94,6 +94,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
   confirmBuy: null,
   choice: null,
   decks: { label: "Decks" },
+  hero: { label: "H.E.R.O. document" },
   deleteRun: { label: "Delete run" },
   confirmingDelete: false,
   ask: "Delete this run and both Agents? It can't be undone.",
@@ -126,7 +127,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Rolled a 6: your choice");
     expect(words).toContain("Choose the Aspect");
     // Back, the waiting space's own action, then the action bar's three.
-    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "map", "decks", "restock", "delete-run"]);
+    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "map", "hero", "decks", "restock", "delete-run"]);
   });
 
   it("gives a pending draft the shop's place and raises the way to its Aftermath", async () => {
@@ -148,7 +149,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Reality 01 · DZ-1 · Attempt 1");
     expect(words).toContain("Show the Aftermath");
     expect(words).not.toContain("Helicarrier shop");
-    expect(ordered(el)).toEqual(["back", "show-aftermath", "decks", "delete-run"]);
+    expect(ordered(el)).toEqual(["back", "show-aftermath", "hero", "decks", "delete-run"]);
 
     const seen: EndeavorHubEvent[] = [];
     heard(el, seen);
@@ -179,6 +180,7 @@ describe("mc-endeavor-hub-page", () => {
       "back",
       "choose-aspect:S",
       "map",
+      "hero",
       "decks",
       "restock",
       "delete-run",
@@ -220,6 +222,7 @@ describe("mc-endeavor-hub-page", () => {
       "back",
       "choose-aspect:S",
       "map",
+      "hero",
       "decks",
       "restock",
       "delete-run",

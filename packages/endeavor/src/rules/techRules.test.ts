@@ -69,6 +69,7 @@ function lossDraft(run: EndeavorRun): EndeavorRun {
       drops: [],
       tech: [techOfferFor(withAttempt, "A1"), techOfferFor(withAttempt, "A2")],
       unbandedMinions: [],
+      influence: [],
       rolls: null,
     },
   };

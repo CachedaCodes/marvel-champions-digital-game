@@ -201,22 +201,25 @@ Nothing in the settle step reads the live campaign log or trusts the player.
 ### 5.4 Run state (shape, not schema)
 
 `EndeavorRun` holds: `schemaVersion`, `modeVersion`, `poolVersion`, `seed`, `agents[2]`,
-`shared { assetPool, shop, shawarma, rng, rolls }` — built by tickets 03 and 06 — and grows with `influenceDeck`,
-`candidatePool`, `achievements`, `realities` (the matrix), `history[]` (every purchase, deck move and launch, tickets
-04–05, every settlement, ticket 06, and every undo, ticket 07), `activeAttempt` (the launched Encounter the run is
-waiting on, ticket 05), `pendingSettlement` (its worked-out, unapplied draft, ticket 06), `debrief` (the shop reset the
-run owes before its next Encounter, ticket 07) and `status`.
+`shared { assetPool, shop, shawarma, rng, rolls, influenceDeck, candidates }` — built by tickets 03, 06 and 08 — and grows
+with `achievements`, `realities` (the matrix), `history[]` (every purchase, deck move and launch, tickets 04–05, every
+settlement, ticket 06, every undo, ticket 07, and every recruit and influence return, ticket 08), `activeAttempt` (the
+launched Encounter the run is waiting on, ticket 05), `pendingSettlement` (its worked-out, unapplied draft, tickets
+06–08), `debrief` (the shop reset the run owes before its next Encounter, ticket 07) and `status`.
 
 `shared.assetPool` is `{ supplies }` keyed `(aspect, cardTier, cardId)`: **one bucket per card**, which is the
 rulebook's unit and the only key under which a purchase takes exactly one card's copy. `shared.shop` is the three
 spaces keyed by tier, each `unrestocked | unresolved | offered | empty`; `shared.shawarma` is the finite campaign supply
 (ticket 06); `shared.rng` is the engine's `RngState` and `shared.rolls` is the append-only log (`n`, `purpose`, `value`,
-`result`).
+`result`). `shared.influenceDeck` is the unrevealed hero decks, one list per Hero Tier in the table's order, and
+`shared.candidates` is the Candidate Pool: heroes revealed but not recruited, each with who revealed it and the settle
+event that earned the box (ticket 08).
 
 `Agent` holds: `id`, `tier` position and `reality`, `identityCardId`, `deck: DeckContents`,
 `deckAssets: OwnedAsset[]` (the owned Assets in it), `generalAssets: OwnedAsset[]`, `xp`,
 `unlockedAspects[]`, `clearance: Record<Aspect, rank>`, `masteryUnits`, `masteryLoadout`, `shieldTech`
-(`{ cardId, enhanced } | null`, campaign state rather than an Asset) and `lossesInARow`.
+(`{ cardId, enhanced } | null`, campaign state rather than an Asset), `lossesInARow` and `heroDocument` (6 Realities × 4
+Hero Tiers, each cell holding its recruit or null; the three checkboxes are derived from the win log, ticket 08).
 The stored `deck` is the identity set plus `deckAssets` plus the held Tech card, rebuilt after every move, so a game
 reads one `DeckContents` and never derives a deck at play time.
 
@@ -231,7 +234,10 @@ One RNG per run (`shared.rng`, the engine's mulberry32 `RngState`), advanced onl
 Every draw appends `{ n, purpose, value, result }` to `shared.rolls`, and advances the state exactly once —
 including a weighted draw over a single copy. A restock is therefore "rolls 41, 42, 43", inspectable and
 reproducible. A launch draws the attempt's seed from the same stream (one `launch:seed:<node id>` roll), stores it on the
-run's `activeAttempt` and in the game's own config, so both halves of the run replay independently.
+run's `activeAttempt` and in the game's own config, so both halves of the run replay independently. A reveal draws one
+weighted position from the target tier's deck (`influence:reveal:<tier>`), removes the hero at draw time so the second
+Agent's draw cannot pick it, and logs the position (ticket 08). A settlement's forced reveals are drawn after its drops,
+so the draft's roll range covers them and reopening the Aftermath never draws again.
 
 ### 5.6 Decks and Assets
 
@@ -274,15 +280,15 @@ conditional write — a conflict is reported and reloaded, never overwritten.
 
 ### 5.8 UI surface
 
-| Screen                            | Job                                                                                                                                                                                                                                                                                                                                           |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Endeavor shelf (`/endeavor`)      | runs: resume, new, export/delete                                                                                                                                                                                                                                                                                                              |
-| Suit-Up (`/endeavor/suit-up`)     | two Tier-C heroes, one Aggression + one Protection; creates the run                                                                                                                                                                                                                                                                           |
-| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the way to the map and decks; a pending Settlement draft replaces the shop and the map with **Show the Aftermath** (ticket 06); an owed debrief replaces the map with its Restock (or Restock/Keep after a loss), and the latest settlement offers **Undo** behind a confirmation (ticket 07) |
-| Reality map (`/endeavor/map`)     | the full 6 × 10 Reality × DZ matrix and a launch dialog for a playable DZ: encounter, modular reward sets, difficulty, Launch (ticket 05); the route refuses while a draft or a debrief is pending                                                                                                                                            |
-| HERO document (`/endeavor/hero`)  | Reality × Hero-Tier matrix, influence slots, candidates, recruit                                                                                                                                                                                                                                                                              |
-| Deck (`/endeavor/deck`)           | one Agent at a time: a tab per Agent, the identity set and owned Assets in the deck, General Assets, a live counted size and one legality line; each row's single Equip/Unequip is dimmed with the package's own refusal                                                                                                                      |
-| Aftermath (`/endeavor/aftermath`) | the Settlement draft from §5.3: the Encounter, both Agents' XP, one line per source (DZ/modular/side scheme/minion/loss/loot), the drops resolved in order, the loss's SHIELD Tech chooser, then the one exit that commits and returns to the hub (tickets 06–07)                                                                             |
+| Screen                            | Job                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Endeavor shelf (`/endeavor`)      | runs: resume, new, export/delete                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Suit-Up (`/endeavor/suit-up`)     | two Tier-C heroes, one Aggression + one Protection; creates the run                                                                                                                                                                                                                                                                                                                                                                        |
+| Helicarrier (`/endeavor/hub`)     | XP per Agent, three shop spaces + restock, buy, the way to the map, the decks and the H.E.R.O. document; a pending Settlement draft replaces the shop and the map with **Show the Aftermath** (ticket 06); an owed debrief replaces the map with its Restock (or Restock/Keep after a loss), and the latest settlement offers **Undo** behind a confirmation (ticket 07); the document stays reachable while a debrief is owed (ticket 08) |
+| Reality map (`/endeavor/map`)     | the full 6 × 10 Reality × DZ matrix and a launch dialog for a playable DZ: encounter, modular reward sets, difficulty, Launch (ticket 05); the route refuses while a draft or a debrief is pending                                                                                                                                                                                                                                         |
+| HERO document (`/endeavor/hero`)  | both Agents' documents (switchable): the 6 × 4 matrix with each cell's three derived checkboxes, its recruit and its target tier; the campaign's next step; the shared Candidate Pool and a recruit dialog (ticket 08)                                                                                                                                                                                                                     |
+| Deck (`/endeavor/deck`)           | one Agent at a time: a tab per Agent, the identity set and owned Assets in the deck, General Assets, a live counted size and one legality line; each row's single Equip/Unequip is dimmed with the package's own refusal                                                                                                                                                                                                                   |
+| Aftermath (`/endeavor/aftermath`) | the Settlement draft from §5.3: the Encounter, both Agents' XP, one line per source (DZ/modular/side scheme/minion/loss/loot), the drops resolved in order, a victory's influence choice (reveal or Loot Drop), the loss's SHIELD Tech chooser, then the one exit that commits and returns to the hub (tickets 06–08)                                                                                                                      |
 
 Views follow the existing pattern: `views/<screen>/mc-<screen>-page/**` + a `RouteDef`, with plain-TS
 models in `view/` and colocated tests. The screens are Lit pages over the canvas, like the campaign ones.
@@ -370,6 +376,12 @@ Tech card; a concession is a void.
 Influence slots marked on DZ completion, seeded influence draw, candidate pool, recruit at tier completion,
 hero lock to the Reality, matrix UI. _Accept_: a Tier-C completion offers a Tier-B draw; a candidate is
 consumed on recruit and the rest return to the deck; a locked hero cannot be seated outside its Reality.
+**Landed by ticket 08 (2026-12-09):** every hero deck is tiered (the rulebook's 31 unchanged, 40 curated
+extensions), a win marks the DZ's own box then the shared middle box, both Agents mark it, the reveal is drawn
+from the run's stream after the drops and appears in the Aftermath with its Loot alternative, the recruit writes
+the next cell of the same Reality, the unchosen return once both Agents have recruited, and the H.E.R.O. page
+shows both documents and the Candidate Pool. Seating a recruited hero's deck and the Influence Deck Reset stay
+out of this slice.
 
 **After the slice**, in this order: sell; R&D; learn an Aspect; the remaining five Realities; clearance
 tracks (with Life Model Decoy); achievements; Mastery units and loadout; Trade.
@@ -385,7 +397,9 @@ tracks (with Life Model Decoy); achievements; Mastery units and loadout; Trade.
    not hybrid Drop Zones; DZ-4/5 and DZ-9/10 are flexible influence requirements. Model both as predicates
    over "which DZ was completed", never as extra DZ ids.
 3. **Hero tiers.** Rulebook 31 as written, then each remaining hero assigned and reviewed, with the reason
-   recorded. A test fails when a playable hero has no tier.
+   recorded. A test fails when a playable hero has no tier. Since ticket 08 the table has one entry per hero deck
+   (71): the rulebook's 31 `source: "rulebook"`, the owner's 40 `source: "extension"` with its list grade in `note`,
+   and the six unlisted heroes defaulted to Tier B pending review.
 4. **Starter packages.** Names → codes, resolved through the pool; a test fails when a name does not resolve.
 5. **Scenario existence.** Every DZ-referenced scenario must be in `POOL_SCENARIOS`; a missing one is a data
    bug, not a runtime surprise.

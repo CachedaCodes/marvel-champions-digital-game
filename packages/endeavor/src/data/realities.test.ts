@@ -3,6 +3,7 @@ import {
   DROP_ZONES,
   ENCOUNTER_GROUPS,
   ENCOUNTER_MODULAR_SETS,
+  INFLUENCE_LOOT_TIER,
   INFLUENCE_SLOTS,
   PLAYABLE_DZS,
   REALITIES,
@@ -10,6 +11,9 @@ import {
   encounterGroupOf,
   influenceTierOf,
   isPlayableDropZone,
+  nextInfluenceCellOf,
+  nextInfluenceTierOf,
+  slotsMatchingDz,
   type DropZoneNumber,
   type LootTier,
 } from "./realities.js";
@@ -158,6 +162,32 @@ describe("the influence columns", () => {
         new Set([influenceTierOf(dz as DropZoneNumber)]),
       );
     }
+  });
+
+  it("fills a DZ's own slot before the shared middle slot", () => {
+    // DZ-4's own box first, then `DZ 4/5`; DZ-5's own box (slot 3) first, then the shared one.
+    expect(slotsMatchingDz("B", 4).map((slot) => slot.slot)).toEqual([1, 2]);
+    expect(slotsMatchingDz("B", 5).map((slot) => slot.slot)).toEqual([3, 2]);
+    expect(slotsMatchingDz("S", 9).map((slot) => slot.slot)).toEqual([1, 2]);
+    expect(slotsMatchingDz("S", 10).map((slot) => slot.slot)).toEqual([3, 2]);
+    // Tier C and Tier A have no shared box.
+    expect(slotsMatchingDz("C", 3).map((slot) => slot.slot)).toEqual([3]);
+    expect(slotsMatchingDz("A", 7).map((slot) => slot.slot)).toEqual([2]);
+  });
+
+  it("reveals the next tier, and after Tier S the next Reality's Tier C", () => {
+    expect(nextInfluenceTierOf("C")).toBe("B");
+    expect(nextInfluenceTierOf("B")).toBe("A");
+    expect(nextInfluenceTierOf("A")).toBe("S");
+    expect(nextInfluenceTierOf("S")).toBe("C");
+    expect(nextInfluenceCellOf(1, "C")).toEqual({ reality: 1, tier: "B" });
+    expect(nextInfluenceCellOf(1, "S")).toEqual({ reality: 2, tier: "C" });
+    expect(nextInfluenceCellOf(6, "A")).toEqual({ reality: 6, tier: "S" });
+    expect(nextInfluenceCellOf(6, "S")).toBeNull();
+  });
+
+  it("pays L-2…L-5 for the Loot alternative, by checkbox tier", () => {
+    expect(INFLUENCE_LOOT_TIER).toEqual({ C: "L-2", B: "L-3", A: "L-4", S: "L-5" });
   });
 
   it("models DZ 4/5 and DZ 9/10 as two acceptable numbers on one slot, never a hybrid DZ", () => {

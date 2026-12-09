@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { cardId } from "@mc/content";
-import { HERO_TIERS, heroTierOf, tierCHeroesOf } from "./heroTiers.js";
+import { PLAYABLE_CARDS, cardId } from "@mc/content";
+import { HERO_TIERS, heroDecksByTier, heroTierOf, tierCHeroesOf } from "./heroTiers.js";
 
 /**
  * The Endeavor rulebook's four Hero Tiers, written out with the identity each name means. The names are the
@@ -51,13 +51,54 @@ describe("hero tiers", () => {
     for (const [name, id, tier] of RULEBOOK) {
       expect(heroTierOf(cardId(id)), name).toBe(tier);
     }
-    expect(HERO_TIERS).toHaveLength(31);
+    // The 31 are the `source: "rulebook"` rows, unchanged by ticket 08's extensions even where the owner's list grades
+    // one differently.
+    const rulebook = HERO_TIERS.filter((entry) => entry.source === "rulebook");
+    expect(rulebook).toHaveLength(31);
+    for (const [name, id, tier] of RULEBOOK) {
+      const entry = rulebook.find((candidate) => String(candidate.identityCardId) === id);
+      expect(entry?.tier, name).toBe(tier);
+    }
   });
 
-  test("offers Suit-Up the rulebook's eight Tier-C heroes", () => {
-    expect(tierCHeroesOf().map((hero) => hero.id)).toEqual(
-      RULEBOOK.filter(([, , tier]) => tier === "C").map(([, id]) => cardId(id)),
-    );
+  test("tiers every hero deck exactly once, extensions included", () => {
+    const decks = new Map<string, string>();
+    for (const card of PLAYABLE_CARDS) {
+      if (card.type !== "hero_identity") continue;
+      // A progressing identity is one deck: tier it by its first version, as the table does.
+      const identity = String(card.progressingIdentity?.versions[0] ?? card.id);
+      decks.set(identity, card.name);
+    }
+    expect(HERO_TIERS).toHaveLength(decks.size);
+    expect(new Set(HERO_TIERS.map((entry) => String(entry.identityCardId))).size).toBe(HERO_TIERS.length);
+    for (const [identity, name] of decks) {
+      expect(heroTierOf(cardId(identity)), name).toBeDefined();
+    }
+    // The other versions of a progressing deck resolve to the same tier.
+    expect(heroTierOf(cardId("29002a"))).toBe(heroTierOf(cardId("29001a")));
+  });
+
+  test("records the owner's list grade on every extension", () => {
+    const extensions = HERO_TIERS.filter((entry) => entry.source === "extension");
+    expect(extensions).toHaveLength(40);
+    for (const entry of extensions) expect(entry.note, String(entry.identityCardId)).toBeTruthy();
+    expect(extensions.filter((entry) => entry.note === "unranked default")).toHaveLength(6);
+  });
+
+  test("offers Suit-Up the rulebook's eight Tier-C heroes first, then the six extensions", () => {
+    const roster = tierCHeroesOf().map((hero) => String(hero.id));
+    expect(roster).toHaveLength(14);
+    expect(roster.slice(0, 8)).toEqual(RULEBOOK.filter(([, , tier]) => tier === "C").map(([, id]) => id));
+    expect(roster.slice(8)).toEqual(["37001a", "48001a", "46001a", "38001a", "47001a", "53001a"]);
+  });
+
+  test("groups the influence decks one hero deck per tier, in table order", () => {
+    const decks = heroDecksByTier();
+    expect(decks.C).toHaveLength(14);
+    expect(decks.B).toHaveLength(25);
+    expect(decks.A).toHaveLength(17);
+    expect(decks.S).toHaveLength(15);
+    expect(decks.C.map(String).slice(0, 8)).toEqual(RULEBOOK.filter(([, , tier]) => tier === "C").map(([, id]) => id));
   });
 
   test("leaves a hero outside the table untiered", () => {

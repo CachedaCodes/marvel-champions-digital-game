@@ -19,6 +19,7 @@ import "../views/endeavor/mc-endeavor-deck-route/mc-endeavor-deck-route.js";
 import "../views/endeavor/mc-endeavor-hub-route/mc-endeavor-hub-route.js";
 import "../views/endeavor/mc-endeavor-map-route/mc-endeavor-map-route.js";
 import "../views/endeavor/mc-endeavor-aftermath-route/mc-endeavor-aftermath-route.js";
+import "../views/endeavor/mc-endeavor-hero-route/mc-endeavor-hero-route.js";
 import "../views/endeavor/mc-endeavor-shelf-route/mc-endeavor-shelf-route.js";
 import "../views/endeavor/mc-endeavor-suit-up-route/mc-endeavor-suit-up-route.js";
 import "../views/extras/mc-extras-route/mc-extras-route.js";
@@ -165,6 +166,7 @@ export function installRouting(
       ["endeavor-deck", () => html`<mc-endeavor-deck-route></mc-endeavor-deck-route>`],
       ["endeavor-map", () => html`<mc-endeavor-map-route></mc-endeavor-map-route>`],
       ["endeavor-aftermath", () => html`<mc-endeavor-aftermath-route></mc-endeavor-aftermath-route>`],
+      ["endeavor-hero", () => html`<mc-endeavor-hero-route></mc-endeavor-hero-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
   syncCanvas();

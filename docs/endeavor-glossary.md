@@ -86,8 +86,16 @@ from it reveals a hero; recruiting one consumes it permanently. Agents share it.
 **Influence Card** — A hero identity revealed from the Influence Deck. Revealed but unrecruited heroes live
 in the Candidate Pool.
 
-**Influence Slot** — One of the three marks per Hero Tier cell of the H.E.R.O. document. Clearing a Drop
+**Influence Slot** - One of the three marks per Hero Tier cell of the H.E.R.O. document. Clearing a Drop
 Zone of that tier marks one; marking all three unlocks a Recruit in that cell.
+
+**Shared influence slot** - The printed middle slot of Tier B (`DZ 4/5`) and Tier S (`DZ 9/10`), which
+either Drop Zone may fill once its own slot is marked. It is one slot that accepts two numbers, never a hybrid
+Drop Zone.
+
+**Influence award** - The choice one filled slot earns: reveal a hero of the next Hero Tier, or take that
+tier's printed Loot Drop (L-2…L-5) once a hero of that tier has already been collected. It is answered in the
+Aftermath before the settlement commits.
 
 **Candidate Pool** — Revealed but unrecruited Influence Cards, shared across Realities, tiers and Agents.
 Recruiting takes one; the rest return to the Influence Deck.

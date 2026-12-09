@@ -11,6 +11,7 @@ import {
   type EndeavorAftermathBucketModel,
   type EndeavorAftermathDropModel,
   type EndeavorAftermathEvent,
+  type EndeavorAftermathInfluenceModel,
   type EndeavorAftermathPageModel,
   type EndeavorAftermathTechModel,
 } from "./mc-endeavor-aftermath-page.types.js";
@@ -222,6 +223,32 @@ export class McEndeavorAftermathPage extends LitElement {
     </article>`;
   }
 
+  /** One influence checkbox: the two rulebook choices while it waits, then the hero or Loot it came to. */
+  #influence(award: EndeavorAftermathInfluenceModel): TemplateResult {
+    return html`<article class="tech influence" data-agent=${award.agent}>
+      <div class="tech-head">
+        <h3 class="tech-title">${award.title}</h3>
+        <span class="tech-heading">${award.checkbox}</span>
+      </div>
+      <p class="tech-held">${award.target}</p>
+      ${
+        award.chosen
+          ? html`<p class="tech-chosen">${award.chosen}</p>`
+          : html`<div class="tech-actions">
+              ${award.options.map(
+                (option) =>
+                  html`<mc-button
+                    kind="secondary"
+                    data-stop=${`influence:${award.agent}:${option.id}`}
+                    .label=${option.label}
+                    @mc-press=${() => this.#say({ type: "influence-choice", agent: award.agent, choice: option.id })}
+                  ></mc-button>`,
+              )}
+            </div>`
+      }
+    </article>`;
+  }
+
   #content(m: EndeavorAftermathPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -273,6 +300,12 @@ export class McEndeavorAftermathPage extends LitElement {
         <span class="progress">${m.progress}</span>
       </div>
       <div class="drops">${m.drops.map((drop) => this.#drop(drop))}</div>
+      ${
+        m.influence.length > 0
+          ? html`<p class="section-heading">${m.influenceHeading}</p>
+              <div class="techs">${m.influence.map((award) => this.#influence(award))}</div>`
+          : nothing
+      }
       ${
         m.tech.length > 0
           ? html`<p class="section-heading">${m.techHeading}</p>

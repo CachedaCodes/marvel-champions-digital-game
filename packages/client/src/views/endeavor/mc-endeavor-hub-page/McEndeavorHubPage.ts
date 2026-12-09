@@ -301,6 +301,16 @@ export class McEndeavorHubPage extends LitElement {
           : nothing
       }
       ${
+        m.hero
+          ? html`<mc-button
+              kind="secondary"
+              data-stop="hero"
+              .label=${m.hero.label}
+              @mc-press=${() => this.#say({ type: "hero" })}
+            ></mc-button>`
+          : nothing
+      }
+      ${
         m.decks
           ? html`<mc-button
               kind="secondary"

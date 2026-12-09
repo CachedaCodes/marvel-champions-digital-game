@@ -204,6 +204,57 @@ export const INFLUENCE_SLOTS: readonly InfluenceSlot[] = [
   { tier: "S", slot: 3, dzs: [10] },
 ];
 
+/**
+ * The Loot Drop a Tier's influence checkbox offers instead of a reveal (H.E.R.O. document, printed pp. 7 and 9A):
+ * L-2 for a Tier-C box, L-3 for Tier B, L-4 for Tier A, L-5 for Tier S. Allowed only while a hero influence card of the
+ * target tier has already been collected.
+ */
+export const INFLUENCE_LOOT_TIER: Readonly<Record<InfluenceTier, LootTier>> = {
+  C: "L-2",
+  B: "L-3",
+  A: "L-4",
+  S: "L-5",
+};
+
+/** The tier whose heroes a checkbox of `tier` reveals: C→B, B→A, A→S, S→C of the following Reality. */
+export function nextInfluenceTierOf(tier: InfluenceTier): InfluenceTier {
+  switch (tier) {
+    case "C":
+      return "B";
+    case "B":
+      return "A";
+    case "A":
+      return "S";
+    case "S":
+      return "C";
+  }
+}
+
+/**
+ * The H.E.R.O. cell a completed `tier` recruits into: the next tier of the same Reality, or the next Reality's Tier C
+ * after Tier S. Null past Reality 06's Tier S, where the campaign has no next cell.
+ */
+export function nextInfluenceCellOf(
+  reality: RealityNumber,
+  tier: InfluenceTier,
+): { readonly reality: RealityNumber; readonly tier: InfluenceTier } | null {
+  const nextTier = nextInfluenceTierOf(tier);
+  if (tier !== "S") return { reality, tier: nextTier };
+  if (reality >= 6) return null;
+  return { reality: (reality + 1) as RealityNumber, tier: "C" };
+}
+
+/**
+ * The checkboxes one DZ may fill, in the order it fills them: its own printed slot first, then the shared middle slot
+ * that accepts either DZ (`DZ 4/5` in Tier B, `DZ 9/10` in Tier S). Tier C and Tier A have no shared slot.
+ */
+export function slotsMatchingDz(tier: InfluenceTier, dz: DropZoneNumber): readonly InfluenceSlot[] {
+  return INFLUENCE_SLOTS.filter((slot) => slot.tier === tier && slot.dzs.includes(dz)).sort(
+    // The DZ's own printed box first, then the shared middle box that either DZ may fill.
+    (left, right) => left.dzs.length - right.dzs.length,
+  );
+}
+
 /** One reward row as the chart prints it, without repeating the Reality: `[dz, difficulty, xp, loot]`. */
 type PrintedRow = readonly [DropZoneNumber, EndeavorDifficulty, number, readonly [LootTier, LootTier, LootTier]];
 

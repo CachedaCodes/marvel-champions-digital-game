@@ -237,6 +237,8 @@ export function startEndeavorHubScreen(
         // nothing.
         if (state.run?.pendingSettlement || state.run?.debrief) return;
         return void go(SCENES.endeavorMap, { runId: data.runId });
+      case "hero":
+        return void go(SCENES.endeavorHero, { runId: data.runId });
       case "show-aftermath":
         return void go(SCENES.endeavorAftermath, { runId: data.runId });
       case "delete-run":

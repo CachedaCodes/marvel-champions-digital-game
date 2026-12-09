@@ -303,6 +303,8 @@ export function hubPageModelOf(input: {
     choice: run ? choiceOf(state) : null,
     decks: run ? { label: t("endeavor.hub.decks") } : null,
     map: run && !pending && !debrief ? { label: t("endeavor.map.mapButton") } : null,
+    // The document stays reachable between Encounters, even while a debrief is owed: it is where a recruit is recorded.
+    hero: run ? { label: t("endeavor.hub.heroAction") } : null,
     deleteRun: run ? { label: t("endeavor.hub.deleteRun") } : null,
     confirmingDelete: state.confirmingDelete,
     ask: t("endeavor.hub.ask"),

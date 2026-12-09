@@ -1,5 +1,5 @@
 /**
- * The Suit-Up page model: both Agent panels (the eight Tier-C heroes and the two Aspects, with what is chosen and what
+ * The Suit-Up page model: both Agent panels (the fourteen Tier-C heroes and the two Aspects, with what is chosen and what
  * the other Agent holds), the problem line and the create action. The rules that say whether the choices are valid live
  * in `view/endeavor-suit-up-model.ts`; nothing here decides anything.
  */
@@ -25,7 +25,7 @@ import type {
   EndeavorSuitUpPageModel,
 } from "../../../views/endeavor/mc-endeavor-suit-up-page/mc-endeavor-suit-up-page.types.js";
 
-/** The rulebook's eight Tier-C heroes, in its order: the roster Suit-Up always offers. */
+/** The Tier-C heroes, in the table's order: the rulebook's eight, then ticket 08's six extensions. */
 export const TIER_C_ROSTER: readonly HeroIdentityCard[] = tierCHeroesOf();
 
 /** What Suit-Up holds while its screen is open. */

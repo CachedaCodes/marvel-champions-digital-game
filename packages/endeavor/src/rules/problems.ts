@@ -67,8 +67,28 @@ export type LaunchProblemCode =
   /** A seat's deck is illegal to the engine even with its off-Aspect copies granted. */
   | "deck_illegal";
 
+/** Why an H.E.R.O. step was refused (ticket 08). */
+export type InfluenceProblemCode =
+  /** The completed cell still has an unchecked box, so no recruit is allowed yet. */
+  | "influence_slot_not_marked"
+  /** The Agent has no award on this draft, or an option the award does not offer. */
+  | "influence_choice_not_offered"
+  /** The target tier's influence deck holds no hero (the reset is not part of this slice). */
+  | "influence_deck_empty"
+  /** The named hero is not in the shared Candidate Pool. */
+  | "candidate_not_available"
+  /** The candidate's tier is not the completed cell's target tier. */
+  | "candidate_tier_mismatch"
+  /** The target cell already holds a recruit (or a Tier-S cell has no next cell). */
+  | "recruit_cell_occupied"
+  /** Either Agent's document already has the hero, locked to a Reality. */
+  | "hero_already_recruited"
+  /** An influence choice is still unanswered on the draft. */
+  | "influence_pending";
+
 /** Why a settlement step was refused. */
 export type SettlementProblemCode =
+  | InfluenceProblemCode
   /** The run has no launched Encounter to settle. */
   | "no_active_attempt"
   /** The run is waiting on a different Encounter than the one the game names. */
