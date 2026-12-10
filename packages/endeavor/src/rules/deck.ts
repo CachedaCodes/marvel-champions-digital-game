@@ -251,7 +251,8 @@ function validateAgainst(
 const sameAsset = (left: OwnedAsset, right: OwnedAsset): boolean =>
   String(left.cardId) === String(right.cardId) && left.cardTier === right.cardTier && left.source === right.source;
 
-const indexOfAsset = (assets: readonly OwnedAsset[], asset: OwnedAsset): number =>
+/** Where one owned Asset sits in a list of copies; -1 when it is not there. Selling needs the same identity rule. */
+export const indexOfOwnedAsset = (assets: readonly OwnedAsset[], asset: OwnedAsset): number =>
   assets.findIndex((candidate) => sameAsset(candidate, asset));
 
 const without = (assets: readonly OwnedAsset[], index: number): readonly OwnedAsset[] =>
@@ -293,7 +294,7 @@ export function equipAsset(
 ): DeckMoveOutcome {
   const index = seatOf(run, agentId);
   const agent = run.agents[index]!;
-  const placed = indexOfAsset(agent.generalAssets, asset);
+  const placed = indexOfOwnedAsset(agent.generalAssets, asset);
   if (placed < 0) {
     return {
       ok: false,
@@ -338,7 +339,7 @@ export function unequipAsset(
 ): DeckMoveOutcome {
   const index = seatOf(run, agentId);
   const agent = run.agents[index]!;
-  const placed = indexOfAsset(agent.deckAssets, asset);
+  const placed = indexOfOwnedAsset(agent.deckAssets, asset);
   if (placed < 0) {
     return {
       ok: false,

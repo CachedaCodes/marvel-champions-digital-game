@@ -180,6 +180,36 @@ describe("the deck screen", () => {
     expect(model().agent?.generalEmpty).toBe("No Assets outside the deck.");
   });
 
+  it("sells an Asset only after the confirmation: the price, the copy back in the Supply and one event", async () => {
+    const { model, press } = open();
+    await flush();
+    press({ type: "sell", cardId: String(SPARE.cardId), cardTier: SPARE.cardTier, source: "pool" });
+    await flush();
+    // The press only asks: a pending sale writes nothing.
+    expect(h.saves).toEqual([]);
+    expect(model().confirm?.question).toContain("for 50 XP");
+    press({ type: "confirm-sell" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].xp).toBe(50);
+    expect(saved.agents[0].generalAssets).toEqual([]);
+    expect(saved.history.map((event) => event.kind)).toEqual(["sell"]);
+    expect(model().confirm).toBeNull();
+  });
+
+  it("keeps the Asset when the sale is declined", async () => {
+    const { model, press } = open();
+    await flush();
+    press({ type: "sell", cardId: String(SPARE.cardId), cardTier: SPARE.cardTier, source: "pool" });
+    await flush();
+    press({ type: "keep-sell" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().confirm).toBeNull();
+    expect(model().agent?.general).toHaveLength(1);
+  });
+
   it("refuses to leave the deck at 39 cards, says why and writes nothing", async () => {
     const run = h.loaded as EndeavorRun;
     const pack = run.agents[0].deckAssets.find((asset) => asset.source === "package")!;

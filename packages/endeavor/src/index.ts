@@ -151,6 +151,15 @@ export {
   type RunDeckValidation,
 } from "./rules/deck.js";
 export {
+  SELL_XP_BASIC,
+  SELL_XP_COLOR,
+  sellAsset,
+  sellPriceOf,
+  sellValueOf,
+  supplyEntryOf,
+  type SellOutcome,
+} from "./rules/sell.js";
+export {
   INFLUENCE_TIERS,
   REALITY_NUMBERS,
   awardForWin,
@@ -183,6 +192,7 @@ export type {
   InfluenceProblemCode,
   LaunchProblemCode,
   RunDeckProblemCode,
+  SellProblemCode,
   SettlementProblemCode,
 } from "./rules/problems.js";
 export {

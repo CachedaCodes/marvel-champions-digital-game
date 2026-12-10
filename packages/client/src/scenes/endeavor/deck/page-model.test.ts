@@ -109,6 +109,19 @@ describe("the deck page model", () => {
     expect(locked.action?.disabled).toContain("not Basic, not an unlocked Aspect");
   });
 
+  it("offers the rulebook's sale price, and refuses a copy the Supply never held", () => {
+    const agent = modelOf(state()).agent!;
+    const basic = agent.general.find((row) => row.cardId === String(BASIC.cardId))!;
+    expect(basic.sell?.label).toBe("Sell · 50 XP");
+    expect(basic.sell?.disabled).toBeNull();
+    const coloured = agent.general.find((row) => row.cardId === String(PROTECTION.cardId))!;
+    expect(coloured.sell?.label).toBe("Sell · 100 XP");
+    // A package copy has no bucket to return to, so the row says so before it can be pressed.
+    const pack = agent.deck.find((row) => row.note === "Package card")!;
+    expect(pack.sell?.label).toBe("Sell");
+    expect(pack.sell?.disabled).toContain("starter-package");
+  });
+
   it("switches to the other Agent's deck without touching the first", () => {
     const model = modelOf(state(WITH_GENERAL, { agent: "A2" }));
     expect(model.agent?.agent).toBe("A2");

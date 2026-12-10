@@ -48,6 +48,16 @@ export type DeckMoveProblemCode =
   /** An unequip named an Asset that is not in the Agent's deck. */
   | "not_in_deck";
 
+/** Why a sale was refused (ticket 10): a line problem, an Asset that is not there, or one with no bucket. */
+export type SellProblemCode =
+  | RunDeckProblemCode
+  /** The named Asset is in neither the Agent's deck nor their General Assets. */
+  | "asset_not_owned"
+  /** The copy never came from the Supply, so no bucket can take it back (ADR 0003). */
+  | "asset_not_sellable"
+  /** The catalogue holds no Supply bucket for the card: a data bug, never a player's mistake. */
+  | "asset_not_in_catalogue";
+
 /** Why launching an Encounter was refused. */
 export type LaunchProblemCode =
   /** The Reality × DZ pair is not on the rewards chart. */

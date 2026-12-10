@@ -142,6 +142,14 @@ export interface MoveDetail {
   readonly source: AssetSource;
 }
 
+/** What a sale changed: the card, the source that had a bucket to return to, and what it paid (ticket 10). */
+export interface SellDetail {
+  readonly cardId: CardId;
+  readonly cardTier: CardTier | null;
+  readonly source: AssetSource;
+  readonly xp: number;
+}
+
 /**
  * What a launch changed: the Encounter the run is waiting on. It carries the printed row and the game's own inputs, so
  * a finished game can be attributed back to this run and DZ without re-deriving anything from the game state.
@@ -409,7 +417,16 @@ export interface RunEvent {
   readonly n: number;
   /** ISO 8601, supplied by the caller: the package never reads a clock. */
   readonly at: string;
-  readonly kind: "purchase" | "equip" | "unequip" | "launch" | "settle" | "undo" | "recruit" | "influence-return";
+  readonly kind:
+    | "purchase"
+    | "sell"
+    | "equip"
+    | "unequip"
+    | "launch"
+    | "settle"
+    | "undo"
+    | "recruit"
+    | "influence-return";
   /** Which Agent the event belongs to; `"shared"` for a decision about the run itself (a launch or a settlement). */
   readonly agent: AgentId | "shared";
   /** One line a history or provenance screen can show as it stands. */
@@ -418,6 +435,7 @@ export interface RunEvent {
    * for a launch, what each Agent gained for a settlement, which settlement an undo reverses. */
   readonly detail:
     | PurchaseDetail
+    | SellDetail
     | MoveDetail
     | LaunchDetail
     | SettlementDetail

@@ -2,8 +2,8 @@ import { css } from "lit";
 
 /**
  * The decks page: the shared ink bar, the run's name, the two Agent tabs, the size and legality lines, then one section per
- * place a card can be (in the deck, General Assets). A row is a face, its name and note, its count, and one button.
- * Rows stack their button under the facts on a phone, where the row is too narrow for four columns.
+ * place a card can be (in the deck, General Assets). A row is a face, its name and note, its count, a move and a sale.
+ * Rows stack their buttons under the facts on a phone, where the row is too narrow for four columns.
  */
 export const McEndeavorDeckPageStyles = css`
   :host {
@@ -122,6 +122,11 @@ export const McEndeavorDeckPageStyles = css`
   }
   .foot {
     display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .foot-row {
+    display: flex;
     align-items: center;
     gap: 6px;
   }
@@ -140,6 +145,45 @@ export const McEndeavorDeckPageStyles = css`
     min-width: 0;
     height: 34px;
     --mc-button-size: 11px;
+  }
+  /* The sale, under the move: the same card, the second thing a player may do with it. */
+  .sell {
+    width: 100%;
+    height: 30px;
+    --mc-button-size: 10px;
+  }
+  /* The one question a sale asks before it writes. */
+  .confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1280px;
+    padding: 10px 12px;
+    background: var(--mc-fill-parchment);
+    outline: 2px solid var(--mc-fill-caution);
+    outline-offset: -2px;
+  }
+  .confirm-question {
+    margin: 0;
+    flex: 1 1 320px;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .confirm-actions {
+    display: flex;
+    gap: 8px;
+  }
+  :host([phone]) .confirm-actions {
+    width: 100%;
+  }
+  :host([phone]) .confirm-actions mc-button {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .empty {
     margin: 0;

@@ -10,6 +10,8 @@ import type { AnyCard } from "@mc/content";
 import {
   countedCardsOf,
   equipAsset,
+  sellAsset,
+  sellPriceOf,
   signatureCardsOf,
   unequipAsset,
   validateRunDeck,
@@ -31,25 +33,30 @@ import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import type {
   EndeavorDeckAgentModel,
+  EndeavorDeckConfirmModel,
   EndeavorDeckPageModel,
   EndeavorDeckRowModel,
+  EndeavorDeckSellModel,
   EndeavorDeckTabModel,
 } from "../../../views/endeavor/mc-endeavor-deck-page/mc-endeavor-deck-page.types.js";
 
-/** What the deck screen holds while it is open: the run, the Agent whose tab is up, and its one error line. */
+/** What the deck screen holds while it is open: the run, the Agent whose tab is up, the sale awaiting its answer, and the
+ * one error line. */
 export interface EndeavorDeckState {
   run: EndeavorRun | null;
   /** The Agent whose tab is selected; A1 until the page says otherwise. */
   agent: AgentId;
+  /** The Asset a pressed row would sell, waiting for its confirmation; null when no sale is pending. */
+  pendingSell: OwnedAsset | null;
   loading: boolean;
   /** Why there is no run to show: gone (`missing`) or the read failed (`unreadable`); null while there is one. */
   failure: "missing" | "unreadable" | null;
   error: string | null;
 }
 
-/** A new deck screen's state: nothing read, and the first Agent's deck. */
+/** A new deck screen's state: nothing read, the first Agent's deck, and no pending sale. */
 export function deckStateFor(): EndeavorDeckState {
-  return { run: null, agent: "A1", loading: true, failure: null, error: null };
+  return { run: null, agent: "A1", pendingSell: null, loading: true, failure: null, error: null };
 }
 
 const agentNumberOf = (agent: AgentId): number => (agent === "A1" ? 1 : 2);
@@ -104,6 +111,16 @@ function refusalOf(
   return outcome.ok ? null : (outcome.problems[0]?.message ?? t("endeavor.deck.saveFailed"));
 }
 
+/** One row's sale: the price from `sellPriceOf` and the package's own refusal, with no rule restated here. */
+function sellOf(run: EndeavorRun, agent: EndeavorAgent, asset: OwnedAsset): EndeavorDeckSellModel {
+  const xp = sellPriceOf(asset);
+  const outcome = sellAsset(run, agent.id, asset, "");
+  return {
+    label: xp === null ? t("endeavor.deck.sellPlain") : t("endeavor.deck.sell", { xp }),
+    disabled: outcome.ok ? null : (outcome.problems[0]?.message ?? t("endeavor.deck.saveFailed")),
+  };
+}
+
 function deckRowsOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLeases): readonly EndeavorDeckRowModel[] {
   const identityRows = signatureCardsOf(agent.identityCardId).map((entry) => {
     const id = String(entry.cardId);
@@ -117,6 +134,7 @@ function deckRowsOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLease
       asset: null,
       // The identity set never leaves the deck, so its row has no action at all rather than a dimmed one.
       action: null,
+      sell: null,
     };
   });
   const ownedRows = grouped(agent.deckAssets).map(({ asset, quantity }) => ({
@@ -132,6 +150,7 @@ function deckRowsOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLease
       move: "unequip" as const,
       disabled: refusalOf(run, agent, asset, "unequip"),
     },
+    sell: sellOf(run, agent, asset),
   }));
   return [...identityRows, ...ownedRows];
 }
@@ -150,6 +169,7 @@ function generalRowsOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLe
       move: "equip" as const,
       disabled: refusalOf(run, agent, asset, "equip"),
     },
+    sell: sellOf(run, agent, asset),
   }));
 }
 
@@ -183,6 +203,17 @@ export function deckPageModelOf(input: {
   const { frame, state, leases, glyphs } = input;
   const run = state.run;
   const selected = run?.agents.find((agent) => agent.id === state.agent) ?? run?.agents[0];
+  const pending = state.pendingSell;
+  const confirm: EndeavorDeckConfirmModel | null = pending
+    ? {
+        question: t("endeavor.deck.sellQuestion", {
+          name: cardNameOf(String(pending.cardId)),
+          xp: sellPriceOf(pending) ?? 0,
+        }),
+        sellLabel: t("endeavor.deck.sellConfirm"),
+        keepLabel: t("endeavor.deck.sellKeep"),
+      }
+    : null;
   const tabs: readonly EndeavorDeckTabModel[] = (run?.agents ?? []).map((agent) => ({
     agent: agent.id,
     title: t("endeavor.deck.tab", { number: agentNumberOf(agent.id) }),
@@ -201,6 +232,7 @@ export function deckPageModelOf(input: {
     runName: run?.name ?? "",
     tabs,
     agent: run && selected ? agentModelOf(run, selected, leases) : null,
+    confirm,
     error: state.error,
     failed: state.failure
       ? {

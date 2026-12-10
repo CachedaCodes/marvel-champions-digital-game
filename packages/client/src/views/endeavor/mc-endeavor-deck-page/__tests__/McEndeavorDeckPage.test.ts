@@ -27,6 +27,7 @@ const row = (over: Partial<EndeavorDeckRowModel>): EndeavorDeckRowModel => ({
   note: "Signature card",
   asset: null,
   action: null,
+  sell: null,
   ...over,
 });
 
@@ -74,6 +75,7 @@ const model = (over: Partial<EndeavorDeckPageModel> = {}): EndeavorDeckPageModel
     deckEmpty: null,
     generalEmpty: null,
   },
+  confirm: null,
   error: null,
   failed: null,
   loading: false,
@@ -141,6 +143,37 @@ describe("mc-endeavor-deck-page", () => {
     button.click();
     // A dimmed button does not raise its press: the screen never receives a move it would refuse.
     expect(seen).toEqual([]);
+  });
+
+  it("offers the sale under the move, carrying the Asset the row names", async () => {
+    const base = model();
+    const agent = base.agent!;
+    const general = agent.general.map((row) => ({ ...row, sell: { label: "Sell · 100 XP", disabled: null } }));
+    const el = await mount("mc-endeavor-deck-page", { model: { ...base, agent: { ...agent, general } } });
+    const button = findAll(el, "[data-stop='sell:general:01085:C:pool']")[0] as HTMLElement & { label: string };
+    expect(button.label).toBe("Sell · 100 XP");
+    const seen: EndeavorDeckEvent[] = [];
+    heard(el, seen);
+    button.click();
+    expect(seen).toEqual([{ type: "sell", cardId: "01085", cardTier: "C", source: "pool" }]);
+  });
+
+  it("asks the sale's one question with its two answers", async () => {
+    const el = await mount("mc-endeavor-deck-page", {
+      model: model({
+        confirm: {
+          question: "Sell Emergency for 100 XP? The copy returns to the Supply.",
+          sellLabel: "Sell",
+          keepLabel: "Keep",
+        },
+      }),
+    });
+    expect(findAll(el, ".confirm-question")[0]!.textContent).toContain("The copy returns to the Supply.");
+    const seen: EndeavorDeckEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='confirm-sell']")[0]!.click();
+    findAll(el, "[data-stop='keep-sell']")[0]!.click();
+    expect(seen).toEqual([{ type: "confirm-sell" }, { type: "keep-sell" }]);
   });
 
   it("says a run it could not read, with the way back to the Helicarrier", async () => {

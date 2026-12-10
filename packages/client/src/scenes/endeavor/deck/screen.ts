@@ -5,7 +5,7 @@
  * what a refusal says — so this module only finds the Asset a pressed row names, asks for the move, and saves the run the
  * package hands back. A refused move is the package's own words and writes nothing.
  */
-import { equipAsset, unequipAsset, type EndeavorRun, type OwnedAsset } from "@mc/endeavor";
+import { equipAsset, sellAsset, unequipAsset, type EndeavorRun, type OwnedAsset } from "@mc/endeavor";
 import { endeavorService } from "../../../endeavor/endeavor-service.js";
 import { t } from "../../../i18n/translate.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
@@ -95,6 +95,7 @@ export function startEndeavorDeckScreen(
 
   /** One pressed row: find the Asset it names in the list the move expects, ask the package, then save. */
   const move = (detail: Extract<EndeavorDeckEvent, { type: "equip" | "unequip" }>): void => {
+    state.pendingSell = null;
     const run = state.run;
     if (!run) return;
     const agent = run.agents.find((candidate) => candidate.id === state.agent);
@@ -121,18 +122,64 @@ export function startEndeavorDeckScreen(
     void go(SCENES.endeavorHub, { runId: data.runId });
   };
 
+  /** A pressed `Sell · N XP`: the Asset is in one of the two lists, and the sale waits for its confirmation. */
+  const askSell = (detail: Extract<EndeavorDeckEvent, { type: "sell" }>): void => {
+    const run = state.run;
+    if (!run) return;
+    const agent = run.agents.find((candidate) => candidate.id === state.agent);
+    if (!agent) return;
+    const asset =
+      agent.deckAssets.find((candidate) => matches(candidate, detail)) ??
+      agent.generalAssets.find((candidate) => matches(candidate, detail));
+    if (!asset) {
+      state.error = t("endeavor.deck.saveFailed");
+      host.draw();
+      return;
+    }
+    state.pendingSell = asset;
+    state.error = null;
+    host.draw();
+  };
+
+  /** The sale's answer: the package decides the price, the bucket and the one event; a refusal writes nothing. */
+  const confirmSell = (): void => {
+    const run = state.run;
+    const asset = state.pendingSell;
+    if (!run || !asset) return;
+    const agent = run.agents.find((candidate) => candidate.id === state.agent);
+    if (!agent) return;
+    state.pendingSell = null;
+    const outcome = sellAsset(run, agent.id, asset, endeavorService().timestamp());
+    if (!outcome.ok) {
+      state.error = outcome.problems.map((problem) => problem.message).join(" ");
+      host.draw();
+      return;
+    }
+    void commit(outcome.run);
+  };
+
   const heard = (detail: EndeavorDeckEvent): void => {
     switch (detail.type) {
       case "back":
         return void go(SCENES.endeavorHub, { runId: data.runId });
       case "tab":
         state.agent = detail.agent;
+        state.pendingSell = null;
         state.error = null;
         host.draw();
         return;
       case "equip":
       case "unequip":
         return move(detail);
+      case "sell":
+        return askSell(detail);
+      case "confirm-sell":
+        return confirmSell();
+      case "keep-sell":
+        state.pendingSell = null;
+        state.error = null;
+        host.draw();
+        return;
     }
   };
 

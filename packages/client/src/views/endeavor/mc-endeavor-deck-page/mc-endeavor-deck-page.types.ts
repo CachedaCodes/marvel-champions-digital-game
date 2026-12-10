@@ -20,6 +20,22 @@ export interface EndeavorDeckActionModel {
   readonly disabled: string | null;
 }
 
+/** One row's sale: the price on the button, and why it cannot be pressed (or null when it can). */
+export interface EndeavorDeckSellModel {
+  /** "Sell · 100 XP", or "Sell" when the copy is not part of the Supply. */
+  readonly label: string;
+  /** The refusal in words, or null. A package or Shawarma copy keeps its reason here. */
+  readonly disabled: string | null;
+}
+
+/** The one question a sale asks before it writes. */
+export interface EndeavorDeckConfirmModel {
+  /** "Sell Haymaker for 50 XP? The copy returns to the Supply." */
+  readonly question: string;
+  readonly sellLabel: string;
+  readonly keepLabel: string;
+}
+
 /** One card line: a face, its name, how many copies, where they came from, and what may be done with one. */
 export interface EndeavorDeckRowModel {
   readonly key: string;
@@ -34,6 +50,8 @@ export interface EndeavorDeckRowModel {
   readonly asset: { readonly cardTier: CardTier | null; readonly source: AssetSource } | null;
   /** Null for the identity set, which never leaves the deck. */
   readonly action: EndeavorDeckActionModel | null;
+  /** Null for the identity set, which is not an Asset and cannot be sold. */
+  readonly sell: EndeavorDeckSellModel | null;
 }
 
 /** One Agent's tab. */
@@ -74,6 +92,8 @@ export interface EndeavorDeckPageModel {
   readonly tabs: readonly EndeavorDeckTabModel[];
   /** The selected Agent's deck; null until the run is read. */
   readonly agent: EndeavorDeckAgentModel | null;
+  /** The sale waiting for its confirmation; null when no sale is pending. */
+  readonly confirm: EndeavorDeckConfirmModel | null;
   /** A move or save that failed; null for none. */
   readonly error: string | null;
   /** The run could not be read (gone, or storage failed): the page says so and offers the way back. */
@@ -92,6 +112,9 @@ export type EndeavorDeckEvent =
       readonly cardId: string;
       readonly cardTier: CardTier | null;
       readonly source: AssetSource;
-    };
+    }
+  | { readonly type: "sell"; readonly cardId: string; readonly cardTier: CardTier | null; readonly source: AssetSource }
+  | { readonly type: "confirm-sell" }
+  | { readonly type: "keep-sell" };
 
 export const ENDEAVOR_DECK_EVENT = "mc-endeavor-deck";

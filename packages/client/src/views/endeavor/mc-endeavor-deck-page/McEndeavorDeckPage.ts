@@ -80,19 +80,40 @@ export class McEndeavorDeckPage extends LitElement {
         ></mc-picture-tile>
       </div>
       <div class="foot">
-        <p class="quantity">×${row.quantity}</p>
+        <div class="foot-row">
+          <p class="quantity">×${row.quantity}</p>
+          ${
+            action && asset
+              ? html`<mc-button
+                  class="action"
+                  kind=${action.move === "equip" ? "primary" : "secondary"}
+                  data-stop=${`${action.move}:${row.key}`}
+                  .label=${action.label}
+                  .disabled=${action.disabled !== null}
+                  .reason=${action.disabled ?? ""}
+                  @mc-press=${() =>
+                    this.#say({
+                      type: action.move,
+                      cardId: row.cardId,
+                      cardTier: asset.cardTier,
+                      source: asset.source,
+                    })}
+                ></mc-button>`
+              : nothing
+          }
+        </div>
         ${
-          action && asset
+          row.sell && asset
             ? html`<mc-button
-                class="action"
-                kind=${action.move === "equip" ? "primary" : "secondary"}
-                data-stop=${`${action.move}:${row.key}`}
-                .label=${action.label}
-                .disabled=${action.disabled !== null}
-                .reason=${action.disabled ?? ""}
+                class="sell"
+                kind="secondary"
+                data-stop=${`sell:${row.key}`}
+                .label=${row.sell.label}
+                .disabled=${row.sell.disabled !== null}
+                .reason=${row.sell.disabled ?? ""}
                 @mc-press=${() =>
                   this.#say({
-                    type: action.move,
+                    type: "sell",
                     cardId: row.cardId,
                     cardTier: asset.cardTier,
                     source: asset.source,
@@ -139,6 +160,27 @@ export class McEndeavorDeckPage extends LitElement {
                 <p class="size">${agent.size}</p>
                 <p class=${agent.legal ? "legality ok" : "legality bad"} role="status">${agent.legality}</p>
               </div>
+              ${
+                m.confirm
+                  ? html`<div class="confirm" role="group" aria-label=${m.confirm.question}>
+                      <p class="confirm-question">${m.confirm.question}</p>
+                      <div class="confirm-actions">
+                        <mc-button
+                          kind="primary"
+                          data-stop="confirm-sell"
+                          .label=${m.confirm.sellLabel}
+                          @mc-press=${() => this.#say({ type: "confirm-sell" })}
+                        ></mc-button>
+                        <mc-button
+                          kind="secondary"
+                          data-stop="keep-sell"
+                          .label=${m.confirm.keepLabel}
+                          @mc-press=${() => this.#say({ type: "keep-sell" })}
+                        ></mc-button>
+                      </div>
+                    </div>`
+                  : nothing
+              }
               <section class="section" aria-label=${agent.deckHeading}>
                 <p class="heading">${agent.deckHeading}</p>
                 <div class="rows">
