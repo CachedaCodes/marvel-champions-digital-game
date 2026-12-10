@@ -29,6 +29,14 @@ export const McEndeavorHubPageStyles = css`
     overflow-x: clip;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
+    /* The manual's paper carries a halftone screen; the column keeps it under everything the page draws. */
+    background-color: var(--mc-fill-paper);
+    background-image: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--mc-line-ink) 14%, transparent) 1px,
+      transparent 1.4px
+    );
+    background-size: 6px 6px;
   }
   .body > * {
     flex: none;
@@ -152,14 +160,17 @@ export const McEndeavorHubPageStyles = css`
     width: 100%;
     max-width: 1280px;
   }
-  /* An Agent is a dossier plate, as the manual prints one: the facts on paper, the hero's art bleeding off the right. */
+  /* An Agent is a dossier plate, as the manual prints one: the facts on paper, the hero's art bleeding off the right.
+     The plate is the way to that Agent's deck, so it is a press card with no frame padding of its own. */
   .agent {
+    --press-card-pad: 0;
+    --press-card-inner-height: 100%;
+    cursor: pointer;
+  }
+  .agent-body {
     display: flex;
     align-items: stretch;
-    overflow: hidden;
-    background: var(--mc-fill-card);
-    outline: 2px solid var(--mc-line-ink);
-    outline-offset: -2px;
+    min-height: 172px;
   }
   .portrait {
     position: relative;
@@ -227,18 +238,14 @@ export const McEndeavorHubPageStyles = css`
     white-space: nowrap;
   }
   .plate.xp {
+    align-self: flex-start;
+    margin-top: auto;
     background: var(--mc-fill-caution);
     color: var(--mc-text-ink);
     font-family: var(--mc-font-display);
     font-weight: 400;
     font-size: 19px;
     letter-spacing: 0.3px;
-  }
-  .plate.deck {
-    background: var(--mc-fill-parchment);
-    color: var(--mc-text-ink);
-    outline: 1px solid var(--mc-line-ink);
-    outline-offset: -1px;
   }
 
   .settlement {
@@ -299,16 +306,84 @@ export const McEndeavorHubPageStyles = css`
     width: 100%;
     max-width: 1280px;
   }
+  /* A space is four rows: its name and Aspect, the card itself tall, then who pays and the Buy. */
   .space {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     box-sizing: border-box;
     padding: 0 0 12px;
     overflow: hidden;
     background: var(--mc-fill-parchment);
     outline: 2px solid var(--mc-line-ink);
     outline-offset: -2px;
+  }
+  .space-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 10px;
+    min-height: 26px;
+  }
+  .space-name {
+    margin: 0;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 20px;
+    letter-spacing: 0.4px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  /* A space with no offer says its state in the page's own voice, where the card's name would be. */
+  .space[data-state="unresolved"] .space-name,
+  .space[data-state="sold"] .space-name,
+  .space[data-state="empty"] .space-name,
+  .space[data-state="unrestocked"] .space-name {
+    font-family: var(--mc-font-body);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0;
+    line-height: 1.35;
+    opacity: 0.75;
+  }
+  .space-art {
+    flex: 1 1 auto;
+    display: grid;
+    place-items: center;
+    min-height: 188px;
+    padding: 0 10px;
+  }
+  .space-art mc-picture-tile {
+    display: block;
+    width: 136px;
+    height: 190px;
+  }
+  /* A space with nothing to offer: the tier as a watermark on an empty well, and the rolled 6 as the die face. */
+  .well {
+    box-sizing: border-box;
+    width: 136px;
+    height: 190px;
+    display: grid;
+    place-items: center;
+    background: var(--mc-fill-paper);
+    outline: 1px dashed var(--mc-line-ink);
+    outline-offset: -8px;
+  }
+  .well-mark {
+    font-family: var(--mc-font-display);
+    font-size: 92px;
+    line-height: 1;
+    color: var(--mc-line-ink);
+    opacity: 0.16;
+  }
+  /* A space that rolled its 6: the die face, waiting for the Agent to name the Aspect. */
+  .roll {
+    font-family: var(--mc-font-display);
+    font-size: 96px;
+    line-height: 1;
+    color: var(--mc-fill-cost);
+    opacity: 0.45;
   }
   /* The tier's own ribbon, as the manual prints a Card Tier: the letter big, the word small, the price on ink. */
   .space-head {
@@ -349,85 +424,6 @@ export const McEndeavorHubPageStyles = css`
     letter-spacing: 0.8px;
     text-transform: uppercase;
     white-space: nowrap;
-  }
-  .offer {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    padding: 0 10px;
-    min-height: 134px;
-  }
-  .offer-face {
-    flex: none;
-    width: 96px;
-    height: 134px;
-  }
-  .offer-face mc-picture-tile {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-  /* A space with nothing to offer: the manual's own way of saying so, a stamp on an empty well. */
-  .well {
-    box-sizing: border-box;
-    width: 100%;
-    height: 100%;
-    display: grid;
-    place-items: center;
-    padding: 8px;
-    background: var(--mc-fill-paper);
-    outline: 1px dashed var(--mc-line-ink);
-    outline-offset: -6px;
-  }
-  .stamp {
-    display: inline-block;
-    padding: 4px 7px;
-    transform: rotate(-8deg);
-    outline: 2px solid currentColor;
-    outline-offset: -2px;
-    color: var(--mc-text-red);
-    font-weight: 800;
-    font-size: var(--mc-small-9);
-    letter-spacing: 1px;
-    line-height: 1.3;
-    text-align: center;
-    text-transform: uppercase;
-    opacity: 0.85;
-  }
-  /* A space that rolled its 6: the die face, waiting for the Agent to name the Aspect. */
-  .roll {
-    font-family: var(--mc-font-display);
-    font-size: 56px;
-    line-height: 1;
-    color: var(--mc-fill-cost);
-    opacity: 0.5;
-  }
-  .offer-facts {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    padding-top: 2px;
-  }
-  .offer-name {
-    margin: 0;
-    font-family: var(--mc-font-display);
-    font-weight: 400;
-    font-size: 19px;
-    letter-spacing: 0.4px;
-    line-height: 1.15;
-    overflow-wrap: anywhere;
-  }
-  /* A space with no offer says its state in the well, in the page's own voice. */
-  .space[data-state="unresolved"] .offer-name {
-    font-family: var(--mc-font-body);
-    font-weight: 700;
-    font-size: 13px;
-    letter-spacing: 0;
-    line-height: 1.35;
-    opacity: 0.75;
   }
   .choose {
     flex: none;

@@ -49,7 +49,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       cardId: "08001a",
       picture: null,
       aspect: { id: "aggression", label: "Aggression" },
-      deck: "40-card deck",
+      openDeck: "Open the deck",
       xp: "XP 0",
     },
     {
@@ -59,7 +59,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       cardId: "10001a",
       picture: null,
       aspect: { id: "protection", label: "Protection" },
-      deck: "40-card deck",
+      openDeck: "Open the deck",
       xp: "XP 0",
     },
   ],
@@ -122,7 +122,6 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Black Widow & Hulk · 2026-12-08");
     expect(words).toContain("Reality 01 · Earth-616");
     expect(words).toContain("Black Widow");
-    expect(words).toContain("40-card deck");
     expect(words).toContain("XP 0");
     expect(words).toContain("Helicarrier shop");
     for (const tier of ["B Tier", "A Tier", "S Tier"]) expect(words).toContain(tier);
@@ -132,8 +131,18 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Protection");
     expect(words).toContain("Rolled a 6: your choice");
     expect(words).toContain("Choose the Aspect");
-    // Back, the waiting space's own action, then the action bar's three.
-    expect(ordered(el)).toEqual(["back", "choose-aspect:S", "map", "hero", "decks", "restock", "delete-run"]);
+    // Back, the two Agent plates (each opens its Agent's deck), the waiting space's own action, then the action bar's.
+    expect(ordered(el)).toEqual([
+      "back",
+      "decks:A1",
+      "decks:A2",
+      "choose-aspect:S",
+      "map",
+      "hero",
+      "decks",
+      "restock",
+      "delete-run",
+    ]);
   });
 
   it("gives a pending draft the shop's place and raises the way to its Aftermath", async () => {
@@ -155,7 +164,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Reality 01 · DZ-1 · Attempt 1");
     expect(words).toContain("Show the Aftermath");
     expect(words).not.toContain("Helicarrier shop");
-    expect(ordered(el)).toEqual(["back", "show-aftermath", "hero", "decks", "delete-run"]);
+    expect(ordered(el)).toEqual(["back", "decks:A1", "decks:A2", "show-aftermath", "hero", "decks", "delete-run"]);
 
     const seen: EndeavorHubEvent[] = [];
     heard(el, seen);
@@ -178,7 +187,7 @@ describe("mc-endeavor-hub-page", () => {
     expect(findAll(el, "svg.seal")).toHaveLength(1);
   });
 
-  it("draws each Agent as a character plate: the hero's own art, the Aspect chip and the two plates", async () => {
+  it("draws each Agent as a character plate that opens that Agent's deck", async () => {
     const el = await mount("mc-endeavor-hub-page", { model: model() });
     expect(findAll(el, ".agent")).toHaveLength(2);
     expect(findAll(el, ".agent .portrait mc-picture-tile").map((tile) => tile.getAttribute("card-id"))).toEqual([
@@ -189,18 +198,18 @@ describe("mc-endeavor-hub-page", () => {
       "aggression",
       "protection",
     ]);
-    expect(findAll(el, ".agent .plate").map((plate) => plate.textContent?.trim())).toEqual([
-      "XP 0",
-      "40-card deck",
-      "XP 0",
-      "40-card deck",
-    ]);
+    expect(findAll(el, ".agent .plate").map((plate) => plate.textContent?.trim())).toEqual(["XP 0", "XP 0"]);
+
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='decks:A2']")[0]!.click();
+    expect(seen).toEqual([{ type: "decks", agent: "A2" }]);
   });
 
-  it("stamps a space with nothing to offer rather than leaving a blank well", async () => {
+  it("marks a space with nothing to offer with its tier on an empty well", async () => {
     const el = await mount("mc-endeavor-hub-page", { model: model() });
-    // Tier B has no offer yet: its state is stamped on the well. Tier S rolled a 6: the die face, with its words beside.
-    expect(findAll(el, ".well .stamp").map((stamp) => stamp.textContent?.trim())).toEqual(["Not restocked yet"]);
+    // Tier B has no offer yet: its state is on the top row, its tier watermarks the well. Tier S rolled a 6.
+    expect(findAll(el, ".well .well-mark").map((mark) => mark.textContent?.trim())).toEqual(["B"]);
     expect(findAll(el, ".well .roll").map((roll) => roll.textContent?.trim())).toEqual(["6"]);
     expect(findAll(el, ".well mc-picture-tile")).toHaveLength(0);
   });
@@ -219,6 +228,8 @@ describe("mc-endeavor-hub-page", () => {
     expect(wordsOf(el)).toContain("One D6 per space decides the Aspect it offers.");
     expect(ordered(el)).toEqual([
       "back",
+      "decks:A1",
+      "decks:A2",
       "choose-aspect:S",
       "map",
       "hero",
@@ -261,6 +272,8 @@ describe("mc-endeavor-hub-page", () => {
       expect(words).toContain(aspect);
     expect(ordered(el)).toEqual([
       "back",
+      "decks:A1",
+      "decks:A2",
       "choose-aspect:S",
       "map",
       "hero",
@@ -312,7 +325,7 @@ describe("mc-endeavor-hub-page", () => {
     const shop = base.shop && { ...base.shop, spaces: base.shop.spaces.map((space) => ({ ...space, choose: null })) };
     const el = await mount("mc-endeavor-hub-page", { model: { ...base, confirmingDelete: true, shop } });
     expect(wordsOf(el)).toContain("Delete this run and both Agents? It can't be undone.");
-    expect(sorted(el)).toEqual(["back", "confirm-delete", "keep-run"]);
+    expect(sorted(el)).toEqual(["back", "confirm-delete", "decks:A1", "decks:A2", "keep-run"]);
   });
 
   it("offers a Buyer selector and a Buy on an offer, each a stop, and asks before buying", async () => {

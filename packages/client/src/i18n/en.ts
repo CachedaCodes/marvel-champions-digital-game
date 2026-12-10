@@ -3413,6 +3413,7 @@ export const en = {
   "endeavor.hub.world": "{reality} · {earth}",
   "endeavor.hub.agents": "Agents",
   "endeavor.hub.deck": "{count}-card deck",
+  "endeavor.hub.agentDeck": "Open {agent}'s deck",
   "endeavor.hub.xp": "XP {xp}",
   "endeavor.hub.deleteRun": "Delete run",
   "endeavor.hub.keep": "Keep run",

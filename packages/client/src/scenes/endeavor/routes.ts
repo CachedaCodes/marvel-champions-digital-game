@@ -9,6 +9,7 @@
  *              ▲                    │
  *              └────────────────────┘
  */
+import type { AgentId } from "@mc/endeavor";
 
 /** `/endeavor`. No start data: the shelf is read from storage (the route is `standalone`). */
 export type EndeavorShelfData = Record<string, never>;
@@ -24,6 +25,8 @@ export interface EndeavorHubData {
 /** `/endeavor/deck`. The run whose two Agents' decks are shown, by id like every other Endeavor screen. */
 export interface EndeavorDeckData {
   readonly runId: string;
+  /** The Agent to open on (the plate an Agent pressed on the run home); absent: the first seat. */
+  readonly agent?: AgentId;
 }
 
 /** `/endeavor/map`. The Reality × DZ map of one run: the run it reads, by id. */

@@ -30,6 +30,8 @@ export function startEndeavorDeckScreen(
 ): CampaignScreenView<"mc-endeavor-deck-page"> {
   const { scene, data, host, hints } = start;
   const state = deckStateFor();
+  // The run home's Agent plate opens the deck on that Agent; the tab then moves as the page says.
+  if (data.agent) state.agent = data.agent;
   /** A write is in flight: a second press must not move a copy over the same read. */
   let saving = false;
 

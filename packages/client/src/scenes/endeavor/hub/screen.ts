@@ -231,7 +231,10 @@ export function startEndeavorHubScreen(
       case "back":
         return void go(SCENES.endeavorShelf);
       case "decks":
-        return void go(SCENES.endeavorDeck, { runId: data.runId });
+        return void go(SCENES.endeavorDeck, {
+          runId: data.runId,
+          ...(detail.agent ? { agent: detail.agent } : {}),
+        });
       case "map":
         // A pending draft or an owed debrief must be dealt with first; the page hides the action, and a stale press gets
         // nothing.

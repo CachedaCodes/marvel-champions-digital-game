@@ -23,10 +23,10 @@ export interface EndeavorAgentCardModel {
   readonly picture: PictureSource | null;
   /** The Agent's starting Aspect: its id (the chip's own colour) and its word. */
   readonly aspect: { readonly id: PoolAspect; readonly label: string };
-  /** "40-card deck". */
-  readonly deck: string;
   /** "XP 0". */
   readonly xp: string;
+  /** "Open Agent 1's deck": what a press on the plate says, and its accessible name. */
+  readonly openDeck: string;
 }
 
 /** The three-or-five states a Helicarrier shop space can be in (`@mc/endeavor`'s own words). */
@@ -210,7 +210,7 @@ export type EndeavorHubEvent =
   | { readonly type: "buy"; readonly tier: ShopTier }
   | { readonly type: "keep-buy" }
   | { readonly type: "confirm-buy" }
-  | { readonly type: "decks" }
+  | { readonly type: "decks"; readonly agent?: AgentId }
   | { readonly type: "map" }
   | { readonly type: "hero" }
   | { readonly type: "show-aftermath" }

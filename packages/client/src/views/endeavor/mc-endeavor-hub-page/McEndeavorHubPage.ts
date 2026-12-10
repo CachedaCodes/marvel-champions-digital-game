@@ -1,6 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import type { PoolAspect, ShopTier } from "@mc/endeavor";
+import type { AgentId, PoolAspect, ShopTier } from "@mc/endeavor";
 import { ThemeStyles, type ActivateDetail, type PopupButton, type PressEvent } from "@mc/ui";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
@@ -23,6 +23,12 @@ import {
 interface AspectPickAction {
   readonly tier: ShopTier;
   readonly aspect: PoolAspect;
+}
+
+/** What an Agent plate's press carries: whose deck to open. */
+interface AgentAction {
+  readonly kind: "decks";
+  readonly agent: AgentId;
 }
 
 /**
@@ -90,36 +96,46 @@ export class McEndeavorHubPage extends LitElement {
     );
   }
 
-  /** A tap on an Aspect of "Your Choice": the tile's own action says which space and which Aspect. */
+  /** An Agent plate's press opens that Agent's deck; a "Your Choice" tile carries the Aspect it was pressed for. */
   readonly #pressed = (event: PressEvent): void => {
-    const action = event.detail.action as Partial<AspectPickAction> | null;
-    if (!action || action.tier === undefined || action.aspect === undefined) return;
+    const action = event.detail.action as (Partial<AspectPickAction> & Partial<AgentAction>) | null;
+    if (!action) return;
+    if (action.kind === "decks" && action.agent !== undefined) {
+      event.stopPropagation();
+      this.#say({ type: "decks", agent: action.agent });
+      return;
+    }
+    if (action.tier === undefined || action.aspect === undefined) return;
     event.stopPropagation();
     this.#say({ type: "pick-aspect", tier: action.tier, aspect: action.aspect });
   };
 
   #agent(agent: EndeavorHubPageModel["agents"][number]) {
-    return html`<article class="agent" aria-label=${`${agent.title}: ${agent.heroName}`}>
-      <div class="facts">
-        <h3 class="hero">${agent.heroName}</h3>
-        <div class="aspect">
-          <mc-aspect-chip
-            aspect=${agent.aspect.id}
-            label=${agent.aspect.label}
-            .height=${22}
-            .size=${11}
-          ></mc-aspect-chip>
-        </div>
-        <div class="plates">
+    return html`<mc-press-card
+      class="agent"
+      data-stop=${`decks:${agent.agent}`}
+      .action=${{ kind: "decks", agent: agent.agent } satisfies AgentAction}
+      aria-label=${`${agent.title}: ${agent.heroName}. ${agent.openDeck}`}
+    >
+      <div class="agent-body">
+        <div class="facts">
+          <h3 class="hero">${agent.heroName}</h3>
+          <div class="aspect">
+            <mc-aspect-chip
+              aspect=${agent.aspect.id}
+              label=${agent.aspect.label}
+              .height=${22}
+              .size=${11}
+            ></mc-aspect-chip>
+          </div>
           <p class="plate xp">${agent.xp}</p>
-          <p class="plate deck">${agent.deck}</p>
+        </div>
+        <div class="portrait">
+          <mc-picture-tile card-id=${agent.cardId} .picture=${agent.picture} .frame=${0} ground="ink"></mc-picture-tile>
+          <p class="agent-badge">${agent.title}</p>
         </div>
       </div>
-      <div class="portrait">
-        <mc-picture-tile card-id=${agent.cardId} .picture=${agent.picture} .frame=${0} ground="ink"></mc-picture-tile>
-        <p class="agent-badge">${agent.title}</p>
-      </div>
-    </article>`;
+    </mc-press-card>`;
   }
 
   /** The band over the page: the agency's caption, the run's name on its ribbon, where the run is, and the seal. */
@@ -147,7 +163,7 @@ export class McEndeavorHubPage extends LitElement {
   }
 
   #space(space: EndeavorShopSpaceModel, tierWord: string) {
-    // A space with no offer says its state in the well itself, as a stamp; an offer and a rolled 6 need their words.
+    // A space with no offer says its state on the top row; its well carries the tier as a watermark.
     const stamped = space.state === "sold" || space.state === "empty" || space.state === "unrestocked";
     return html`<article class="space" data-state=${space.state}>
       <div class="space-head">
@@ -157,33 +173,31 @@ export class McEndeavorHubPage extends LitElement {
         </h3>
         <p class="cost">${space.cost}</p>
       </div>
-      <div class="offer">
-        <div class="offer-face">
-          ${
-            space.picture
-              ? html`<mc-picture-tile
-                  card-id=${space.cardId ?? ""}
-                  .picture=${space.picture}
-                  .frame=${0}
-                  ground="parchment"
-                ></mc-picture-tile>`
-              : html`<div class="well">
-                  ${
-                    stamped
-                      ? html`<span class="stamp">${space.label}</span>`
-                      : html`<span class="roll" aria-hidden="true">6</span>`
-                  }
-                </div>`
-          }
-        </div>
-        <div class="offer-facts">
-          ${stamped ? nothing : html`<p class="offer-name">${space.label}</p>`}
-          ${
-            space.aspect
-              ? html`<mc-aspect-chip aspect=${space.aspect.id} label=${space.aspect.label}></mc-aspect-chip>`
-              : nothing
-          }
-        </div>
+      <div class="space-top">
+        <p class="space-name">${space.label}</p>
+        ${
+          space.aspect
+            ? html`<mc-aspect-chip aspect=${space.aspect.id} label=${space.aspect.label}></mc-aspect-chip>`
+            : nothing
+        }
+      </div>
+      <div class="space-art">
+        ${
+          space.picture
+            ? html`<mc-picture-tile
+                card-id=${space.cardId ?? ""}
+                .picture=${space.picture}
+                .frame=${0}
+                ground="parchment"
+              ></mc-picture-tile>`
+            : html`<div class="well">
+                ${
+                  stamped
+                    ? html`<span class="well-mark" aria-hidden="true">${space.tier}</span>`
+                    : html`<span class="roll" aria-hidden="true">6</span>`
+                }
+              </div>`
+        }
       </div>
       ${
         space.choose

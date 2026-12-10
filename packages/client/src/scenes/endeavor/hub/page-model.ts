@@ -30,8 +30,6 @@ import { encounterNameOf } from "../../../view/endeavor-map-model.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
   currentAgentLabelOf,
-  deckSizeLabelOf,
-  deckSizeOf,
   shopBuyLabelOf,
   shopBuyerLabelOf,
   shopCostLabelOf,
@@ -111,8 +109,8 @@ function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgent
     picture:
       hero.src === null ? null : { src: hero.src, cover: hero.cover, ...(hero.retry ? { retry: hero.retry } : {}) },
     aspect: { id: agent.startingAspect, label: startingAspectLabelOf(agent.startingAspect) },
-    deck: deckSizeLabelOf(deckSizeOf(agent.deck)),
     xp: xpLabelOf(agent.xp),
+    openDeck: t("endeavor.hub.agentDeck", { agent: currentAgentLabelOf(agent.id) }),
   };
 }
 
