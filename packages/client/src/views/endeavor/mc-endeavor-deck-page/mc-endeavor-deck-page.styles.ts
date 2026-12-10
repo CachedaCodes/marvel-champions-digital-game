@@ -43,7 +43,7 @@ export const McEndeavorDeckPageStyles = css`
     display: flex;
     gap: 10px;
     width: 100%;
-    max-width: 900px;
+    max-width: 1280px;
   }
   .tab {
     flex: 1 1 0;
@@ -57,7 +57,7 @@ export const McEndeavorDeckPageStyles = css`
     align-items: baseline;
     gap: 4px 16px;
     width: 100%;
-    max-width: 900px;
+    max-width: 1280px;
   }
   .size {
     margin: 0;
@@ -85,7 +85,7 @@ export const McEndeavorDeckPageStyles = css`
     flex-direction: column;
     gap: 8px;
     width: 100%;
-    max-width: 900px;
+    max-width: 1280px;
   }
   .heading {
     margin: 4px 0 0;
@@ -95,65 +95,51 @@ export const McEndeavorDeckPageStyles = css`
     text-transform: uppercase;
     opacity: 0.55;
   }
+  /* A gallery: as many card-sized cells as the width holds, however wide the desk is. */
   .rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+    gap: 12px;
+  }
+  /* One card of the gallery: the card's own art, then its count and its one move. */
+  .card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-  }
-  .row {
-    display: grid;
-    grid-template-columns: 56px minmax(0, 1fr) auto minmax(120px, 200px);
-    align-items: center;
-    gap: 12px;
-    box-sizing: border-box;
-    padding: 8px 12px;
-    background: var(--mc-fill-card);
-    outline: 2px solid var(--mc-line-ink);
-    outline-offset: -2px;
+    gap: 6px;
+    min-width: 0;
   }
   .face {
-    width: 56px;
-    height: 78px;
+    position: relative;
+    aspect-ratio: 5 / 7;
+    background: var(--mc-fill-ink);
   }
   .face mc-picture-tile {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100%;
   }
-  .facts {
-    min-width: 0;
+  .foot {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .name {
-    margin: 0;
-    font-family: var(--mc-font-display);
-    font-weight: 400;
-    font-size: 18px;
-    letter-spacing: 0.4px;
-    line-height: 1.15;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .note {
-    margin: 0;
-    font-weight: 700;
-    font-size: 12px;
-    line-height: 1.35;
-    opacity: 0.65;
+    align-items: center;
+    gap: 6px;
   }
   .quantity {
     margin: 0;
-    font-weight: 800;
-    font-size: 14px;
-    letter-spacing: 0.5px;
+    flex: none;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 17px;
+    letter-spacing: 0.4px;
+    line-height: 1;
     white-space: nowrap;
   }
   .action {
-    height: 44px;
-    --mc-button-size: 12px;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 34px;
+    --mc-button-size: 11px;
   }
   .empty {
     margin: 0;
@@ -183,48 +169,18 @@ export const McEndeavorDeckPageStyles = css`
   :host([phone]) .tabs {
     flex-direction: column;
   }
-  :host([phone]) .row {
-    grid-template-columns: 48px minmax(0, 1fr) auto;
-    grid-template-areas:
-      "face facts quantity"
-      "face action action";
-    row-gap: 8px;
-  }
-  :host([phone]) .face {
-    grid-area: face;
-    width: 48px;
-    height: 67px;
-  }
-  :host([phone]) .facts {
-    grid-area: facts;
-  }
-  :host([phone]) .quantity {
-    grid-area: quantity;
-  }
-  :host([phone]) .action {
-    grid-area: action;
+  :host([phone]) .rows {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 10px;
   }
   @media (max-width: 720px) {
-    .row {
-      grid-template-columns: 48px minmax(0, 1fr) auto;
-      grid-template-areas:
-        "face facts quantity"
-        "face action action";
-      row-gap: 8px;
-    }
-    .face {
-      grid-area: face;
-      width: 48px;
-      height: 67px;
-    }
-    .facts {
-      grid-area: facts;
-    }
-    .quantity {
-      grid-area: quantity;
+    .rows {
+      grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+      gap: 10px;
     }
     .action {
-      grid-area: action;
+      height: 32px;
+      --mc-button-size: 10px;
     }
   }
 `;

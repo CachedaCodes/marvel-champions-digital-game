@@ -70,40 +70,37 @@ export class McEndeavorDeckPage extends LitElement {
   #row(row: EndeavorDeckRowModel) {
     const asset = row.asset;
     const action = row.action;
-    return html`<article class="row" data-row=${row.key}>
+    return html`<article class="card" data-row=${row.key} aria-label=${`${row.name} ×${row.quantity}. ${row.note}`}>
       <div class="face">
         <mc-picture-tile
           card-id=${row.cardId}
           .picture=${row.picture ?? { src: null, missing: "" }}
-          .frame=${2}
+          .frame=${0}
           ground="parchment"
         ></mc-picture-tile>
       </div>
-      <div class="facts">
-        <p class="name">${row.name}</p>
-        <p class="note">${row.note}</p>
+      <div class="foot">
+        <p class="quantity">×${row.quantity}</p>
+        ${
+          action && asset
+            ? html`<mc-button
+                class="action"
+                kind=${action.move === "equip" ? "primary" : "secondary"}
+                data-stop=${`${action.move}:${row.key}`}
+                .label=${action.label}
+                .disabled=${action.disabled !== null}
+                .reason=${action.disabled ?? ""}
+                @mc-press=${() =>
+                  this.#say({
+                    type: action.move,
+                    cardId: row.cardId,
+                    cardTier: asset.cardTier,
+                    source: asset.source,
+                  })}
+              ></mc-button>`
+            : nothing
+        }
       </div>
-      <p class="quantity">×${row.quantity}</p>
-      ${
-        action && asset
-          ? html`<mc-button
-              class="action"
-              kind=${action.move === "equip" ? "primary" : "secondary"}
-              data-stop=${`${action.move}:${row.key}`}
-              .label=${action.label}
-              .disabled=${action.disabled !== null}
-              .reason=${action.disabled ?? ""}
-              .wrap=${true}
-              @mc-press=${() =>
-                this.#say({
-                  type: action.move,
-                  cardId: row.cardId,
-                  cardTier: asset.cardTier,
-                  source: asset.source,
-                })}
-            ></mc-button>`
-          : nothing
-      }
     </article>`;
   }
 

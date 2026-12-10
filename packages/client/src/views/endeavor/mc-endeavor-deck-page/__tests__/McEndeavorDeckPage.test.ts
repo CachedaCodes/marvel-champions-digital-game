@@ -94,11 +94,13 @@ describe("mc-endeavor-deck-page", () => {
     expect(words).toContain("Agent 2 · Hulk");
     expect(words).toContain("In the deck");
     expect(words).toContain("General Assets");
-    expect(words).toContain("Dance of Death");
-    expect(words).toContain("× 2");
-    expect(words).toContain("Package card");
+    expect(words).toContain("×2");
     expect(words).toContain("40 counted cards (a deck holds 40–50; the identity and permanents do not count)");
     expect(words).toContain("Legal deck");
+    // Each card is a gallery cell: the art, then the count and the move, with the name in its accessible label.
+    expect(findAll(el, ".card").map((card) => card.getAttribute("aria-label"))).toContain(
+      "Dance of Death ×2. Package card",
+    );
   });
 
   it("walks the stops in order: back, both tabs, then each row's action", async () => {
