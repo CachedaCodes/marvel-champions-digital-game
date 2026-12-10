@@ -58,6 +58,17 @@ export type SellProblemCode =
   /** The catalogue holds no Supply bucket for the card: a data bug, never a player's mistake. */
   | "asset_not_in_catalogue";
 
+/** Why learning an Aspect was refused (ticket 11). */
+export type LearnProblemCode =
+  /** An Encounter is in progress: the Helicarrier's actions may not be taken while engaged (printed p. 10). */
+  | "attempt_in_progress"
+  /** Only Justice and Leadership can be learned. */
+  | "aspect_not_learnable"
+  /** This Agent already paid for that Aspect. */
+  | "aspect_already_unlocked"
+  /** The Agent cannot pay the 2,500 XP. */
+  | "not_enough_xp";
+
 /** Why launching an Encounter was refused. */
 export type LaunchProblemCode =
   /** The Reality × DZ pair is not on the rewards chart. */

@@ -91,6 +91,7 @@ function state(run: EndeavorRun = RUN, over: Partial<EndeavorHubState> = {}): En
     choosingTier: null,
     buyer: { B: "A1", A: "A1", S: "A1" },
     buyingTier: null,
+    learning: null,
     error: null,
     ...over,
   };
@@ -389,5 +390,28 @@ describe("the Helicarrier's debrief and undo", () => {
       keepLabel: "Keep it",
       confirmLabel: "Undo it",
     });
+  });
+
+  it("offers Justice and Leadership per Agent, with the package's own refusal", () => {
+    const poor = modelOf(state({ ...RUN, agents: [{ ...RUN.agents[0], xp: 0 }, RUN.agents[1]] }));
+    const offers = poor.learn?.agents[0]?.offers ?? [];
+    expect(offers.map((offer) => offer.aspect)).toEqual(["justice", "leadership"]);
+    expect(offers[0]?.disabled).toContain("learning Justice costs 2500");
+
+    const rich: EndeavorRun = { ...RUN, agents: [{ ...RUN.agents[0], xp: 5000 }, RUN.agents[1]] };
+    const paid = modelOf(state(rich)).learn?.agents[0]?.offers[0];
+    expect(paid?.disabled).toBeNull();
+    expect(paid?.label).toBe("Learn Justice · 2,500 XP");
+  });
+
+  it("asks before learning, in the Agent's and the Aspect's own words", () => {
+    const rich: EndeavorRun = { ...RUN, agents: [{ ...RUN.agents[0], xp: 5000 }, RUN.agents[1]] };
+    const model = modelOf(state(rich, { learning: { agent: "A1", aspect: "justice" } }));
+    expect(model.learn?.confirm?.body).toContain("spends 2,500 XP to learn Justice");
+    expect(model.learn?.confirm?.confirmLabel).toBe("Learn it");
+  });
+
+  it("hides the section while a draft is pending", () => {
+    expect(modelOf(state(withPendingSettlement())).learn).toBeNull();
   });
 });

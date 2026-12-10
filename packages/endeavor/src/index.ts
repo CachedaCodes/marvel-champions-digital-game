@@ -160,6 +160,15 @@ export {
   type SellOutcome,
 } from "./rules/sell.js";
 export {
+  LEARNABLE_ASPECTS,
+  LEARN_ASPECT_COST,
+  LEARN_ASPECT_PACK,
+  learnAspect,
+  learnCheck,
+  type LearnCheck,
+  type LearnOutcome,
+} from "./rules/learn.js";
+export {
   INFLUENCE_TIERS,
   REALITY_NUMBERS,
   awardForWin,
@@ -191,6 +200,7 @@ export type {
   EndeavorProblem,
   InfluenceProblemCode,
   LaunchProblemCode,
+  LearnProblemCode,
   RunDeckProblemCode,
   SellProblemCode,
   SettlementProblemCode,

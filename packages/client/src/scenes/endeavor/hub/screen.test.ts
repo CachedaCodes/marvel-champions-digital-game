@@ -354,6 +354,39 @@ describe("the Helicarrier screen", () => {
     expect(model().shop!.spaces[0]!.state).toBe("offered");
   });
 
+  it("learns an Aspect on a confirmed press: XP falls, 15 assets arrive and one write is made", async () => {
+    h.loaded = deepFreeze(aRun(undefined, 5000));
+    const { model, press } = open();
+    await flush();
+
+    press({ type: "learn", agent: "A1", aspect: "justice" });
+    await flush();
+    expect(model().learn?.confirm?.body).toContain("learn Justice");
+    expect(h.saves).toEqual([]);
+
+    press({ type: "confirm-learn" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].xp).toBe(2500);
+    expect(saved.agents[0].unlockedAspects).toContain("justice");
+    expect(saved.agents[0].generalAssets).toHaveLength(15);
+    expect(saved.history.map((event) => event.kind)).toEqual(["learn-aspect"]);
+    expect(model().learn?.confirm).toBeNull();
+  });
+
+  it("keeps the XP when the Aspect question is answered with Keep", async () => {
+    h.loaded = deepFreeze(aRun(undefined, 5000));
+    const { model, press } = open();
+    await flush();
+    press({ type: "learn", agent: "A1", aspect: "justice" });
+    await flush();
+    press({ type: "keep-learn" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().learn?.confirm).toBeNull();
+  });
+
   it("opens the deck screen with the run's id", async () => {
     const { press } = open();
     await flush();

@@ -13,6 +13,8 @@ import {
   type EndeavorChoiceModel,
   type EndeavorHubEvent,
   type EndeavorHubPageModel,
+  type EndeavorLearnConfirmModel,
+  type EndeavorLearnModel,
   type EndeavorRestockConfirmModel,
   type EndeavorShopModel,
   type EndeavorShopSpaceModel,
@@ -318,6 +320,43 @@ export class McEndeavorHubPage extends LitElement {
       </div>`;
   }
 
+  /** "Learn an Aspect": one row per Agent, the rulebook's two Aspects with their price, and the package's own refusals. */
+  #learn(learn: EndeavorLearnModel) {
+    return html`<section class="learn" aria-label=${learn.heading}>
+      <p class="shop-heading">${learn.heading}</p>
+      <p class="learn-intro">${learn.intro}</p>
+      <div class="learn-agents">
+        ${repeat(
+          learn.agents,
+          (agent) => agent.agent,
+          (agent) =>
+            html`<div class="learn-agent">
+              <div class="learn-facts">
+                <p class="learn-agent-title">${agent.title}</p>
+                <p class="learn-agent-xp">${agent.xp}</p>
+              </div>
+              <div class="learn-offers">
+                ${repeat(
+                  agent.offers,
+                  (offer) => offer.aspect,
+                  (offer) =>
+                    html`<mc-button
+                      kind="secondary"
+                      data-stop=${`learn:${agent.agent}:${offer.aspect}`}
+                      .label=${offer.label}
+                      .disabled=${offer.disabled !== null}
+                      .reason=${offer.disabled ?? ""}
+                      .wrap=${true}
+                      @mc-press=${() => this.#say({ type: "learn", agent: agent.agent, aspect: offer.aspect })}
+                    ></mc-button>`,
+                )}
+              </div>
+            </div>`,
+        )}
+      </div>
+    </section>`;
+  }
+
   #content(m: EndeavorHubPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -339,8 +378,8 @@ export class McEndeavorHubPage extends LitElement {
           (agent) => this.#agent(agent),
         )}
       </div>
-      ${m.settlement ? this.#settlement(m.settlement) : nothing} ${m.debrief ? this.#debrief(m.debrief) : nothing}
-      ${m.shop ? this.#shop(m.shop) : nothing}`;
+      ${m.learn ? this.#learn(m.learn) : nothing} ${m.settlement ? this.#settlement(m.settlement) : nothing}
+      ${m.debrief ? this.#debrief(m.debrief) : nothing} ${m.shop ? this.#shop(m.shop) : nothing}`;
   }
 
   #bar(m: EndeavorHubPageModel): TemplateResult | typeof nothing {
@@ -505,6 +544,32 @@ export class McEndeavorHubPage extends LitElement {
     ></mc-confirm-prompt>`;
   }
 
+  /** Learn an Aspect's confirmation, built exactly like Buy's: what the XP buys, and the two answers. */
+  #learnPrompt(confirm: EndeavorLearnConfirmModel) {
+    const buttons: readonly PopupButton[] = [
+      { key: "keep-learn", label: confirm.keepLabel, kind: "secondary" },
+      { key: "confirm-learn", label: confirm.confirmLabel, kind: "primary" },
+    ];
+    const answer = (key: string): void => {
+      if (key === "keep-learn" || key === "confirm-learn") this.#say({ type: key });
+    };
+    return html`<mc-confirm-prompt
+      slot="overlay"
+      .heading=${confirm.heading}
+      .body=${confirm.body}
+      .buttons=${buttons}
+      .width=${520}
+      @mc-activate=${(event: CustomEvent<ActivateDetail>) => {
+        event.stopPropagation();
+        answer(event.detail.key);
+      }}
+      @mc-dialog-dismiss=${(event: Event) => {
+        event.stopPropagation();
+        this.#say({ type: "keep-learn" });
+      }}
+    ></mc-confirm-prompt>`;
+  }
+
   /** "Your Choice": the five pool Aspects of the space that rolled a 6, each a tile of its own. */
   #choice(choice: EndeavorChoiceModel) {
     const close = (event: Event): void => {
@@ -553,7 +618,8 @@ export class McEndeavorHubPage extends LitElement {
       ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing} ${this.#bar(m)}
       ${m.confirmRestock ? this.#restockPrompt(m.confirmRestock) : nothing}
       ${m.confirmUndo ? this.#undoPrompt(m.confirmUndo) : nothing}
-      ${m.confirmBuy ? this.#buyPrompt(m.confirmBuy) : nothing} ${m.choice ? this.#choice(m.choice) : nothing}
+      ${m.confirmBuy ? this.#buyPrompt(m.confirmBuy) : nothing}
+      ${m.learn?.confirm ? this.#learnPrompt(m.learn.confirm) : nothing} ${m.choice ? this.#choice(m.choice) : nothing}
     </mc-campaign-page>`;
   }
 }

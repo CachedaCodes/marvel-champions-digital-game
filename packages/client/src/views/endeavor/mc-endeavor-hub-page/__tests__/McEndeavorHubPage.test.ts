@@ -8,6 +8,7 @@ import {
   ENDEAVOR_HUB_EVENT,
   type EndeavorHubEvent,
   type EndeavorHubPageModel,
+  type EndeavorLearnModel,
   type EndeavorShopSpaceModel,
 } from "../mc-endeavor-hub-page.types.js";
 
@@ -40,6 +41,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
   runName: "Black Widow & Hulk · 2026-12-08",
   world: "Reality 01 · Earth-616",
   agentsHeading: "Agents",
+  learn: null,
   map: { label: "Reality map" },
   agents: [
     {
@@ -377,6 +379,63 @@ describe("mc-endeavor-hub-page", () => {
     for (const key of ["keep-buy", "confirm-buy"])
       prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
     expect(seen.slice(2)).toEqual([{ type: "keep-buy" }, { type: "confirm-buy" }]);
+  });
+
+  it("offers the two Aspects and asks before paying for one", async () => {
+    const learn: EndeavorLearnModel = {
+      heading: "Learn an Aspect",
+      intro: "Justice or Leadership, once each per Agent.",
+      agents: [
+        {
+          agent: "A1",
+          title: "Agent 1",
+          xp: "XP 5,000",
+          offers: [
+            { aspect: "justice", label: "Learn Justice · 2,500 XP", disabled: null },
+            {
+              aspect: "leadership",
+              label: "Learn Leadership · 2,500 XP",
+              disabled: "Agent 1 already has Leadership unlocked.",
+            },
+          ],
+        },
+      ],
+      confirm: null,
+    };
+    const el = await mount("mc-endeavor-hub-page", { model: model({ learn }) });
+    const justice = findAll(el, "[data-stop='learn:A1:justice']")[0] as HTMLElement & { label: string };
+    expect(justice.label).toBe("Learn Justice · 2,500 XP");
+    const leadership = findAll(el, "[data-stop='learn:A1:leadership']")[0] as HTMLElement & {
+      disabled: boolean;
+      reason: string;
+    };
+    expect(leadership.disabled).toBe(true);
+    expect(leadership.reason).toContain("already has Leadership");
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    justice.click();
+    expect(seen).toEqual([{ type: "learn", agent: "A1", aspect: "justice" }]);
+  });
+
+  it("shows the Aspect question and raises its two answers", async () => {
+    const learn: EndeavorLearnModel = {
+      heading: "Learn an Aspect",
+      intro: "",
+      agents: [],
+      confirm: {
+        heading: "Learn an Aspect",
+        body: "Agent 1 spends 2,500 XP to learn Justice.",
+        keepLabel: "Keep",
+        confirmLabel: "Learn it",
+      },
+    };
+    const el = await mount("mc-endeavor-hub-page", { model: model({ learn }) });
+    const prompt = findAll(el, "mc-confirm-prompt")[0]!;
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    for (const key of ["keep-learn", "confirm-learn"])
+      prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "keep-learn" }, { type: "confirm-learn" }]);
   });
 
   it("raises one typed event for each press", async () => {

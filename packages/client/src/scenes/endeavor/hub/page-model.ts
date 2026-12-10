@@ -6,15 +6,19 @@
  */
 import type { AnyCard } from "@mc/content";
 import {
+  LEARNABLE_ASPECTS,
+  LEARN_ASPECT_COST,
   POOL_ASPECTS,
   REALITIES,
   debriefOf,
   latestSettlement,
+  learnCheck,
   progressOf,
   purchaseCheck,
   type AgentId,
   type EndeavorAgent,
   type EndeavorRun,
+  type PoolAspect,
   type ShopSpaceView,
   type ShopTier,
   type ShopView,
@@ -45,6 +49,8 @@ import type {
   EndeavorBuyConfirmModel,
   EndeavorChoiceModel,
   EndeavorHubPageModel,
+  EndeavorLearnConfirmModel,
+  EndeavorLearnModel,
   EndeavorRestockConfirmModel,
   EndeavorShopModel,
   EndeavorShopSpaceModel,
@@ -72,6 +78,8 @@ export interface EndeavorHubState {
   buyer: Readonly<Record<ShopTier, AgentId>>;
   /** The space whose purchase is awaiting confirmation, or null. */
   buyingTier: ShopTier | null;
+  /** The Aspect purchase awaiting its answer: which Agent, which Aspect; null when none is. */
+  learning: { readonly agent: AgentId; readonly aspect: PoolAspect } | null;
   error: string | null;
 }
 
@@ -88,6 +96,7 @@ export function hubStateFor(): EndeavorHubState {
     choosingTier: null,
     buyer: { B: DEFAULT_BUYER, A: DEFAULT_BUYER, S: DEFAULT_BUYER },
     buyingTier: null,
+    learning: null,
     error: null,
   };
 }
@@ -244,6 +253,49 @@ function buyConfirmOf(state: EndeavorHubState): EndeavorBuyConfirmModel | null {
   };
 }
 
+/** The question a press on "Learn Justice · 2,500 XP" asks; null when nothing is being asked (or the run moved on). */
+function learnConfirmOf(run: EndeavorRun, state: EndeavorHubState): EndeavorLearnConfirmModel | null {
+  const pending = state.learning;
+  if (!pending) return null;
+  // The package's own answer: a run that moved on (a draft, an Encounter) simply stops asking.
+  if (!learnCheck(run, pending.agent, pending.aspect).ok) return null;
+  return {
+    heading: t("endeavor.hub.learnHeading"),
+    body: t("endeavor.hub.learnBody", {
+      agent: currentAgentLabelOf(pending.agent),
+      aspect: t(`aspect.${pending.aspect}`),
+      cost: shopCostLabelOf(LEARN_ASPECT_COST),
+    }),
+    keepLabel: t("endeavor.hub.learnKeep"),
+    confirmLabel: t("endeavor.hub.learnConfirm"),
+  };
+}
+
+/** "Learn an Aspect": the rulebook's two Aspects for each Agent, each carrying the package's own refusal. */
+function learnModelOf(run: EndeavorRun, state: EndeavorHubState): EndeavorLearnModel {
+  return {
+    heading: t("endeavor.hub.learnHeading"),
+    intro: t("endeavor.hub.learnIntro"),
+    agents: run.agents.map((agent) => ({
+      agent: agent.id,
+      title: currentAgentLabelOf(agent.id),
+      xp: xpLabelOf(agent.xp),
+      offers: LEARNABLE_ASPECTS.map((aspect) => {
+        const check = learnCheck(run, agent.id, aspect);
+        return {
+          aspect,
+          label: t("endeavor.hub.learnOffer", {
+            aspect: t(`aspect.${aspect}`),
+            cost: shopCostLabelOf(LEARN_ASPECT_COST),
+          }),
+          disabled: check.ok ? null : (check.problems[0]?.message ?? null),
+        };
+      }),
+    })),
+    confirm: learnConfirmOf(run, state),
+  };
+}
+
 export function hubPageModelOf(input: {
   readonly frame: CampaignFrame;
   readonly state: EndeavorHubState;
@@ -278,6 +330,8 @@ export function hubPageModelOf(input: {
     world: run ? worldLabelOf(run) : "",
     agentsHeading: t("endeavor.hub.agents"),
     agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
+    // Between Encounters, and not behind the delete question: the Helicarrier's own actions (printed p. 10).
+    learn: run && !pending && !debrief && !state.confirmingDelete ? learnModelOf(run, state) : null,
     // A pending Settlement draft takes the shop's place, and so does an owed debrief: the run cannot buy, restock or
     // launch until the draft is settled or the reset is performed.
     shop:

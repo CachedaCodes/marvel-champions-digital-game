@@ -10,6 +10,7 @@
 import {
   buyOffer,
   debriefOf,
+  learnAspect,
   performDebrief,
   resolveShopChoice,
   restockShop,
@@ -115,6 +116,7 @@ export function startEndeavorHubScreen(
       state.confirmingUndo = false;
       state.choosingTier = null;
       state.buyingTier = null;
+      state.learning = null;
       if (saved.ok) {
         state.run = saved.run;
         state.shop = shopViewOf(saved.run);
@@ -133,6 +135,7 @@ export function startEndeavorHubScreen(
       state.confirmingRestock = false;
       state.choosingTier = null;
       state.buyingTier = null;
+      state.learning = null;
       state.error = t("endeavor.helicarrier.failed");
       host.draw();
     } finally {
@@ -213,13 +216,37 @@ export function startEndeavorHubScreen(
     void commit(outcome.run);
   };
 
+  /**
+   * The only place an Aspect is bought: one package call with this Agent and Aspect, then the conditional save. A refusal
+   * is the package's own words and writes nothing, so the run on the page is untouched.
+   */
+  const learn = (): void => {
+    const pending = state.learning;
+    if (!state.run || !pending || state.run.pendingSettlement || state.run.debrief) return;
+    state.learning = null;
+    const outcome = learnAspect(state.run, pending.agent, pending.aspect, endeavorService().timestamp());
+    if (!outcome.ok) {
+      state.error = outcome.problems.map((problem) => problem.message).join(" ") || t("endeavor.helicarrier.failed");
+      host.draw();
+      return;
+    }
+    void commit(outcome.run);
+  };
+
   /** B: the open dialog first (a modal answers B before the page does), then the way back to the shelf. */
   const cancel = (): void => {
-    if (state.confirmingRestock || state.confirmingUndo || state.buyingTier !== null || state.choosingTier !== null) {
+    if (
+      state.confirmingRestock ||
+      state.confirmingUndo ||
+      state.buyingTier !== null ||
+      state.choosingTier !== null ||
+      state.learning !== null
+    ) {
       state.confirmingRestock = false;
       state.confirmingUndo = false;
       state.buyingTier = null;
       state.choosingTier = null;
+      state.learning = null;
       host.draw();
       return;
     }
@@ -300,6 +327,18 @@ export function startEndeavorHubScreen(
         return;
       case "confirm-buy":
         return buy();
+      case "learn":
+        if (state.confirmingDelete || state.run?.pendingSettlement || state.run?.debrief) return;
+        state.learning = { agent: detail.agent, aspect: detail.aspect };
+        state.error = null;
+        host.draw();
+        return;
+      case "keep-learn":
+        state.learning = null;
+        host.draw();
+        return;
+      case "confirm-learn":
+        return learn();
       case "debrief-restock":
         return debrief(true);
       case "debrief-keep":
@@ -339,12 +378,17 @@ export function startEndeavorHubScreen(
       if (state.confirmingRestock) return keys.filter((key) => key === "keep-shop" || key === "confirm-restock");
       if (state.confirmingUndo) return keys.filter((key) => key === "keep-undo" || key === "confirm-undo");
       if (state.buyingTier !== null) return keys.filter((key) => key === "keep-buy" || key === "confirm-buy");
+      if (state.learning !== null) return keys.filter((key) => key === "keep-learn" || key === "confirm-learn");
       if (state.choosingTier !== null) return keys.filter((key) => key.startsWith("aspect:") || key === "close-choice");
       return keys;
     },
     // The card hover stays out of a dialog's way.
     hoverBlocked: () =>
-      state.confirmingRestock || state.confirmingUndo || state.buyingTier !== null || state.choosingTier !== null,
+      state.confirmingRestock ||
+      state.confirmingUndo ||
+      state.buyingTier !== null ||
+      state.learning !== null ||
+      state.choosingTier !== null,
     focus: () => ({
       onCancel: cancel,
       onScroll: (_dx, dy) => scroller()?.scrollBy({ top: dy }),

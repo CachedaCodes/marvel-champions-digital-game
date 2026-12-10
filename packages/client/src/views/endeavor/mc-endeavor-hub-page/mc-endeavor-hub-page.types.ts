@@ -109,6 +109,38 @@ export interface EndeavorChoiceModel {
   readonly aspects: readonly { readonly id: PoolAspect; readonly label: string }[];
 }
 
+/** One Aspect a run home offers to teach an Agent: its word and price, and why it cannot be pressed (or null). */
+export interface EndeavorLearnOfferModel {
+  readonly aspect: PoolAspect;
+  /** "Learn Justice · 2,500 XP". */
+  readonly label: string;
+  readonly disabled: string | null;
+}
+
+/** One Agent's row in "Learn an Aspect": who pays, what they have, and the two Aspects on offer. */
+export interface EndeavorLearnAgentModel {
+  readonly agent: AgentId;
+  readonly title: string;
+  readonly xp: string;
+  readonly offers: readonly EndeavorLearnOfferModel[];
+}
+
+/** "Learn an Aspect": the rulebook's two Aspects per Agent, and the question a press asks. */
+export interface EndeavorLearnModel {
+  readonly heading: string;
+  readonly intro: string;
+  readonly agents: readonly EndeavorLearnAgentModel[];
+  readonly confirm: EndeavorLearnConfirmModel | null;
+}
+
+/** Learn an Aspect's confirmation: what the XP buys, and the two answers. */
+export interface EndeavorLearnConfirmModel {
+  readonly heading: string;
+  readonly body: string;
+  readonly keepLabel: string;
+  readonly confirmLabel: string;
+}
+
 /** The banner a pending Settlement draft puts in the shop's place: what it is, and the one way to it. */
 export interface EndeavorSettlementBannerModel {
   /** "Encounter to settle". */
@@ -162,6 +194,8 @@ export interface EndeavorHubPageModel {
   readonly world: string;
   readonly agentsHeading: string;
   readonly agents: readonly EndeavorAgentCardModel[];
+  /** "Learn an Aspect": between Encounters, and null while a draft is pending or a debrief is owed. */
+  readonly learn: EndeavorLearnModel | null;
   /** The shop as it stands; null until the run is read, and while a Settlement draft is pending. */
   readonly shop: EndeavorShopModel | null;
   /** The draft waiting to be settled; while it exists the shop and the map give way to it. */
@@ -217,6 +251,9 @@ export type EndeavorHubEvent =
   | { readonly type: "decks"; readonly agent?: AgentId }
   | { readonly type: "map" }
   | { readonly type: "hero" }
+  | { readonly type: "learn"; readonly agent: AgentId; readonly aspect: PoolAspect }
+  | { readonly type: "keep-learn" }
+  | { readonly type: "confirm-learn" }
   | { readonly type: "show-aftermath" }
   | { readonly type: "debrief-restock" }
   | { readonly type: "debrief-keep" }

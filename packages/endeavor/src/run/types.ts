@@ -150,6 +150,15 @@ export interface SellDetail {
   readonly xp: number;
 }
 
+/** What buying an Aspect changed (ticket 11): the Aspect, its cost, the cards it brought and any draw left unfilled. */
+export interface LearnAspectDetail {
+  readonly aspect: PoolAspect;
+  readonly cost: number;
+  readonly cardIds: readonly CardId[];
+  /** How many of the 15 draws the Supply could not fill; the XP was still paid. */
+  readonly shortfall: number;
+}
+
 /**
  * What a launch changed: the Encounter the run is waiting on. It carries the printed row and the game's own inputs, so
  * a finished game can be attributed back to this run and DZ without re-deriving anything from the game state.
@@ -420,6 +429,7 @@ export interface RunEvent {
   readonly kind:
     | "purchase"
     | "sell"
+    | "learn-aspect"
     | "equip"
     | "unequip"
     | "launch"
@@ -436,6 +446,7 @@ export interface RunEvent {
   readonly detail:
     | PurchaseDetail
     | SellDetail
+    | LearnAspectDetail
     | MoveDetail
     | LaunchDetail
     | SettlementDetail

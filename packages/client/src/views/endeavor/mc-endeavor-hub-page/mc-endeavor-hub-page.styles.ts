@@ -152,6 +152,62 @@ export const McEndeavorHubPageStyles = css`
     width: 100%;
     max-width: 1280px;
   }
+  /* "Learn an Aspect": two Agents' rows, each with the two Aspects the Helicarrier teaches and their price. */
+  .learn {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 1280px;
+  }
+  .learn-intro {
+    margin: 0;
+    max-width: 760px;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.45;
+    opacity: 0.75;
+  }
+  .learn-agents {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .learn-agent {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    background: var(--mc-fill-parchment);
+    outline: 2px solid var(--mc-line-ink);
+    outline-offset: -2px;
+  }
+  .learn-facts {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .learn-agent-title {
+    margin: 0;
+    font-weight: 800;
+    font-size: var(--mc-small-10);
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+  .learn-agent-xp {
+    margin: 0;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 16px;
+  }
+  .learn-offers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
   /* An Agent is a dossier plate, as the manual prints one: the facts on paper, the hero's art bleeding off the right.
      The plate is the way to that Agent's deck, so it is a press card with no frame padding of its own. */
   .agent {
@@ -564,7 +620,8 @@ export const McEndeavorHubPageStyles = css`
     height: 44px;
   }
   :host([phone]) .agents,
-  :host([phone]) .shop {
+  :host([phone]) .shop,
+  :host([phone]) .learn-agents {
     grid-template-columns: minmax(0, 1fr);
   }
   :host([phone]) .hero {
@@ -586,6 +643,9 @@ export const McEndeavorHubPageStyles = css`
       grid-template-columns: minmax(0, 1fr);
     }
     .shop {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .learn-agents {
       grid-template-columns: minmax(0, 1fr);
     }
   }
