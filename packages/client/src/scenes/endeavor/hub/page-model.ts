@@ -7,8 +7,10 @@
 import type { AnyCard } from "@mc/content";
 import {
   POOL_ASPECTS,
+  REALITIES,
   debriefOf,
   latestSettlement,
+  progressOf,
   purchaseCheck,
   type AgentId,
   type EndeavorAgent,
@@ -99,7 +101,8 @@ export interface EndeavorHubGlyphs {
 
 function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgentCardModel {
   const identity = currentCardsById().get(String(agent.identityCardId));
-  const hero = heroPictureOf(identity, leases, "tile");
+  // The hero's own artwork, not the roster tile: the card is a character plate, so it draws the large picture.
+  const hero = heroPictureOf(identity, leases, "large");
   return {
     agent: agent.id,
     title: currentAgentLabelOf(agent.id),
@@ -107,10 +110,21 @@ function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgent
     cardId: String(agent.identityCardId),
     picture:
       hero.src === null ? null : { src: hero.src, cover: hero.cover, ...(hero.retry ? { retry: hero.retry } : {}) },
-    aspect: startingAspectLabelOf(agent.startingAspect),
+    aspect: { id: agent.startingAspect, label: startingAspectLabelOf(agent.startingAspect) },
     deck: deckSizeLabelOf(deckSizeOf(agent.deck)),
     xp: xpLabelOf(agent.xp),
   };
+}
+
+/**
+ * "Reality 01 · Earth-616": the Reality the campaign is on, from the first cell the first Agent still owes. Both H.E.R.O.
+ * documents are written by the same settlements, so the two Agents agree on the Reality even when their recruits differ,
+ * and a run that has played nothing is in Reality 01, where the campaign begins (printed p. 1).
+ */
+function worldLabelOf(run: EndeavorRun): string {
+  const { reality } = progressOf(run, run.agents[0].id);
+  const row = REALITIES.find((candidate) => candidate.number === reality) ?? REALITIES[0]!;
+  return t("endeavor.hub.world", { reality: row.name, earth: row.earth });
 }
 
 /** A card scan for a space's offer, held through the visit's leases; a card this build cannot name has no picture. */
@@ -180,6 +194,7 @@ function shopModelOf(
 ): EndeavorShopModel {
   return {
     heading: t("endeavor.helicarrier.shop"),
+    tierWord: t("endeavor.helicarrier.tierWord"),
     spaces: shop.spaces.map((space) => shopSpaceOf({ space, run, buyer: buyer[space.tier], leases, offerActions })),
     restock: { label: t("endeavor.helicarrier.restock"), glyph },
   };
@@ -260,6 +275,8 @@ export function hubPageModelOf(input: {
       backGlyph: glyphs.back,
     },
     runName: run?.name ?? "",
+    kicker: t("endeavor.hub.kicker"),
+    world: run ? worldLabelOf(run) : "",
     agentsHeading: t("endeavor.hub.agents"),
     agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
     // A pending Settlement draft takes the shop's place, and so does an owed debrief: the run cannot buy, restock or

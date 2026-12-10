@@ -3,16 +3,29 @@
 The Helicarrier (`/endeavor/hub`): one run's two Agents and the three-space shop, in the shared campaign frame. A new
 run starts with three unrestocked spaces; Restock asks first and is the only control that rolls the dice.
 
+It wears the rulebook's own look (the training manual the mode comes from): the blue duotone band with its halftone
+screen across the head of the page, the run's name on an amber ribbon, the agency seal and a `Reality 01 · Earth-616`
+stamp; section ribbons in place of plain captions; each Agent as a dossier plate (the hero's own artwork, the Aspect
+chip and the XP and deck plates); each shop space as a tier ribbon (the letter big, the price on ink) over the offered
+card or a stamped well.
+
 ## Properties
 
-| Property | Type                   | Description                                                                    |
-| -------- | ---------------------- | ------------------------------------------------------------------------------ |
-| `model`  | `EndeavorHubPageModel` | The top bar, the run's name, both Agent cards, the shop and the run's actions. |
-| `phone`  | `boolean` (reflected)  | Stacked Agent cards and shop spaces, and a smaller bar. Set from the model.    |
+| Property | Type                   | Description                                                                                     |
+| -------- | ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `model`  | `EndeavorHubPageModel` | The top bar, the band (kicker, run name, Reality), both Agent plates, the shop and the actions. |
+| `phone`  | `boolean` (reflected)  | Stacked Agent plates and shop spaces, a smaller band and a smaller bar. Set from the model.     |
 
 The shop model carries one row per space (`EndeavorShopSpaceModel`): its tier and cost, the offered card's name and id
 (so a mouse over its face opens the card hover), the Aspect it rolled, and whether it waits on an Agent's choice. The
 confirm and "Your Choice" models are `EndeavorRestockConfirmModel` and `EndeavorChoiceModel`.
+
+An Agent's `picture` is the hero's **large** artwork, not the roster tile: the plate is character art, so the screen asks
+`heroPictureOf` for the original and the tile crops it toward the face. Its `aspect` carries both the id (the chip's own
+colour) and the word.
+
+A space with nothing to offer says so in the well itself, as a rotated stamp (`sold`, `empty`, `unrestocked`); a space
+that rolled its 6 shows the die face, and its words sit beside it under the Choose button.
 
 ## Events
 
@@ -31,7 +44,7 @@ rule and saves.
 `keep-shop` and `confirm-restock` while Restock asks, and `aspect:<aspect>` for the five pool Aspects plus
 `close-choice` while "Your Choice" is up.
 
-Each Agent card is read-only: its hero picture carries the identity's `card-id`, and an offered card its own, so hovering
+Each Agent plate is read-only: its hero picture carries the identity's `card-id`, and an offered card its own, so hovering
 either on desktop opens the card hover popover.
 
 The page decides nothing and rolls nothing: the screen module (`scenes/endeavor/hub/screen.ts`) loads the run, calls

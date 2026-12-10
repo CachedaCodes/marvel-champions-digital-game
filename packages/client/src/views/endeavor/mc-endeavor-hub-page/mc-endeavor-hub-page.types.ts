@@ -17,10 +17,12 @@ export interface EndeavorAgentCardModel {
   /** "Agent 1". */
   readonly title: string;
   readonly heroName: string;
-  /** The identity card the face stands for: hovering the picture shows that card. */
+  /** The identity card the portrait stands for: hovering it shows that card. */
   readonly cardId: string;
+  /** The hero's own artwork (the large picture, not the roster tile), cropped toward the face. */
   readonly picture: PictureSource | null;
-  readonly aspect: string;
+  /** The Agent's starting Aspect: its id (the chip's own colour) and its word. */
+  readonly aspect: { readonly id: PoolAspect; readonly label: string };
   /** "40-card deck". */
   readonly deck: string;
   /** "XP 0". */
@@ -74,6 +76,8 @@ export interface EndeavorShopSpaceModel {
 /** The Helicarrier's shop: three spaces and the one action that fills them. */
 export interface EndeavorShopModel {
   readonly heading: string;
+  /** "Tier": the small word beside a space's own letter (B, A, S). */
+  readonly tierWord: string;
   /** Tier B, then A, then S: the order a restock rolls them. */
   readonly spaces: readonly EndeavorShopSpaceModel[];
   readonly restock: { readonly label: string; readonly glyph: HintGlyph | null };
@@ -146,8 +150,12 @@ export interface EndeavorUndoConfirmModel {
 export interface EndeavorHubPageModel {
   readonly phone: boolean;
   readonly topBar: EndeavorHubTopBarModel;
+  /** "S.H.I.E.L.D. Helicarrier": the band's own caption over the run's name. */
+  readonly kicker: string;
   /** The run's automatic name, as stored. */
   readonly runName: string;
+  /** "Reality 01 · Earth-616": the Reality the campaign is on, beside the run's name. */
+  readonly world: string;
   readonly agentsHeading: string;
   readonly agents: readonly EndeavorAgentCardModel[];
   /** The shop as it stands; null until the run is read, and while a Settlement draft is pending. */

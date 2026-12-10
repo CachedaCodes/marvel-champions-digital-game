@@ -105,6 +105,17 @@ const modelOf = (s: EndeavorHubState) =>
   });
 
 describe("the Helicarrier page model", () => {
+  it("names the run's Reality and hands each Agent its own Aspect id, for the band and the chip", () => {
+    const model = modelOf(state());
+    expect(model.kicker).toBe("S.H.I.E.L.D. Helicarrier");
+    expect(model.world).toBe("Reality 01 · Earth-616");
+    expect(model.agents.map((agent) => agent.aspect)).toEqual([
+      { id: "aggression", label: "Aggression" },
+      { id: "protection", label: "Protection" },
+    ]);
+    for (const agent of model.agents) expect(agent.picture).not.toBeNull();
+  });
+
   it("shows three unrestocked spaces, in the order a restock rolls them, with what each costs", () => {
     const shop = modelOf(state()).shop!;
     expect(shop.heading).toBe("Helicarrier shop");

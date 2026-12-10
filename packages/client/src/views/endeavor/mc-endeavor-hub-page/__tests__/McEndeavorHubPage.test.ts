@@ -36,7 +36,9 @@ const space = (over: Partial<EndeavorShopSpaceModel>): EndeavorShopSpaceModel =>
 const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel => ({
   phone: false,
   topBar: { backLabel: "◂ Endeavor", backName: "Endeavor", title: "Endeavor", right: "8 Dec 2026", backGlyph: null },
+  kicker: "S.H.I.E.L.D. Helicarrier",
   runName: "Black Widow & Hulk · 2026-12-08",
+  world: "Reality 01 · Earth-616",
   agentsHeading: "Agents",
   map: { label: "Reality map" },
   agents: [
@@ -46,7 +48,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       heroName: "Black Widow",
       cardId: "08001a",
       picture: null,
-      aspect: "Aggression",
+      aspect: { id: "aggression", label: "Aggression" },
       deck: "40-card deck",
       xp: "XP 0",
     },
@@ -56,13 +58,14 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       heroName: "Hulk",
       cardId: "10001a",
       picture: null,
-      aspect: "Protection",
+      aspect: { id: "protection", label: "Protection" },
       deck: "40-card deck",
       xp: "XP 0",
     },
   ],
   shop: {
     heading: "Helicarrier shop",
+    tierWord: "Tier",
     spaces: [
       space({ tier: "B", tierLabel: "Tier B", cost: "250 XP" }),
       space({
@@ -115,12 +118,15 @@ describe("mc-endeavor-hub-page", () => {
   it("shows the run, both Agents and the three shop spaces (tier, cost, offer or state, Aspect)", async () => {
     const el = await mount("mc-endeavor-hub-page", { model: model() });
     const words = wordsOf(el);
+    expect(words).toContain("S.H.I.E.L.D. Helicarrier");
     expect(words).toContain("Black Widow & Hulk · 2026-12-08");
+    expect(words).toContain("Reality 01 · Earth-616");
     expect(words).toContain("Black Widow");
     expect(words).toContain("40-card deck");
     expect(words).toContain("XP 0");
     expect(words).toContain("Helicarrier shop");
-    for (const cost of ["Tier B", "250 XP", "Tier A", "500 XP", "Tier S", "1,000 XP"]) expect(words).toContain(cost);
+    for (const tier of ["B Tier", "A Tier", "S Tier"]) expect(words).toContain(tier);
+    for (const cost of ["250 XP", "500 XP", "1,000 XP"]) expect(words).toContain(cost);
     expect(words).toContain("Not restocked yet");
     expect(words).toContain("Med Team");
     expect(words).toContain("Protection");
@@ -161,7 +167,42 @@ describe("mc-endeavor-hub-page", () => {
     const el = await mount("mc-endeavor-hub-page", { model: model() });
     const tiles = findAll(el, "mc-picture-tile").map((tile) => tile.getAttribute("card-id"));
     expect(tiles).toContain("01080");
-    expect(findAll(el, "mc-aspect-chip").map((chip) => chip.getAttribute("label"))).toEqual(["Protection"]);
+    expect(findAll(el, ".shop mc-aspect-chip").map((chip) => chip.getAttribute("label"))).toEqual(["Protection"]);
+  });
+
+  it("sets the run on the manual's band: the caption, the ribbon, the Reality stamp and the seal", async () => {
+    const el = await mount("mc-endeavor-hub-page", { model: model() });
+    expect(findAll(el, ".band .kicker")[0]?.textContent?.trim()).toBe("S.H.I.E.L.D. Helicarrier");
+    expect(findAll(el, ".band .run-name")[0]?.textContent?.trim()).toBe("Black Widow & Hulk · 2026-12-08");
+    expect(findAll(el, ".band .world")[0]?.textContent?.trim()).toBe("Reality 01 · Earth-616");
+    expect(findAll(el, "svg.seal")).toHaveLength(1);
+  });
+
+  it("draws each Agent as a character plate: the hero's own art, the Aspect chip and the two plates", async () => {
+    const el = await mount("mc-endeavor-hub-page", { model: model() });
+    expect(findAll(el, ".agent")).toHaveLength(2);
+    expect(findAll(el, ".agent .portrait mc-picture-tile").map((tile) => tile.getAttribute("card-id"))).toEqual([
+      "08001a",
+      "10001a",
+    ]);
+    expect(findAll(el, ".agent mc-aspect-chip").map((chip) => chip.getAttribute("aspect"))).toEqual([
+      "aggression",
+      "protection",
+    ]);
+    expect(findAll(el, ".agent .plate").map((plate) => plate.textContent?.trim())).toEqual([
+      "XP 0",
+      "40-card deck",
+      "XP 0",
+      "40-card deck",
+    ]);
+  });
+
+  it("stamps a space with nothing to offer rather than leaving a blank well", async () => {
+    const el = await mount("mc-endeavor-hub-page", { model: model() });
+    // Tier B has no offer yet: its state is stamped on the well. Tier S rolled a 6: the die face, with its words beside.
+    expect(findAll(el, ".well .stamp").map((stamp) => stamp.textContent?.trim())).toEqual(["Not restocked yet"]);
+    expect(findAll(el, ".well .roll").map((roll) => roll.textContent?.trim())).toEqual(["6"]);
+    expect(findAll(el, ".well mc-picture-tile")).toHaveLength(0);
   });
 
   it("asks before restocking: Keep shop and Restock over the page, and says each press", async () => {

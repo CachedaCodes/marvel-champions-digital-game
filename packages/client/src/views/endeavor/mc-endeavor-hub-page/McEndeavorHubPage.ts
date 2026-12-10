@@ -14,6 +14,7 @@ import {
   type EndeavorHubEvent,
   type EndeavorHubPageModel,
   type EndeavorRestockConfirmModel,
+  type EndeavorShopModel,
   type EndeavorShopSpaceModel,
   type EndeavorUndoConfirmModel,
 } from "./mc-endeavor-hub-page.types.js";
@@ -99,45 +100,84 @@ export class McEndeavorHubPage extends LitElement {
 
   #agent(agent: EndeavorHubPageModel["agents"][number]) {
     return html`<article class="agent" aria-label=${`${agent.title}: ${agent.heroName}`}>
-      <div class="face">
-        <mc-picture-tile
-          card-id=${agent.cardId}
-          .picture=${agent.picture}
-          .frame=${2}
-          ground="parchment"
-        ></mc-picture-tile>
-      </div>
       <div class="facts">
-        <p class="agent-title">${agent.title}</p>
         <h3 class="hero">${agent.heroName}</h3>
-        <p class="aspect">${agent.aspect}</p>
-        <p class="deck">${agent.deck}</p>
-        <p class="xp">${agent.xp}</p>
+        <div class="aspect">
+          <mc-aspect-chip
+            aspect=${agent.aspect.id}
+            label=${agent.aspect.label}
+            .height=${22}
+            .size=${11}
+          ></mc-aspect-chip>
+        </div>
+        <div class="plates">
+          <p class="plate xp">${agent.xp}</p>
+          <p class="plate deck">${agent.deck}</p>
+        </div>
+      </div>
+      <div class="portrait">
+        <mc-picture-tile card-id=${agent.cardId} .picture=${agent.picture} .frame=${0} ground="ink"></mc-picture-tile>
+        <p class="agent-badge">${agent.title}</p>
       </div>
     </article>`;
   }
 
-  #space(space: EndeavorShopSpaceModel) {
+  /** The band over the page: the agency's caption, the run's name on its ribbon, where the run is, and the seal. */
+  #band(m: EndeavorHubPageModel) {
+    return html`<header class="band">
+      <div class="band-words">
+        <p class="kicker">${m.kicker}</p>
+        <h2 class="run-name">${m.runName}</h2>
+        <p class="world">${m.world}</p>
+      </div>
+      ${this.#seal()}
+    </header>`;
+  }
+
+  /** The agency seal: two rings and an eagle, drawn in the band's own ink so it needs no picture. */
+  #seal() {
+    return html`<svg class="seal" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <circle class="seal-ring" cx="32" cy="32" r="30" />
+      <circle class="seal-ring thin" cx="32" cy="32" r="26" />
+      <path
+        class="seal-eagle"
+        d="M32 15.6c1.6 0 2.9 1.1 3.2 2.6l4.3 1.5-3.1 1.6c2.6 1.5 4.6 3.9 5.6 6.8 3.6-1.7 6.4-4.9 7.4-8.8 1.3 2.9 1.4 6.2.2 9.2 2.5-.2 4.8-1.4 6.2-3.3-.4 4.6-3.4 8.4-7.5 10.2-3.2 1.4-6.7 1.6-9.9.7l-.6 7.3h.7l-1.8 6.4-1.6 4.6-1.6-4.6-1.8-6.4h.7l-.6-7.3c-3.2.9-6.7.7-9.9-.7C13.6 33 10.6 29.2 10.2 24.6c1.4 1.9 3.7 3.1 6.2 3.3-1.2-3-1.1-6.3.2-9.2 1 3.9 3.8 7.1 7.4 8.8 1-2.9 3-5.3 5.6-6.8l-3.1-1.6 4.3-1.5c.4-1.5 1.6-2.6 3.2-2.6Z"
+      />
+    </svg>`;
+  }
+
+  #space(space: EndeavorShopSpaceModel, tierWord: string) {
+    // A space with no offer says its state in the well itself, as a stamp; an offer and a rolled 6 need their words.
+    const stamped = space.state === "sold" || space.state === "empty" || space.state === "unrestocked";
     return html`<article class="space" data-state=${space.state}>
       <div class="space-head">
-        <h3 class="tier">${space.tierLabel}</h3>
+        <h3 class="tier" aria-label=${space.tierLabel}>
+          <span class="tier-letter" aria-hidden="true">${space.tier}</span>
+          <span class="tier-word" aria-hidden="true">${tierWord}</span>
+        </h3>
         <p class="cost">${space.cost}</p>
       </div>
       <div class="offer">
-        ${
-          space.picture
-            ? html`<div class="offer-face">
-                <mc-picture-tile
+        <div class="offer-face">
+          ${
+            space.picture
+              ? html`<mc-picture-tile
                   card-id=${space.cardId ?? ""}
                   .picture=${space.picture}
-                  .frame=${2}
+                  .frame=${0}
                   ground="parchment"
-                ></mc-picture-tile>
-              </div>`
-            : nothing
-        }
+                ></mc-picture-tile>`
+              : html`<div class="well">
+                  ${
+                    stamped
+                      ? html`<span class="stamp">${space.label}</span>`
+                      : html`<span class="roll" aria-hidden="true">6</span>`
+                  }
+                </div>`
+          }
+        </div>
         <div class="offer-facts">
-          <p class="offer-name">${space.label}</p>
+          ${stamped ? nothing : html`<p class="offer-name">${space.label}</p>`}
           ${
             space.aspect
               ? html`<mc-aspect-chip aspect=${space.aspect.id} label=${space.aspect.label}></mc-aspect-chip>`
@@ -234,6 +274,18 @@ export class McEndeavorHubPage extends LitElement {
     </section>`;
   }
 
+  /** The shop: its ribbon, then the three spaces in the order a restock rolls them. */
+  #shop(shop: EndeavorShopModel) {
+    return html`<p class="shop-heading">${shop.heading}</p>
+      <div class="shop">
+        ${repeat(
+          shop.spaces,
+          (space) => space.tier,
+          (space) => this.#space(space, shop.tierWord),
+        )}
+      </div>`;
+  }
+
   #content(m: EndeavorHubPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -246,7 +298,7 @@ export class McEndeavorHubPage extends LitElement {
         }}
       ></mc-campaign-status>`;
     if (m.loading) return html`<mc-campaign-status kind="loading" .message=${m.reading}></mc-campaign-status>`;
-    return html`<h2 class="run-name">${m.runName}</h2>
+    return html`${this.#band(m)}
       <p class="agents-heading">${m.agentsHeading}</p>
       <div class="agents">
         ${repeat(
@@ -256,18 +308,7 @@ export class McEndeavorHubPage extends LitElement {
         )}
       </div>
       ${m.settlement ? this.#settlement(m.settlement) : nothing} ${m.debrief ? this.#debrief(m.debrief) : nothing}
-      ${
-        m.shop
-          ? html`<p class="shop-heading">${m.shop.heading}</p>
-              <div class="shop">
-                ${repeat(
-                  m.shop.spaces,
-                  (space) => space.tier,
-                  (space) => this.#space(space),
-                )}
-              </div>`
-          : nothing
-      }`;
+      ${m.shop ? this.#shop(m.shop) : nothing}`;
   }
 
   #bar(m: EndeavorHubPageModel): TemplateResult | typeof nothing {
