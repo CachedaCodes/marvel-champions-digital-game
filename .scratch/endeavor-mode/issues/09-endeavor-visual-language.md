@@ -8,7 +8,7 @@ starting with the hub.
 
 **Blocked by:** none (presentation only; no rule and no run schema changes).
 
-**Status:** resolved (points 1-3; 4-7 recorded, not built)
+**Status:** resolved (points 1-3, then the owner's round 2: points 5 and 7a-e, with 4 and 6 still open)
 
 - [x] The page carries the manual's band: the blue duotone with its halftone screen, the run's name on an amber ribbon, the agency seal drawn in the band's ink, and a `Reality 01 · Earth-616` stamp.
 - [x] Each Agent is a dossier plate: the hero's **large** artwork (not the roster tile) cropped toward the face, the Agent badge, the Aspect chip, the XP plate on amber and the deck plate on paper.
@@ -55,3 +55,26 @@ plates), and leave 4-7 as their own work._
 
 Presentation only: the page's stops, events, refusals and dialogs are unchanged, so the hub's screen tests and the
 settlement journey hold. The touched suites (hub view, hub scene, page model) and the client typecheck are the gate.
+
+## Round 2 (2026-12-10, the owner)
+
+The owner read the first pass and asked for five more things. They landed one milestone at a time, each checked in the
+browser and committed on its own:
+
+| Milestone | Asked for                                                                                                                                                                                                                   | Landed                                                                                                                                                                                                                                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M1 hub    | The shop had unused space: four rows per card — name left and Aspect right, then the card tall, then the buttons. The deck size on the Agent plate does not matter, and a press on the plate should open that Agent's deck. | `.space-top` / `.space-art` / buyer / Buy; the plate is an `mc-press-card` whose press carries `{ type: "decks", agent }`, and the deck screen opens on that Agent (`EndeavorDeckData.agent`). The deck plate is gone.                                                                                                                     |
+| M2 map    | Make the Drop Zone cards interesting: `DZ-n` absolute, bottom right and bigger; the difficulty top right and quieter; a background colour per difficulty; the XP prominent and centred.                                     | The tile is coloured by `difficultyKind` (Standard blue, Standard II amber, Expert orange, Expert II red, Heroic I–III purple, deep red, ink); the number is 21px Display in the bottom corner, the difficulty 8px in the top one, the XP 21px vertically centred. The lock's words are read, not drawn (the tile is dimmed and disabled). |
+| M3 hero   | The H.E.R.O. card's background should be the hero's own picture.                                                                                                                                                            | `cellOf` now carries the recruit's `picture` (the large hero art) and the cell draws it behind a scrim; an empty cell shows its tier letter as a watermark.                                                                                                                                                                                |
+| M4 deck   | Taller cards, a gallery instead of rows even on a desk, the picture on top and a row with the count and Unequip under it.                                                                                                   | `.rows` is `repeat(auto-fill, minmax(138px, 1fr))`, the face is `5 / 7`, the foot is the count and the one move. The card's name and note moved to the cell's accessible label.                                                                                                                                                            |
+| M5 rest   | A dot pattern on the light backgrounds, and the horizontal space used with pictures.                                                                                                                                        | The halftone now lives in `mc-campaign-page`, so every campaign and Endeavor screen sits on it; the hub's duplicate screen is gone. The shelf puts the game's wide key art beside the list from 1080px up.                                                                                                                                 |
+
+**Decisions of round 2**
+
+- A space with no offer says its state in the top row, where the card's name would be, and its well carries the tier as a
+  watermark: the same words twice in one card read as a bug.
+- The DZ tile's colours come from tokens that already exist (`--mc-fill-cost`, `-caution`, `-tough`, `-red`, `-red-deep`,
+  `-confused`, `-ink`), so a theme flip still works; no new colour was added.
+- The shelf's key art is the widest picture the game already ships (`art/title/wallpaper-2.jpg`, at its `?display` copy),
+  because generating a new illustration was not possible here and a new folder under `art/` would need a reader.
+- Still open: **(4)** encounter and defeat art on the settlement banner and the debrief, and **(6)** the resource strip.

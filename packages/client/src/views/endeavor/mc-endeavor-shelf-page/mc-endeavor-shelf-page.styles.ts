@@ -42,6 +42,26 @@ export const McEndeavorShelfPageStyles = css`
     line-height: 1.5;
     opacity: 0.65;
   }
+  /* The list and, where the desk is wide, the mode's key art beside it: the horizontal space is a picture, not a gap. */
+  .page {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    width: 100%;
+  }
+  .main {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .main > mc-empty-state {
+    margin-block: auto;
+  }
+  .side {
+    display: none;
+  }
   .runs {
     display: flex;
     flex-direction: column;
@@ -137,6 +157,15 @@ export const McEndeavorShelfPageStyles = css`
     min-width: 240px;
     height: 52px;
     --mc-button-size: 16px;
+  }
+  @media (min-width: 1080px) {
+    .side {
+      display: block;
+      flex: 0 1 460px;
+      height: 360px;
+      align-self: stretch;
+      max-height: 480px;
+    }
   }
   :host([phone]) .body {
     gap: 10px;

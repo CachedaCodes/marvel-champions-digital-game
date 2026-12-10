@@ -29,14 +29,6 @@ export const McEndeavorHubPageStyles = css`
     overflow-x: clip;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    /* The manual's paper carries a halftone screen; the column keeps it under everything the page draws. */
-    background-color: var(--mc-fill-paper);
-    background-image: radial-gradient(
-      circle,
-      color-mix(in srgb, var(--mc-line-ink) 14%, transparent) 1px,
-      transparent 1.4px
-    );
-    background-size: 6px 6px;
   }
   .body > * {
     flex: none;

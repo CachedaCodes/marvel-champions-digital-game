@@ -34,6 +34,7 @@ const model = (over: Partial<EndeavorShelfPageModel> = {}): EndeavorShelfPageMod
   note: "Endeavor is a fan-made mode: its runs are separate from the box campaigns.",
   empty: null,
   rows: [row()],
+  art: { src: "/art/wallpaper.webp" },
   newRun: { label: "New run", glyph: null },
   error: null,
   failed: null,

@@ -1,4 +1,4 @@
-import type { HintGlyph } from "@mc/ui";
+import type { HintGlyph, PictureSource } from "@mc/ui";
 import type { EndeavorShelfRowModel } from "../../../view/endeavor-shelf-model.js";
 
 /** The ink bar across the top. */
@@ -25,6 +25,8 @@ export interface EndeavorShelfPageModel {
   /** The list has nothing to show (and is not failed): the empty state, with the New run action still in the bar. */
   readonly empty: { readonly message: string; readonly detail: string } | null;
   readonly rows: readonly EndeavorShelfRowModel[];
+  /** The mode's key art beside the list, where the screen is wide enough to hold it; null for none. */
+  readonly art: PictureSource | null;
   readonly newRun: { readonly label: string; readonly glyph: HintGlyph | null };
   /** What went wrong (a delete that failed), said above the list; null for none. */
   readonly error: string | null;

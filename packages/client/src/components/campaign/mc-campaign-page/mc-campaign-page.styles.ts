@@ -8,7 +8,14 @@ export const McCampaignPageStyles = css`
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: var(--mc-fill-paper);
+    /* Paper carries the room's halftone screen: every campaign screen sits on the same sheet. */
+    background-color: var(--mc-fill-paper);
+    background-image: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--mc-line-ink) 11%, transparent) 1px,
+      transparent 1.4px
+    );
+    background-size: 6px 6px;
     container-type: inline-size;
   }
   .art {

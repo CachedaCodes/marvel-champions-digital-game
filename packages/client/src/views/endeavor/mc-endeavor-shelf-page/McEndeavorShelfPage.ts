@@ -157,7 +157,14 @@ export class McEndeavorShelfPage extends LitElement {
     >
       <div class="body">
         <p class="note">${m.note}</p>
-        ${this.#content(m)}
+        <div class="page">
+          <div class="main">${this.#content(m)}</div>
+          ${
+            m.art && !m.failed
+              ? html`<mc-picture-tile class="side" .picture=${m.art} .frame=${0} ground="parchment"></mc-picture-tile>`
+              : nothing
+          }
+        </div>
       </div>
       ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}
       ${
