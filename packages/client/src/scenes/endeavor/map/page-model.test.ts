@@ -59,11 +59,12 @@ describe("the Reality map", () => {
       dz: 1,
       label: "DZ-1",
       difficulty: "Standard",
+      difficultyKind: "standard",
       xp: "200 XP",
       reward: "200 XP · L-2 · L-1 · L-1",
       selected: false,
     });
-    expect(model.realities[0]!.cells[3]!.lockedLabel).toBe("Not in this build");
+    expect(model.realities[0]!.cells[3]!.lockedLabel).toBe("Locked");
     expect(model.tiers.map((tier) => `${tier.tier}:${tier.span}`)).toEqual(["C:3", "B:2", "A:3", "S:2"]);
   });
 

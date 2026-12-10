@@ -90,44 +90,100 @@ export const McEndeavorMapPageStyles = css`
     letter-spacing: 0.4px;
     line-height: 1.2;
   }
+  /* One Drop Zone: the printed card, coloured by its difficulty, with its own number big in the corner. */
   .dz {
-    --press-card-pad: 5px;
+    --press-card-pad: 0;
     --press-card-inner-height: 100%;
-    min-height: 74px;
+    min-height: 96px;
     text-align: left;
   }
-  .dz-name {
+  .dz-body {
+    --dz-fill: var(--mc-fill-cost);
+    --dz-ink: var(--mc-text-paper);
+    position: relative;
     display: block;
-    font-weight: 900;
-    font-size: var(--mc-small-10);
-    letter-spacing: 0.6px;
-    line-height: 1.2;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 93px;
+    padding: 6px 8px;
+    background: var(--dz-fill);
+    color: var(--dz-ink);
+  }
+  /* The difficulty is the tile's colour: Standard blue, Standard II amber, Expert orange, Expert II red, Heroic deeper. */
+  .dz[data-level="standard-ii"] .dz-body {
+    --dz-fill: var(--mc-fill-caution);
+    --dz-ink: var(--mc-text-ink);
+  }
+  .dz[data-level="expert"] .dz-body {
+    --dz-fill: var(--mc-fill-tough);
+    --dz-ink: var(--mc-text-ink);
+  }
+  .dz[data-level="expert-ii"] .dz-body {
+    --dz-fill: var(--mc-fill-red);
+    --dz-ink: var(--mc-text-paper);
+  }
+  .dz[data-level="heroic-i"] .dz-body {
+    --dz-fill: var(--mc-fill-confused);
+    --dz-ink: var(--mc-text-paper);
+  }
+  .dz[data-level="heroic-ii"] .dz-body {
+    --dz-fill: var(--mc-fill-red-deep);
+    --dz-ink: var(--mc-text-paper);
+  }
+  .dz[data-level="heroic-iii"] .dz-body {
+    --dz-fill: var(--mc-fill-ink);
+    --dz-ink: var(--mc-text-paper);
+  }
+  .dz[disabled] .dz-body {
+    opacity: 0.5;
   }
   .dz-diff {
-    display: block;
-    font-weight: 700;
-    font-size: var(--mc-small-8);
-    line-height: 1.2;
-    opacity: 0.7;
+    position: absolute;
+    top: 5px;
+    right: 7px;
+    max-width: calc(100% - 14px);
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .dz-xp {
-    display: block;
     font-weight: 800;
     font-size: var(--mc-small-8);
+    letter-spacing: 0.7px;
     line-height: 1.2;
-    color: var(--mc-text-blue);
+    text-align: right;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+    opacity: 0.8;
+  }
+  .dz-xp {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 21px;
+    letter-spacing: 0.4px;
+    line-height: 1;
     white-space: nowrap;
   }
+  .dz-name {
+    position: absolute;
+    right: 7px;
+    bottom: 3px;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 21px;
+    letter-spacing: 0.6px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  /* The lock's words are read, not drawn: the tile is already dimmed and disabled, and 57 of them would be noise. */
   .dz-lock {
-    display: block;
-    margin-top: 2px;
-    font-weight: 700;
-    font-size: var(--mc-small-8);
-    line-height: 1.2;
-    opacity: 0.55;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .dialog-facts {
     display: flex;

@@ -22,10 +22,11 @@ const cells = (reality: number) =>
       tier: "C" as const,
       label: `DZ-${dz}`,
       difficulty: "Standard",
+      difficultyKind: "standard" as const,
       xp: "200 XP",
       reward: "200 XP · L-2 · L-1 · L-1",
       playable,
-      lockedLabel: playable ? null : "Not in this build",
+      lockedLabel: playable ? null : "Locked",
       selected: false,
     };
   });
@@ -91,7 +92,7 @@ describe("mc-endeavor-map-page", () => {
     expect(locked.hasAttribute("disabled")).toBe(true);
     expect(wordsOf(el)).toContain("Tier-C heroes");
     expect(wordsOf(el)).toContain("Reality 02 · Earth-1610");
-    expect(wordsOf(el)).toContain("Not in this build");
+    expect(wordsOf(el)).toContain("Locked");
     expect(findAll(el, "mc-press-card.dz")).toHaveLength(20);
   });
 

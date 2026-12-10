@@ -100,15 +100,18 @@ export class McEndeavorMapPage extends LitElement {
   #cell(cell: EndeavorMapCellModel): TemplateResult {
     return html`<mc-press-card
       class="dz"
+      data-level=${cell.difficultyKind}
       data-stop=${`dz:${cell.reality}:${cell.dz}`}
       .disabled=${!cell.playable}
       .selected=${cell.selected}
       .action=${{ kind: "dz", reality: cell.reality, dz: cell.dz } satisfies MapAction}
     >
-      <span class="dz-name">${cell.label}</span>
-      <span class="dz-diff">${cell.difficulty}</span>
-      <span class="dz-xp">${cell.xp}</span>
-      ${cell.lockedLabel ? html`<span class="dz-lock">${cell.lockedLabel}</span>` : nothing}
+      <div class="dz-body">
+        <span class="dz-diff">${cell.difficulty}</span>
+        ${cell.lockedLabel ? html`<span class="dz-lock">${cell.lockedLabel}</span>` : nothing}
+        <span class="dz-xp">${cell.xp}</span>
+        <span class="dz-name">${cell.label}</span>
+      </div>
     </mc-press-card>`;
   }
 

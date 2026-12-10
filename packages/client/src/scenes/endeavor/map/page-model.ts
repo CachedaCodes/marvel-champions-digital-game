@@ -117,6 +117,7 @@ function cellOf(row: DropZoneRecord, open: EndeavorMapScreenState["openDz"]): En
     tier: row.tier,
     label: dzLabelOf(row.dz),
     difficulty: endeavorDifficultyLabelOf(row.difficulty),
+    difficultyKind: row.difficulty,
     xp: t("endeavor.map.xp", { xp: row.xp }),
     reward: dzRewardLabelOf(row),
     playable: row.playable,

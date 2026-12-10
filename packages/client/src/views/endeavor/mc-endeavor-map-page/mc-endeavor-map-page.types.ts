@@ -1,4 +1,4 @@
-import type { InfluenceTier } from "@mc/endeavor";
+import type { EndeavorDifficulty, InfluenceTier } from "@mc/endeavor";
 import type { HintGlyph } from "@mc/ui";
 
 /** The ink bar across the top. */
@@ -17,7 +17,10 @@ export interface EndeavorMapCellModel {
   readonly tier: InfluenceTier;
   /** "DZ-2". */
   readonly label: string;
+  /** The printed difficulty's own word ("Standard II"). */
   readonly difficulty: string;
+  /** The printed difficulty as the data names it, so the tile can wear its colour. */
+  readonly difficultyKind: EndeavorDifficulty;
   /** "250 XP". */
   readonly xp: string;
   /** "250 XP · L-2 · L-2 · L-1". */
