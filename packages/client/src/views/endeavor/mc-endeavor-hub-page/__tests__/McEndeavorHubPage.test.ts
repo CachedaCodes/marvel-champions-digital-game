@@ -155,6 +155,7 @@ describe("mc-endeavor-hub-page", () => {
           encounter: "Breakout",
           line: "Reality 01 · DZ-1 · Attempt 1",
           label: "Show the Aftermath",
+          picture: { src: "/art/scenarios/breakout/villain.jpg" },
         },
       }),
     });

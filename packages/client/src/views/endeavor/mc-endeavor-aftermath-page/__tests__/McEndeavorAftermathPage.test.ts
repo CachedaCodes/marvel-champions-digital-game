@@ -63,6 +63,7 @@ const model = (over: Partial<EndeavorAftermathPageModel> = {}): EndeavorAftermat
     seed: "Seed 12345",
     rolls: "Rolls 9-14",
     clearedLabel: "Drop Zone cleared",
+    picture: { src: "/art/scenarios/breakout/villain.jpg" },
   },
   agentsHeading: "Agents",
   agents: [

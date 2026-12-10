@@ -196,6 +196,17 @@ export const McEndeavorMapPageStyles = css`
     gap: 8px;
     margin: 0 0 10px;
   }
+  /* The Encounter the dialog would launch: its own villain art over the facts. */
+  .dialog-art {
+    height: 148px;
+    margin: 0 0 10px;
+    background: var(--mc-fill-ink);
+  }
+  .dialog-art mc-picture-tile {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
   .fact {
     padding: 2px 8px;
     font-weight: 800;

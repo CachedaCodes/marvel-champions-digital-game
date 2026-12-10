@@ -1,5 +1,5 @@
 import type { EndeavorDifficulty, InfluenceTier } from "@mc/endeavor";
-import type { HintGlyph } from "@mc/ui";
+import type { HintGlyph, PictureSource } from "@mc/ui";
 
 /** The ink bar across the top. */
 export interface EndeavorMapTopBarModel {
@@ -78,6 +78,8 @@ export interface EndeavorLaunchDialogModel {
   readonly heading: string;
   readonly difficulty: string;
   readonly reward: string;
+  /** The selected Encounter's villain art; null when the box has none filed. */
+  readonly picture: PictureSource | null;
   readonly encountersHeading: string;
   readonly encounters: readonly EndeavorEncounterOptionModel[];
   readonly optionalLabel: string;

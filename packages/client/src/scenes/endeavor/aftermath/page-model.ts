@@ -30,6 +30,7 @@ import { currentCardsById } from "../../../content/pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
+import { encounterArtOf } from "../../../view/endeavor-art.js";
 import {
   aftermathCardTierLabelOf,
   aftermathDropStateLabelOf,
@@ -425,8 +426,17 @@ export function aftermathPageModelOf(input: {
             ? t("endeavor.aftermath.rolls", { from: aftermath.rolls.from, to: aftermath.rolls.to })
             : null,
           clearedLabel: aftermath.cleared ? t("endeavor.aftermath.cleared") : null,
+          picture: encounterArtOf(aftermath.scenarioId),
         }
-      : { name: "", line: "", difficulty: "", seed: "", rolls: null, clearedLabel: null },
+      : {
+          name: "",
+          line: "",
+          difficulty: "",
+          seed: "",
+          rolls: null,
+          clearedLabel: null,
+          picture: null,
+        },
     agentsHeading: t("endeavor.aftermath.agentsHeading"),
     agents: aftermath ? agentsOf(aftermath) : [],
     linesHeading: t("endeavor.aftermath.linesHeading"),

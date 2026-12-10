@@ -263,15 +263,24 @@ export class McEndeavorAftermathPage extends LitElement {
     if (m.loading) return html`<mc-campaign-status kind="loading" .message=${m.reading}></mc-campaign-status>`;
     return html`<p class="intro">${m.intro}</p>
       <section class="encounter" aria-label=${m.encounterHeading}>
-        <p class="encounter-heading">${m.encounterHeading}</p>
-        <h2 class="encounter-name">${m.encounter.name}</h2>
-        <p class="encounter-line">${m.encounter.line}</p>
-        <p class="encounter-facts">
-          <span class="fact">${m.encounter.difficulty}</span>
-          <span class="fact">${m.encounter.seed}</span>
-          ${m.encounter.rolls ? html`<span class="fact">${m.encounter.rolls}</span>` : nothing}
-          ${m.encounter.clearedLabel ? html`<span class="fact cleared">${m.encounter.clearedLabel}</span>` : nothing}
-        </p>
+        ${
+          m.encounter.picture
+            ? html`<div class="encounter-art">
+                <mc-picture-tile .picture=${m.encounter.picture} .frame=${0} ground="ink"></mc-picture-tile>
+              </div>`
+            : nothing
+        }
+        <div class="encounter-words">
+          <p class="encounter-heading">${m.encounterHeading}</p>
+          <h2 class="encounter-name">${m.encounter.name}</h2>
+          <p class="encounter-line">${m.encounter.line}</p>
+          <p class="encounter-facts">
+            <span class="fact">${m.encounter.difficulty}</span>
+            <span class="fact">${m.encounter.seed}</span>
+            ${m.encounter.rolls ? html`<span class="fact">${m.encounter.rolls}</span>` : nothing}
+            ${m.encounter.clearedLabel ? html`<span class="fact cleared">${m.encounter.clearedLabel}</span>` : nothing}
+          </p>
+        </div>
       </section>
       <p class="section-heading">${m.agentsHeading}</p>
       <div class="agents">

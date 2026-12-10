@@ -22,6 +22,8 @@ export interface EndeavorAftermathEncounterModel {
   readonly rolls: string | null;
   /** "Drop Zone cleared", the progression change a settled victory made; null while there is no draft. */
   readonly clearedLabel: string | null;
+  /** The Encounter's own villain art; null when the box has none filed. */
+  readonly picture: PictureSource | null;
 }
 
 /** One Agent's XP around the settlement. */

@@ -26,6 +26,7 @@ import { heroPictureOf } from "../../../dom/hero-picture.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
+import { encounterArtOf, outcomeArtOf } from "../../../view/endeavor-art.js";
 import { encounterNameOf } from "../../../view/endeavor-map-model.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
@@ -293,6 +294,7 @@ export function hubPageModelOf(input: {
             attempt: pending.attempt.attempt,
           }),
           label: t("endeavor.hub.settlementPending"),
+          picture: encounterArtOf(pending.attempt.scenarioId),
         }
       : null,
     debrief:
@@ -302,6 +304,7 @@ export function hubPageModelOf(input: {
             body: t(debrief.outcome === "win" ? "endeavor.hub.debriefWin" : "endeavor.hub.debriefLoss"),
             restockLabel: t("endeavor.hub.debriefRestock"),
             keepLabel: debrief.maySkip ? t("endeavor.hub.debriefKeep") : null,
+            picture: outcomeArtOf(debrief.outcome),
           }
         : null,
     undo: run && latest ? { label: t("endeavor.hub.undo"), reason: undoReason } : null,

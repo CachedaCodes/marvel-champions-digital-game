@@ -190,6 +190,13 @@ export class McEndeavorMapPage extends LitElement {
         this.#say({ type: "close" });
       }}
     >
+      ${
+        dialog.picture
+          ? html`<div class="dialog-art">
+              <mc-picture-tile .picture=${dialog.picture} .frame=${0} ground="ink"></mc-picture-tile>
+            </div>`
+          : nothing
+      }
       <p class="dialog-facts">
         <span class="fact">${dialog.difficulty}</span>
         <span class="fact">${dialog.reward}</span>

@@ -250,40 +250,58 @@ export class McEndeavorHubPage extends LitElement {
   /** A pending Settlement draft: the Encounter still to settle and the one way to its Aftermath. */
   #settlement(settlement: NonNullable<EndeavorHubPageModel["settlement"]>): TemplateResult {
     return html`<section class="settlement" aria-label=${settlement.heading}>
-      <p class="settlement-heading">${settlement.heading}</p>
-      <h3 class="settlement-encounter">${settlement.encounter}</h3>
-      <p class="settlement-line">${settlement.line}</p>
-      <mc-button
-        kind="primary"
-        data-stop="show-aftermath"
-        .label=${settlement.label}
-        @mc-press=${() => this.#say({ type: "show-aftermath" })}
-      ></mc-button>
+      ${
+        settlement.picture
+          ? html`<div class="settlement-art">
+              <mc-picture-tile .picture=${settlement.picture} .frame=${0} ground="ink"></mc-picture-tile>
+            </div>`
+          : nothing
+      }
+      <div class="settlement-words">
+        <p class="settlement-heading">${settlement.heading}</p>
+        <h3 class="settlement-encounter">${settlement.encounter}</h3>
+        <p class="settlement-line">${settlement.line}</p>
+        <mc-button
+          kind="primary"
+          data-stop="show-aftermath"
+          .label=${settlement.label}
+          @mc-press=${() => this.#say({ type: "show-aftermath" })}
+        ></mc-button>
+      </div>
     </section>`;
   }
 
   /** The debrief the Helicarrier is owed: the reset action, plus the loss's choice to keep the shop. */
   #debrief(debrief: NonNullable<EndeavorHubPageModel["debrief"]>): TemplateResult {
     return html`<section class="settlement" aria-label=${debrief.heading}>
-      <p class="settlement-heading">${debrief.heading}</p>
-      <p class="settlement-line">${debrief.body}</p>
-      <div class="debrief-actions">
-        <mc-button
-          kind="primary"
-          data-stop="debrief-restock"
-          .label=${debrief.restockLabel}
-          @mc-press=${() => this.#say({ type: "debrief-restock" })}
-        ></mc-button>
-        ${
-          debrief.keepLabel
-            ? html`<mc-button
-                kind="secondary"
-                data-stop="debrief-keep"
-                .label=${debrief.keepLabel}
-                @mc-press=${() => this.#say({ type: "debrief-keep" })}
-              ></mc-button>`
-            : nothing
-        }
+      ${
+        debrief.picture
+          ? html`<div class="settlement-art">
+              <mc-picture-tile .picture=${debrief.picture} .frame=${0} ground="ink"></mc-picture-tile>
+            </div>`
+          : nothing
+      }
+      <div class="settlement-words">
+        <p class="settlement-heading">${debrief.heading}</p>
+        <p class="settlement-line">${debrief.body}</p>
+        <div class="debrief-actions">
+          <mc-button
+            kind="primary"
+            data-stop="debrief-restock"
+            .label=${debrief.restockLabel}
+            @mc-press=${() => this.#say({ type: "debrief-restock" })}
+          ></mc-button>
+          ${
+            debrief.keepLabel
+              ? html`<mc-button
+                  kind="secondary"
+                  data-stop="debrief-keep"
+                  .label=${debrief.keepLabel}
+                  @mc-press=${() => this.#say({ type: "debrief-keep" })}
+                ></mc-button>`
+              : nothing
+          }
+        </div>
       </div>
     </section>`;
   }

@@ -22,6 +22,7 @@ import {
 import { POOL_ENCOUNTER_SETS } from "../../../content/pool.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
+import { encounterArtOf } from "../../../view/endeavor-art.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
   dzLabelOf,
@@ -157,6 +158,8 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
     }),
     difficulty: endeavorDifficultyLabelOf(row.difficulty),
     reward: dzRewardLabelOf(row),
+    // The Encounter the dialog would launch, so the Agent sees who they are about to face.
+    picture: scenarioId === null ? null : encounterArtOf(scenarioId),
     encountersHeading: t("endeavor.map.encounters"),
     encounters: [...row.scenarioIds, ...row.optionalScenarioIds].map((id) => ({
       id,

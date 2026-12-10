@@ -38,32 +38,67 @@ export const McEndeavorAftermathPageStyles = css`
     line-height: 1.5;
     opacity: 0.75;
   }
+  /* The settled Encounter as the manual prints a mission: its villain art beside the name and the facts. */
   .encounter {
+    display: flex;
+    align-items: stretch;
+    gap: 16px;
+    width: 100%;
+    max-width: 1280px;
     box-sizing: border-box;
     padding: 14px 16px;
     background: var(--mc-fill-parchment);
     outline: 2px solid var(--mc-line-ink);
     outline-offset: -2px;
   }
+  .encounter-art {
+    flex: none;
+    width: 152px;
+    min-height: 190px;
+    background: var(--mc-fill-ink);
+  }
+  .encounter-art mc-picture-tile {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .encounter-words {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  /* Section names are ribbons, as the manual prints them (the run home's own). */
   .encounter-heading,
   .section-heading {
-    margin: 0;
-    font-weight: 800;
-    font-size: var(--mc-small-9);
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
-    opacity: 0.55;
-  }
-  .encounter-name {
-    margin: 4px 0 2px;
+    margin: 6px 0 0;
+    width: fit-content;
+    padding: 2px 12px 4px;
+    background: var(--mc-fill-caution);
+    color: var(--mc-text-ink);
     font-family: var(--mc-font-display);
     font-weight: 400;
-    font-size: 26px;
+    font-size: 15px;
+    letter-spacing: 1px;
+    line-height: 1.2;
+    text-transform: uppercase;
+    box-shadow: 3px 3px 0 var(--mc-fill-ink);
+    opacity: 1;
+  }
+  .encounter-heading {
+    margin: 0;
+  }
+  .encounter-name {
+    margin: 10px 0 2px;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 34px;
     letter-spacing: 0.4px;
-    line-height: 1.15;
+    line-height: 1.05;
   }
   .encounter-line {
-    margin: 0 0 8px;
+    margin: 0 0 10px;
     font-weight: 700;
     font-size: 13px;
     opacity: 0.75;
@@ -93,12 +128,12 @@ export const McEndeavorAftermathPageStyles = css`
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-    max-width: 900px;
+    max-width: 1280px;
   }
   .agent {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 6px;
     box-sizing: border-box;
     padding: 10px 12px;
     background: var(--mc-fill-card);
@@ -112,9 +147,17 @@ export const McEndeavorAftermathPageStyles = css`
     text-transform: uppercase;
     opacity: 0.55;
   }
+  /* What the Encounter earned an Agent: the largest number on the screen, on the manual's amber plate. */
   .agent-xp {
-    font-weight: 800;
-    font-size: 14px;
+    width: fit-content;
+    padding: 4px 10px;
+    background: var(--mc-fill-caution);
+    color: var(--mc-text-ink);
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 20px;
+    letter-spacing: 0.3px;
+    line-height: 1.15;
   }
   .lines {
     display: flex;
@@ -423,8 +466,22 @@ export const McEndeavorAftermathPageStyles = css`
   :host([phone]) .body {
     gap: 10px;
   }
+  /* A phone stacks the Encounter card: the art over the words, and the Agents one under the other. */
+  :host([phone]) .encounter {
+    flex-direction: column;
+    gap: 10px;
+  }
+  :host([phone]) .encounter-art {
+    width: 100%;
+    min-height: 0;
+    height: 132px;
+  }
   :host([phone]) .encounter-name {
-    font-size: 22px;
+    margin-top: 6px;
+    font-size: 24px;
+  }
+  :host([phone]) .agents {
+    grid-template-columns: minmax(0, 1fr);
   }
   :host([phone]) .bucket-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));

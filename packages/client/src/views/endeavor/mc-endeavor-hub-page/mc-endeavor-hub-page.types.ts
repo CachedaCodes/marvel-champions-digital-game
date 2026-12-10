@@ -119,6 +119,8 @@ export interface EndeavorSettlementBannerModel {
   readonly line: string;
   /** "Show the Aftermath". */
   readonly label: string;
+  /** The Encounter's own villain art; null when the box has none filed. */
+  readonly picture: PictureSource | null;
 }
 
 /** The debrief the Helicarrier is owed before the next Encounter. */
@@ -129,6 +131,8 @@ export interface EndeavorDebriefModel {
   readonly restockLabel: string;
   /** The loss's "keep it" answer; null after a win, whose reset is obligatory. */
   readonly keepLabel: string | null;
+  /** The game's outcome scene (the shared defeat where the box has none); null for a win with no scene. */
+  readonly picture: PictureSource | null;
 }
 
 /** The Undo the last settlement carries. */

@@ -35,6 +35,7 @@ const dialog = (over: Partial<EndeavorLaunchDialogModel> = {}): EndeavorLaunchDi
   heading: "Reality 01 · DZ-2",
   difficulty: "Standard",
   reward: "250 XP · L-2 · L-2 · L-1",
+  picture: { src: "/art/scenarios/rhino/villain.jpg" },
   encountersHeading: "Encounter",
   encounters: [
     { id: "absorbing-man", name: "Absorbing Man", selected: true, optional: false },

@@ -242,15 +242,34 @@ export const McEndeavorHubPageStyles = css`
 
   .settlement {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+    align-items: stretch;
+    gap: 14px;
     max-width: 1280px;
     box-sizing: border-box;
     padding: 14px 16px;
     background: var(--mc-fill-parchment);
     outline: 3px solid var(--mc-fill-cost);
     outline-offset: -3px;
+  }
+  /* The Encounter's own art, beside the words: the banner names a mission, so it shows the mission. */
+  .settlement-art {
+    flex: none;
+    width: 104px;
+    min-height: 132px;
+    background: var(--mc-fill-ink);
+  }
+  .settlement-art mc-picture-tile {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .settlement-words {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
   .settlement-heading {
     margin: 0 0 4px;
