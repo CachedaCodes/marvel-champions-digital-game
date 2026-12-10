@@ -214,8 +214,20 @@ describe("learning", () => {
     expect(event.kind).toBe("learn-aspect");
     expect(event.agent).toBe("A1");
     expect(event.result).toContain(`learned Justice for ${LEARN_ASPECT_COST} XP`);
-    const detail = event.detail as { cardIds: readonly unknown[]; shortfall: number };
-    expect(detail.cardIds).toHaveLength(15);
+    const detail = event.detail as { cards: readonly { cardTier: string | null; source: string }[]; shortfall: number };
+    expect(detail.cards).toHaveLength(15);
+    expect(detail.cards[0]).toMatchObject({ cardTier: "B", source: "pool" });
     expect(detail.shortfall).toBe(0);
+  });
+
+  test("is per Agent: A2 can still learn the Aspect A1 already paid for", () => {
+    const once = learned(rich());
+    const forBoth = withAgent(once, "A2", { ...agentOf(once, "A2"), xp: 5000 });
+    expect(learnCheck(forBoth, "A2", "justice").ok).toBe(true);
+    const next = learned(forBoth, "justice", "A2");
+    expect(agentOf(next, "A2").unlockedAspects).toContain("justice");
+    expect(agentOf(next, "A2").xp).toBe(2500);
+    // A1's purchase is untouched by A2's.
+    expect(agentOf(next, "A1")).toEqual(agentOf(once, "A1"));
   });
 });

@@ -11,6 +11,7 @@ import {
   buyOffer,
   debriefOf,
   learnAspect,
+  learnCheck,
   performDebrief,
   resolveShopChoice,
   restockShop,
@@ -233,6 +234,17 @@ export function startEndeavorHubScreen(
     void commit(outcome.run);
   };
 
+  /**
+   * Whether the Aspect question the page holds is still askable. A run that moved on (a draft, an Encounter) drops the
+   * dialog from the model; this keeps the focus route from stranding the player on answers that are no longer drawn.
+   */
+  const learnQuestionUp = (): boolean => {
+    const pending = state.learning;
+    const run = state.run;
+    if (!pending || !run || run.pendingSettlement !== null || run.debrief !== null) return false;
+    return learnCheck(run, pending.agent, pending.aspect).ok;
+  };
+
   /** B: the open dialog first (a modal answers B before the page does), then the way back to the shelf. */
   const cancel = (): void => {
     if (
@@ -378,7 +390,7 @@ export function startEndeavorHubScreen(
       if (state.confirmingRestock) return keys.filter((key) => key === "keep-shop" || key === "confirm-restock");
       if (state.confirmingUndo) return keys.filter((key) => key === "keep-undo" || key === "confirm-undo");
       if (state.buyingTier !== null) return keys.filter((key) => key === "keep-buy" || key === "confirm-buy");
-      if (state.learning !== null) return keys.filter((key) => key === "keep-learn" || key === "confirm-learn");
+      if (learnQuestionUp()) return keys.filter((key) => key === "keep-learn" || key === "confirm-learn");
       if (state.choosingTier !== null) return keys.filter((key) => key.startsWith("aspect:") || key === "close-choice");
       return keys;
     },
@@ -387,7 +399,7 @@ export function startEndeavorHubScreen(
       state.confirmingRestock ||
       state.confirmingUndo ||
       state.buyingTier !== null ||
-      state.learning !== null ||
+      learnQuestionUp() ||
       state.choosingTier !== null,
     focus: () => ({
       onCancel: cancel,

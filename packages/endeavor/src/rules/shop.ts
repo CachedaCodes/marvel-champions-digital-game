@@ -27,11 +27,11 @@ import {
   type PoolEntry,
 } from "../data/assetPool.js";
 import type { AgentId, EndeavorAgent, EndeavorRun, Roll, Shop, ShopSpace, ShopTier } from "../run/types.js";
-import { bucketKeyOf, bucketSupply, eligibleEntries, supplyOf, takeFromBucketKey, type AssetPool } from "./pool.js";
+import { bucketKeyOf, bucketSupply, takeFromBucketKey, type AssetPool } from "./pool.js";
 import type { BuyProblemCode, EndeavorProblem } from "./problems.js";
-import { fallbackChainOf } from "./loot.js";
+import { drawDownChain } from "./draw.js";
 import { withEvent } from "./events.js";
-import { drawDie, drawPosition, withRoll } from "./rolls.js";
+import { drawDie, withRoll } from "./rolls.js";
 
 /** The three tiers the Helicarrier sells, in the order a restock rolls them. */
 export const SHOP_TIERS: readonly ShopTier[] = ["B", "A", "S"];
@@ -91,39 +91,28 @@ function drawOfferOf(input: {
   readonly rng: RngState;
   readonly rolls: readonly Roll[];
 }): OfferDrawn {
-  for (const chainTier of fallbackChainOf(input.tier)) {
-    const entries = eligibleEntries(input.pool, chainTier, input.aspect);
-    if (entries.length === 0) continue;
-    const copies = entries.reduce((sum, entry) => sum + supplyOf(input.pool, entry), 0);
-    const [position, rng] = drawPosition(input.rng, copies);
-    let walk = position;
-    let chosen = entries[entries.length - 1] as PoolEntry;
-    for (const entry of entries) {
-      const remaining = supplyOf(input.pool, entry);
-      if (walk < remaining) {
-        chosen = entry;
-        break;
-      }
-      walk -= remaining;
-    }
-    const rolls = withRoll(input.rolls, {
-      purpose: purposeOf("offer", input.tier),
-      value: position,
-      result: `${chosen.printedName} (${input.aspect} ${chainTier})`,
-    });
-    return {
-      space: {
-        tier: input.tier,
-        state: "offered",
-        aspect: input.aspect,
-        cardId: chosen.cardId,
-        cardTier: chainTier,
-      },
-      rng,
-      rolls,
-    };
+  const drawn = drawDownChain({
+    pool: input.pool,
+    rng: input.rng,
+    rolls: input.rolls,
+    tier: input.tier,
+    aspect: input.aspect,
+    purpose: purposeOf("offer", input.tier),
+  });
+  if (drawn === null) {
+    return { space: { tier: input.tier, state: "empty", aspect: input.aspect }, rng: input.rng, rolls: input.rolls };
   }
-  return { space: { tier: input.tier, state: "empty", aspect: input.aspect }, rng: input.rng, rolls: input.rolls };
+  return {
+    space: {
+      tier: input.tier,
+      state: "offered",
+      aspect: input.aspect,
+      cardId: drawn.entry.cardId,
+      cardTier: drawn.tier,
+    },
+    rng: drawn.rng,
+    rolls: drawn.rolls,
+  };
 }
 
 /**

@@ -7,14 +7,13 @@
  * (S→A→B→C), and a pack the Supply cannot complete is still charged — the owner's decision — with the shortfall recorded in
  * the event and nothing invented in its place.
  */
-import type { CardTier, PoolAspect, PoolEntry } from "../data/assetPool.js";
+import type { CardTier, PoolAspect } from "../data/assetPool.js";
 import type { RngState } from "@mc/engine";
 import type { AgentId, EndeavorAgent, EndeavorRun, LearnAspectDetail, OwnedAsset, Roll } from "../run/types.js";
+import { drawDownChain, type WeightedDraw } from "./draw.js";
 import { withEvent } from "./events.js";
-import { fallbackChainOf } from "./loot.js";
-import { eligibleEntries, supplyOf, takeFromBucket } from "./pool.js";
+import { takeFromBucket, type AssetPool } from "./pool.js";
 import type { EndeavorProblem, LearnProblemCode } from "./problems.js";
-import { drawPosition, withRoll } from "./rolls.js";
 
 /** Printed p. 10: "agents must spend 2500 XP each". */
 export const LEARN_ASPECT_COST = 2500;
@@ -81,47 +80,25 @@ export function learnCheck(run: EndeavorRun, agentId: AgentId, aspect: PoolAspec
   return { ok: true, agent, index, cost: LEARN_ASPECT_COST };
 }
 
-interface Drawn {
-  readonly entry: PoolEntry;
-  readonly rng: RngState;
-  readonly rolls: readonly Roll[];
-}
-
 /**
- * One card of the pack: the first tier down the Loot chain with a copy left gets one weighted draw over its remaining
- * copies, logged with the tier the pack asked for and the bucket it actually came from. Null when the chain is empty, and
- * then no draw is consumed.
+ * One card of the pack: the first tier down the Loot chain with a copy left, logged with the tier the pack asked for and
+ * the bucket it actually came from. Null when the chain is empty, and then no draw is consumed.
  */
 function drawFromChain(input: {
-  readonly pool: EndeavorRun["shared"]["assetPool"];
+  readonly pool: AssetPool;
   readonly rng: RngState;
   readonly rolls: readonly Roll[];
   readonly aspect: PoolAspect;
   readonly tier: CardTier;
-}): Drawn | null {
-  for (const chainTier of fallbackChainOf(input.tier)) {
-    const entries = eligibleEntries(input.pool, chainTier, input.aspect);
-    if (entries.length === 0) continue;
-    const copies = entries.reduce((sum, entry) => sum + supplyOf(input.pool, entry), 0);
-    const [position, rng] = drawPosition(input.rng, copies);
-    let walk = position;
-    let chosen = entries[entries.length - 1] as PoolEntry;
-    for (const entry of entries) {
-      const remaining = supplyOf(input.pool, entry);
-      if (walk < remaining) {
-        chosen = entry;
-        break;
-      }
-      walk -= remaining;
-    }
-    const rolls = withRoll(input.rolls, {
-      purpose: `learn-aspect:${input.tier}`,
-      value: position,
-      result: `${chosen.printedName} (${input.aspect} ${chosen.cardTier})`,
-    });
-    return { entry: chosen, rng, rolls };
-  }
-  return null;
+}): WeightedDraw | null {
+  return drawDownChain({
+    pool: input.pool,
+    rng: input.rng,
+    rolls: input.rolls,
+    tier: input.tier,
+    aspect: input.aspect,
+    purpose: `learn-aspect:${input.tier}`,
+  });
 }
 
 export type LearnOutcome =
@@ -137,7 +114,7 @@ export function learnAspect(run: EndeavorRun, agentId: AgentId, aspect: PoolAspe
   if (!checked.ok) return checked;
   const { agent, index, cost } = checked;
 
-  let pool = run.shared.assetPool;
+  let pool: AssetPool = run.shared.assetPool;
   let rng = run.shared.rng;
   let rolls = run.shared.rolls;
   const gained: OwnedAsset[] = [];
@@ -169,7 +146,7 @@ export function learnAspect(run: EndeavorRun, agentId: AgentId, aspect: PoolAspe
     kind: "learn-aspect",
     agent: agentId,
     result: `${agentLabel(agent)} learned ${ASPECT_LABEL[aspect]} for ${cost} XP and took ${gained.length} assets from the Supply.${shortfallNote}`,
-    detail: { aspect, cost, cardIds: gained.map((asset) => asset.cardId), shortfall } satisfies LearnAspectDetail,
+    detail: { aspect, cost, cards: gained, shortfall } satisfies LearnAspectDetail,
   });
   const agents = run.agents.map((current, seat) => (seat === index ? next : current)) as [EndeavorAgent, EndeavorAgent];
   return {

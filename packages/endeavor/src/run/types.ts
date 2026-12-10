@@ -154,7 +154,8 @@ export interface SellDetail {
 export interface LearnAspectDetail {
   readonly aspect: PoolAspect;
   readonly cost: number;
-  readonly cardIds: readonly CardId[];
+  /** Each Asset taken, with its Card Tier and source: after a fallback, the tier says where it really came from. */
+  readonly cards: readonly OwnedAsset[];
   /** How many of the 15 draws the Supply could not fill; the XP was still paid. */
   readonly shortfall: number;
 }
