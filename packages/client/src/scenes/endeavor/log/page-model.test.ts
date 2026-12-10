@@ -66,6 +66,8 @@ describe("rollPurposeLabelOf", () => {
 
   it("keeps an unknown purpose rather than inventing a name for it", () => {
     expect(rollPurposeLabelOf("mystery:draw")).toBe("mystery:draw");
+    expect(rollPurposeLabelOf("restock:consumable:B")).toBe("restock:consumable:B");
+    expect(rollPurposeLabelOf("influence:conceal:B")).toBe("influence:conceal:B");
   });
 });
 
@@ -160,5 +162,12 @@ describe("the log page model", () => {
     const model = modelOf(state());
     expect(model.topBar.title).toBe("Run log");
     expect(model.topBar.right).toBe("Dec 8, 2026");
+  });
+
+  it("keeps text it cannot read as a date, and gives the row no datetime", () => {
+    const run = withLog([event(1, "sometime", "equip", "A2", "Agent 2 equipped Emergency.")]);
+    const line = modelOf(state(run)).events[0]!;
+    expect(line.time).toBe("sometime");
+    expect(line.at).toBeNull();
   });
 });

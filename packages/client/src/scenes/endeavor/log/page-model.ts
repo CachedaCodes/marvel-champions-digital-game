@@ -12,6 +12,7 @@ import type { CardLanguage } from "../../../art/card-language.js";
 import { t } from "../../../i18n/translate.js";
 import type { MessageKey } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
+import { currentAgentLabelOf } from "../../../view/endeavor-hub-model.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import type {
   EndeavorLogEventModel,
@@ -63,8 +64,7 @@ export function loggedAtLabelOf(at: string, lang: CardLanguage = artLanguageNow(
 
 /** "Agent 1", "Agent 2" or "Shared": who the event belongs to. */
 function agentLabelOf(agent: RunEvent["agent"]): string {
-  if (agent === "shared") return t("endeavor.log.shared");
-  return t("endeavor.log.agent", { number: agent === "A1" ? 1 : 2 });
+  return agent === "shared" ? t("endeavor.log.shared") : currentAgentLabelOf(agent);
 }
 
 /** A roll's machine purpose in words. Unknown purposes keep the record's own string rather than inventing a name. */
@@ -77,14 +77,17 @@ export function rollPurposeLabelOf(purpose: string): string {
   const withTier = (label: string): string => (tier === null ? label : t("endeavor.log.purpose.tier", { label, tier }));
   switch (head) {
     case "restock":
-      return withTier(t(second === "aspect" ? "endeavor.log.purpose.aspectRoll" : "endeavor.log.purpose.shopDraw"));
+      if (second === "aspect") return withTier(t("endeavor.log.purpose.aspectRoll"));
+      if (second === "offer") return withTier(t("endeavor.log.purpose.shopDraw"));
+      return purpose;
     case "learn-aspect":
       return withTier(t("endeavor.log.purpose.learnedPack"));
     case "influence":
-      return withTier(t("endeavor.log.purpose.influence"));
+      return second === "reveal" ? withTier(t("endeavor.log.purpose.influence")) : purpose;
     case "launch":
-      return t("endeavor.log.purpose.seed");
+      return second === "seed" ? t("endeavor.log.purpose.seed") : purpose;
     case "loot": {
+      if (second !== "reward" && second !== "aspect") return purpose;
       const drop = rest.length > 0 ? (rest[rest.length - 1] as string) : null;
       const label = t(second === "aspect" ? "endeavor.log.purpose.lootAspect" : "endeavor.log.purpose.lootReward");
       return drop !== null && /^\d+$/.test(drop) ? t("endeavor.log.purpose.drop", { label, n: drop }) : label;
@@ -99,7 +102,7 @@ function eventsOf(run: EndeavorRun, lang: CardLanguage): readonly EndeavorLogEve
   return [...run.history].reverse().map((event) => ({
     key: `ev-${event.n}`,
     number: `#${event.n}`,
-    at: event.at,
+    at: Number.isNaN(new Date(event.at).getTime()) ? null : event.at,
     time: loggedAtLabelOf(event.at, lang),
     kind: event.kind,
     kindLabel: t(KIND_LABEL[event.kind]),

@@ -69,17 +69,12 @@ export class McEndeavorLogPage extends LitElement {
 
   /** One event: its place and moment, its kind in words, who it belongs to, then the result the package stored. */
   #event(event: EndeavorLogEventModel) {
-    return html`<article
-      class="event"
-      data-kind=${event.kind}
-      data-prominent=${event.prominent ? "true" : "false"}
-      aria-label=${`${event.number}. ${event.kindLabel}. ${event.agent}. ${event.time}. ${event.result}`}
-    >
+    return html`<article class="event" data-kind=${event.kind} data-prominent=${event.prominent ? "true" : "false"}>
       <div class="event-head">
         <span class="num">${event.number}</span>
         <span class="kind">${event.kindLabel}</span>
         <span class="agent">${event.agent}</span>
-        <time class="time" datetime=${event.at}>${event.time}</time>
+        <time class="time" datetime=${event.at ?? nothing}>${event.time}</time>
       </div>
       <p class="result">${event.result}</p>
     </article>`;

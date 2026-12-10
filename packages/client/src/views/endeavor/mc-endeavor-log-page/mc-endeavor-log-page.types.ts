@@ -17,8 +17,8 @@ export interface EndeavorLogEventModel {
   readonly key: string;
   /** "#12": its place in the log. */
   readonly number: string;
-  /** The recorded ISO timestamp, for the row's `<time datetime>`. */
-  readonly at: string;
+  /** The recorded ISO timestamp, for the row's `<time datetime>`; null when the stored text is not a date. */
+  readonly at: string | null;
   /** "10 Dec, 2:32 PM": when it was recorded, in the card language's own form. */
   readonly time: string;
   /** The machine kind, for the row's own attribute. */

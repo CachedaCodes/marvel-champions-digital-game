@@ -3528,7 +3528,6 @@ export const en = {
   "endeavor.log.eventsEmpty": "This run has recorded no events yet.",
   "endeavor.log.rollsEmpty": "This run has drawn no dice yet.",
   "endeavor.log.shared": "Shared",
-  "endeavor.log.agent": "Agent {number}",
   "endeavor.log.kind.purchase": "Purchase",
   "endeavor.log.kind.sell": "Sale",
   "endeavor.log.kind.learnAspect": "Aspect learned",
