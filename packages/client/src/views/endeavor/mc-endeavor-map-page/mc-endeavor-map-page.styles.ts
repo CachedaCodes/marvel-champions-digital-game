@@ -106,6 +106,7 @@ export const McEndeavorMapPageStyles = css`
     height: 100%;
     min-height: 93px;
     padding: 0;
+    overflow: hidden;
     background: var(--dz-fill);
     color: var(--dz-ink);
   }
@@ -167,17 +168,18 @@ export const McEndeavorMapPageStyles = css`
   }
   .dz-name {
     position: absolute;
-    right: 4px;
-    bottom: 1px;
+    right: -3px;
+    bottom: -10px;
     font-family: var(--mc-font-display);
     font-weight: 400;
-    font-size: 35px;
+    font-size: 45px;
     letter-spacing: 0.6px;
     line-height: 1;
     white-space: nowrap;
-    /* Outline type: the tile's own ink, with no fill, as the manual stamps its zone numbers. */
+    /* Outline type, half faded: the tile's own ink with no fill, cut off by the card's edge. */
     color: transparent;
     -webkit-text-stroke: 1.5px var(--dz-ink);
+    opacity: 0.3;
   }
   /* The lock's words are read, not drawn: the tile is already dimmed and disabled, and 57 of them would be noise. */
   .dz-lock {
