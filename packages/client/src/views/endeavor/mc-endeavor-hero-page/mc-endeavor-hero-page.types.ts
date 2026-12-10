@@ -27,6 +27,8 @@ export interface EndeavorHeroCellModel {
   readonly boxes: readonly boolean[];
   /** The starting hero or the recruit written into the cell; null while it is empty. */
   readonly recruit: string | null;
+  /** The recruited hero's own artwork, which the cell wears as its card face; null while it is empty. */
+  readonly picture: PictureSource | null;
   /** "Reveals Tier-B heroes", or "Recruits into Tier B". */
   readonly target: string;
 }

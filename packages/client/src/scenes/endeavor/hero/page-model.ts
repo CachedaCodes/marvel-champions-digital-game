@@ -67,10 +67,10 @@ const realityLabelOf = (reality: number): string => `Reality ${String(reality).p
 
 const cardOf = (cardId: unknown) => currentCardsById().get(String(cardId));
 
-function pictureOf(leases: PictureLeases, cardId: unknown): PictureSource | null {
+function pictureOf(leases: PictureLeases, cardId: unknown, size: "tile" | "large" = "tile"): PictureSource | null {
   const card = cardOf(cardId);
   if (!card) return null;
-  const hero = heroPictureOf(card.type === "hero_identity" ? card : undefined, leases, "tile");
+  const hero = heroPictureOf(card.type === "hero_identity" ? card : undefined, leases, size);
   if (hero.src !== null) {
     return { src: hero.src, cover: hero.cover, ...(hero.retry !== undefined ? { retry: hero.retry } : {}) };
   }
@@ -83,7 +83,13 @@ const nameOf = (cardId: unknown): string => {
   return card ? cardDisplayName(card) : String(cardId);
 };
 
-function cellOf(run: EndeavorRun, agent: AgentId, reality: number, tier: InfluenceTier): EndeavorHeroCellModel {
+function cellOf(
+  run: EndeavorRun,
+  agent: AgentId,
+  reality: number,
+  tier: InfluenceTier,
+  leases: PictureLeases,
+): EndeavorHeroCellModel {
   const seated = run.agents.find((candidate) => candidate.id === agent);
   const recruit = seated?.heroDocument[reality as 1]?.[tier]?.recruit ?? null;
   const target = nextInfluenceCellOf(reality as 1, tier);
@@ -92,6 +98,8 @@ function cellOf(run: EndeavorRun, agent: AgentId, reality: number, tier: Influen
     tierLabel: tierLabelOf(tier),
     boxes: markedSlotsOf(run, reality as 1, tier),
     recruit: recruit === null ? null : nameOf(recruit),
+    // A cell that holds a hero wears that hero's own art: the document reads as a sheet of character cards.
+    picture: recruit === null ? null : pictureOf(leases, recruit, "large"),
     target:
       target === null
         ? t("endeavor.hero.noNextCell")
@@ -99,13 +107,13 @@ function cellOf(run: EndeavorRun, agent: AgentId, reality: number, tier: Influen
   };
 }
 
-function realitiesOf(run: EndeavorRun, agent: AgentId): readonly EndeavorHeroRealityModel[] {
+function realitiesOf(run: EndeavorRun, agent: AgentId, leases: PictureLeases): readonly EndeavorHeroRealityModel[] {
   return REALITY_NUMBERS.map((reality) => {
     const earth = `Earth-${["616", "1610", "8311", "982", "1815", "4321"][reality - 1]}`;
     return {
       reality,
       label: `${realityLabelOf(reality)} · ${earth}`,
-      cells: INFLUENCE_TIERS.map((tier) => cellOf(run, agent, reality, tier)),
+      cells: INFLUENCE_TIERS.map((tier) => cellOf(run, agent, reality, tier, leases)),
     };
   });
 }
@@ -204,7 +212,7 @@ export function heroPageModelOf(input: {
     progressHeading: t("endeavor.hero.progressHeading"),
     progress: run ? progressTextOf(run, agent) : "",
     matrixHeading: t("endeavor.hero.matrixHeading"),
-    realities: run ? realitiesOf(run, agent) : [],
+    realities: run ? realitiesOf(run, agent, leases) : [],
     candidatesHeading: t("endeavor.hero.candidatesHeading"),
     candidates: run ? run.shared.candidates.map((candidate) => candidateModelOf(candidate, leases)) : [],
     candidatesEmpty: t("endeavor.hero.candidatesEmpty"),

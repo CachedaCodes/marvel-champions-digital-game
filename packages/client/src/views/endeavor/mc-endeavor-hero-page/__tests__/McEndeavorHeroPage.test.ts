@@ -12,10 +12,38 @@ import {
 afterEach(() => document.body.replaceChildren());
 
 const cells = [
-  { tier: "C", tierLabel: "Tier C", boxes: [true, false, false], recruit: "Black Widow", target: "Next: Tier B" },
-  { tier: "B", tierLabel: "Tier B", boxes: [false, false, false], recruit: null, target: "Next: Tier A" },
-  { tier: "A", tierLabel: "Tier A", boxes: [false, false, false], recruit: null, target: "Next: Tier S" },
-  { tier: "S", tierLabel: "Tier S", boxes: [false, false, false], recruit: null, target: "No next cell" },
+  {
+    tier: "C",
+    tierLabel: "Tier C",
+    boxes: [true, false, false],
+    recruit: "Black Widow",
+    picture: { src: "/art/heroes/08001a/hero.png" },
+    target: "Next: Tier B",
+  },
+  {
+    tier: "B",
+    tierLabel: "Tier B",
+    boxes: [false, false, false],
+    recruit: null,
+    picture: null,
+    target: "Next: Tier A",
+  },
+  {
+    tier: "A",
+    tierLabel: "Tier A",
+    boxes: [false, false, false],
+    recruit: null,
+    picture: null,
+    target: "Next: Tier S",
+  },
+  {
+    tier: "S",
+    tierLabel: "Tier S",
+    boxes: [false, false, false],
+    recruit: null,
+    picture: null,
+    target: "No next cell",
+  },
 ] as const;
 
 const model = (over: Partial<EndeavorHeroPageModel> = {}): EndeavorHeroPageModel => ({

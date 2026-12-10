@@ -95,15 +95,23 @@ export class McEndeavorHeroPage extends LitElement {
   };
 
   #cell(cell: EndeavorHeroCellModel): TemplateResult {
-    return html`<div class="cell">
+    return html`<div class="cell" data-filled=${cell.picture ? "" : nothing}>
+      ${
+        cell.picture
+          ? html`<mc-picture-tile class="cell-art" .picture=${cell.picture} .frame=${0} ground="ink"></mc-picture-tile>`
+          : nothing
+      }
       <div class="cell-top">
         <span class="tier">${cell.tierLabel}</span>
         <span class="boxes" aria-label=${cell.tierLabel}>
           ${cell.boxes.map((marked) => html`<span class=${marked ? "box marked" : "box"}>${marked ? "✕" : "○"}</span>`)}
         </span>
       </div>
-      <span class=${cell.recruit === null ? "recruit empty" : "recruit"}>${cell.recruit ?? "—"}</span>
-      <span class="target">${cell.target}</span>
+      ${cell.picture ? nothing : html`<span class="cell-mark" aria-hidden="true">${cell.tier}</span>`}
+      <div class="cell-bottom">
+        <span class=${cell.recruit === null ? "recruit empty" : "recruit"}>${cell.recruit ?? "—"}</span>
+        <span class="target">${cell.target}</span>
+      </div>
     </div>`;
   }
 

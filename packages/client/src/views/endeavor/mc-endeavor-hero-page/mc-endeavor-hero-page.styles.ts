@@ -100,14 +100,65 @@ export const McEndeavorHeroPageStyles = css`
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
   }
+  /* One cell of the document: empty paper, or the recruited hero's own art with the boxes and the name over it. */
   .cell {
+    position: relative;
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
     gap: 4px;
+    min-height: 132px;
     padding: 8px;
-    border: 1px solid rgb(0 0 0 / 0.18);
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--mc-line-ink) 30%, transparent);
     border-radius: 6px;
     background: var(--mc-fill-paper);
+  }
+  .cell[data-filled] {
+    border-color: var(--mc-line-ink);
+    color: var(--mc-text-paper);
+  }
+  .cell-art {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+  /* The scrim that keeps the boxes and the name legible over the art. */
+  .cell[data-filled]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--mc-fill-ink) 78%, transparent) 0%,
+      color-mix(in srgb, var(--mc-fill-ink) 10%, transparent) 38%,
+      color-mix(in srgb, var(--mc-fill-ink) 12%, transparent) 52%,
+      color-mix(in srgb, var(--mc-fill-ink) 88%, transparent) 100%
+    );
+    pointer-events: none;
+  }
+  .cell-top,
+  .cell-bottom {
+    position: relative;
+    z-index: 1;
+  }
+  /* An empty cell still says which tier it is: the letter as a watermark, as the manual's blanks do. */
+  .cell-mark {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-family: var(--mc-font-display);
+    font-size: 68px;
+    line-height: 1;
+    color: var(--mc-line-ink);
+    opacity: 0.1;
+    pointer-events: none;
+  }
+  .cell-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
   .cell-top {
     display: flex;
@@ -140,10 +191,15 @@ export const McEndeavorHeroPageStyles = css`
     background: currentColor;
     color: var(--mc-fill-paper);
   }
+  .cell[data-filled] .box.marked {
+    background: var(--mc-fill-paper);
+    color: var(--mc-fill-ink);
+  }
   .recruit {
     min-height: 16px;
-    font-weight: 700;
-    font-size: 12px;
+    font-weight: 800;
+    font-size: 13px;
+    line-height: 1.15;
   }
   .recruit.empty {
     opacity: 0.45;
@@ -152,6 +208,9 @@ export const McEndeavorHeroPageStyles = css`
   .target {
     font-size: 10px;
     opacity: 0.6;
+  }
+  .cell[data-filled] .target {
+    opacity: 0.85;
   }
   .pool {
     display: grid;
