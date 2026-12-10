@@ -218,6 +218,8 @@ export interface EndeavorHubPageModel {
   readonly map: { readonly label: string } | null;
   /** The action that opens the H.E.R.O. document; null until the run is read. */
   readonly hero: { readonly label: string } | null;
+  /** The read-only action that opens the run log, below the Agent plates; null until the run is read. */
+  readonly log: { readonly label: string } | null;
   readonly deleteRun: { readonly label: string } | null;
   /** The page is asking "Delete this run?": its sentence and two answers replace the delete action. */
   readonly confirmingDelete: boolean;
@@ -251,6 +253,7 @@ export type EndeavorHubEvent =
   | { readonly type: "decks"; readonly agent?: AgentId }
   | { readonly type: "map" }
   | { readonly type: "hero" }
+  | { readonly type: "log" }
   | { readonly type: "learn"; readonly agent: AgentId; readonly aspect: PoolAspect }
   | { readonly type: "keep-learn" }
   | { readonly type: "confirm-learn" }

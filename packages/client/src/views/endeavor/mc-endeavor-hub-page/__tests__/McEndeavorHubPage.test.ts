@@ -100,6 +100,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
   choice: null,
   decks: { label: "Decks" },
   hero: { label: "H.E.R.O. document" },
+  log: { label: "Run log" },
   deleteRun: { label: "Delete run" },
   confirmingDelete: false,
   ask: "Delete this run and both Agents? It can't be undone.",
@@ -138,6 +139,7 @@ describe("mc-endeavor-hub-page", () => {
       "back",
       "decks:A1",
       "decks:A2",
+      "log",
       "choose-aspect:S",
       "map",
       "hero",
@@ -167,7 +169,16 @@ describe("mc-endeavor-hub-page", () => {
     expect(words).toContain("Reality 01 · DZ-1 · Attempt 1");
     expect(words).toContain("Show the Aftermath");
     expect(words).not.toContain("Helicarrier shop");
-    expect(ordered(el)).toEqual(["back", "decks:A1", "decks:A2", "show-aftermath", "hero", "decks", "delete-run"]);
+    expect(ordered(el)).toEqual([
+      "back",
+      "decks:A1",
+      "decks:A2",
+      "log",
+      "show-aftermath",
+      "hero",
+      "decks",
+      "delete-run",
+    ]);
 
     const seen: EndeavorHubEvent[] = [];
     heard(el, seen);
@@ -233,6 +244,7 @@ describe("mc-endeavor-hub-page", () => {
       "back",
       "decks:A1",
       "decks:A2",
+      "log",
       "choose-aspect:S",
       "map",
       "hero",
@@ -277,6 +289,7 @@ describe("mc-endeavor-hub-page", () => {
       "back",
       "decks:A1",
       "decks:A2",
+      "log",
       "choose-aspect:S",
       "map",
       "hero",
@@ -443,11 +456,13 @@ describe("mc-endeavor-hub-page", () => {
     const seen: EndeavorHubEvent[] = [];
     heard(el, seen);
     findAll(el, "[data-stop='choose-aspect:S']")[0]!.click();
+    findAll(el, "[data-stop='log']")[0]!.click();
     findAll(el, "[data-stop='restock']")[0]!.click();
     findAll(el, "[data-stop='delete-run']")[0]!.click();
     findAll(el, "[data-stop='back']")[0]!.click();
     expect(seen).toEqual([
       { type: "choose-aspect", tier: "S" },
+      { type: "log" },
       { type: "restock" },
       { type: "delete-run" },
       { type: "back" },

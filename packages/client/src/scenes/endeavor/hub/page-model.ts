@@ -377,6 +377,8 @@ export function hubPageModelOf(input: {
     map: run && !pending && !debrief ? { label: t("endeavor.map.mapButton") } : null,
     // The document stays reachable between Encounters, even while a debrief is owed: it is where a recruit is recorded.
     hero: run ? { label: t("endeavor.hub.heroAction") } : null,
+    // Read-only, so it stays reachable whatever the run is waiting on: the log is how a player explains the state.
+    log: run ? { label: t("endeavor.hub.log") } : null,
     deleteRun: run ? { label: t("endeavor.hub.deleteRun") } : null,
     confirmingDelete: state.confirmingDelete,
     ask: t("endeavor.hub.ask"),

@@ -141,3 +141,6 @@ One line of the run's history, carrying its Agent, its result and its detail; se
 
 **Roll log**:
 Every die the **Run** has drawn, in order, with its purpose and its result.
+
+**Run log**:
+The read-only screen that shows a **Run**'s events newest first, then its **Roll log** in draw order.

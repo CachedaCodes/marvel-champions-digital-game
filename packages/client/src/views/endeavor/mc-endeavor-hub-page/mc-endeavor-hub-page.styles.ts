@@ -152,6 +152,12 @@ export const McEndeavorHubPageStyles = css`
     width: 100%;
     max-width: 1280px;
   }
+  /* The read-only run log, below the plates: a secondary action, never one of the shop's primaries. */
+  .more {
+    display: flex;
+    width: 100%;
+    max-width: 1280px;
+  }
   /* "Learn an Aspect": two Agents' rows, each with the two Aspects the Helicarrier teaches and their price. */
   .learn {
     display: flex;

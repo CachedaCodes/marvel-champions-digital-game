@@ -98,9 +98,10 @@ describe("the Endeavor routes", () => {
     expect(routeForPath("/endeavor/map")?.scene).toBe(SCENES.endeavorMap);
     expect(routeForPath("/endeavor/aftermath")?.scene).toBe(SCENES.endeavorAftermath);
     expect(routeForPath("/endeavor/hero")?.scene).toBe(SCENES.endeavorHero);
+    expect(routeForPath("/endeavor/log")?.scene).toBe(SCENES.endeavorLog);
   });
 
-  it("does not cold-start Suit-Up, the run home, a deck, the map, the Aftermath or the H.E.R.O. document: each is entered with a run in hand", () => {
+  it("does not cold-start Suit-Up, the run home, a deck, the map, the Aftermath, the H.E.R.O. document or the log: each is entered with a run in hand", () => {
     for (const path of [
       "/endeavor/suit-up",
       "/endeavor/hub",
@@ -108,6 +109,7 @@ describe("the Endeavor routes", () => {
       "/endeavor/map",
       "/endeavor/aftermath",
       "/endeavor/hero",
+      "/endeavor/log",
     ])
       expect(coldStartRoute(path), path).toBeNull();
   });

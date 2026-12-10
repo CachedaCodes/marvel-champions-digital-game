@@ -378,6 +378,18 @@ export class McEndeavorHubPage extends LitElement {
           (agent) => this.#agent(agent),
         )}
       </div>
+      ${
+        m.log
+          ? html`<div class="more">
+              <mc-button
+                kind="secondary"
+                data-stop="log"
+                .label=${m.log.label}
+                @mc-press=${() => this.#say({ type: "log" })}
+              ></mc-button>
+            </div>`
+          : nothing
+      }
       ${m.learn ? this.#learn(m.learn) : nothing} ${m.settlement ? this.#settlement(m.settlement) : nothing}
       ${m.debrief ? this.#debrief(m.debrief) : nothing} ${m.shop ? this.#shop(m.shop) : nothing}`;
   }

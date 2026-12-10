@@ -403,6 +403,15 @@ describe("the Helicarrier screen", () => {
     expect(h.requests).toEqual([{ key: "EndeavorDeck", data: { runId: "run-1", agent: "A2" } }]);
   });
 
+  it("opens the run log with the run's id, writing nothing", async () => {
+    const { press } = open();
+    await flush();
+    press({ type: "log" });
+    await flush();
+    expect(h.requests).toEqual([{ key: "EndeavorLog", data: { runId: "run-1" } }]);
+    expect(h.saves).toEqual([]);
+  });
+
   it("gives a pending draft the shop's place, refuses the shop and the map, and opens its Aftermath", async () => {
     h.loaded = deepFreeze(aPendingRun());
     const { model, press } = open();

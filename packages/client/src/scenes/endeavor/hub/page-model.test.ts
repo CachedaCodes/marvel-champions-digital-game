@@ -414,4 +414,11 @@ describe("the Helicarrier's debrief and undo", () => {
   it("hides the section while a draft is pending", () => {
     expect(modelOf(state(withPendingSettlement())).learn).toBeNull();
   });
+
+  it("offers the run log whatever the run is waiting on, because it only reads", () => {
+    expect(modelOf(state()).log).toEqual({ label: "Run log" });
+    // A pending draft keeps it: the log is how the draft is explained.
+    expect(modelOf(state(withPendingSettlement())).log).toEqual({ label: "Run log" });
+    expect(modelOf(state(RUN, { run: null })).log).toBeNull();
+  });
 });
