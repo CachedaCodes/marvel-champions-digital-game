@@ -66,6 +66,8 @@ describe("the Reality map", () => {
     });
     expect(model.realities[0]!.cells[3]!.lockedLabel).toBe("Locked");
     expect(model.tiers.map((tier) => `${tier.tier}:${tier.span}`)).toEqual(["C:3", "B:2", "A:3", "S:2"]);
+    // The columns each band holds, for the phone's own tab.
+    expect(model.tiers.map((tier) => tier.dzs.join(","))).toEqual(["1,2,3", "4,5", "6,7,8", "9,10"]);
   });
 
   it("opens a DZ with its first encounter and its printed modular sets", () => {

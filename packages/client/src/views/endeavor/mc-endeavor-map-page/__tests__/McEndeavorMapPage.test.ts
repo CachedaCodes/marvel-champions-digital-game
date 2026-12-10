@@ -1,7 +1,7 @@
 ﻿// @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
-import { findAll, mount, stopsOf, wordsOf } from "../../../../components/campaign/test-support.js";
+import { findAll, mount, settle, stopsOf, wordsOf } from "../../../../components/campaign/test-support.js";
 import "../mc-endeavor-map-page.js";
 import {
   ENDEAVOR_MAP_EVENT,
@@ -64,10 +64,10 @@ const model = (over: Partial<EndeavorMapPageModel> = {}): EndeavorMapPageModel =
   topBar: { backLabel: "◂ Endeavor", backName: "Endeavor", title: "Reality map", right: "9 Dec 2026", backGlyph: null },
   intro: "Every Reality and Drop Zone of the campaign.",
   tiers: [
-    { tier: "C", label: "Tier-C heroes", span: 3 },
-    { tier: "B", label: "Tier-B heroes", span: 2 },
-    { tier: "A", label: "Tier-A heroes", span: 3 },
-    { tier: "S", label: "Tier-S heroes", span: 2 },
+    { tier: "C", label: "Tier-C heroes", span: 3, dzs: [1, 2, 3] },
+    { tier: "B", label: "Tier-B heroes", span: 2, dzs: [4, 5] },
+    { tier: "A", label: "Tier-A heroes", span: 3, dzs: [6, 7, 8] },
+    { tier: "S", label: "Tier-S heroes", span: 2, dzs: [9, 10] },
   ],
   realities: [
     { number: 1, label: "Reality 01 · Earth-616", cells: cells(1) },
@@ -104,6 +104,25 @@ describe("mc-endeavor-map-page", () => {
     findAll(el, "[data-stop='dz:1:4']")[0]!.click();
     findAll(el, "[data-stop='back']")[0]!.click();
     expect(seen).toEqual([{ type: "open-dz", reality: 1, dz: 2 }, { type: "back" }]);
+  });
+
+  it("shows one Hero Tier at a time on a phone, each with only its own columns", async () => {
+    const el = await mount("mc-endeavor-map-page", { model: model({ phone: true }) });
+    // The printed band gives way to four tabs; the first Reality starts on Tier C, which holds DZ-1 to DZ-3.
+    expect(findAll(el, "[role='tab']").map((tab) => tab.getAttribute("data-stop"))).toEqual([
+      "tier:C",
+      "tier:B",
+      "tier:A",
+      "tier:S",
+    ]);
+    expect(findAll(el, ".tier-band")).toHaveLength(0);
+    expect(findAll(el, ".reality")[0]!.querySelectorAll(".dz")).toHaveLength(3);
+
+    findAll(el, "[data-stop='tier:B']")[0]!.click();
+    await settle(el);
+    expect(findAll(el, ".reality")[0]!.querySelectorAll(".dz")).toHaveLength(2);
+    expect(findAll(el, "[data-stop='dz:1:4']")).toHaveLength(1);
+    expect(findAll(el, "[data-stop='dz:1:1']")).toHaveLength(0);
   });
 
   it("draws the launch dialog with its encounters, modular sets and two answers", async () => {

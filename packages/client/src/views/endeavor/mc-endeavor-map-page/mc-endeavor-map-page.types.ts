@@ -47,6 +47,8 @@ export interface EndeavorTierBandModel {
   readonly label: string;
   /** How many of the ten columns this band spans. */
   readonly span: number;
+  /** The Drop Zones under this band, in printed order: a phone shows one band's worth at a time. */
+  readonly dzs: readonly number[];
 }
 
 /** One encounter the DZ offers. */

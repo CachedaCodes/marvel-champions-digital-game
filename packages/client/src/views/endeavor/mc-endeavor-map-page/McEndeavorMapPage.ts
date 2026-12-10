@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import type { InfluenceTier } from "@mc/endeavor";
 import { ThemeStyles, type PressEvent } from "@mc/ui";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import { scrollerHolding } from "../../../dom/scroll-target.js";
@@ -40,15 +41,19 @@ export class McEndeavorMapPage extends LitElement {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     phone: { type: Boolean, reflect: true },
+    // Which Hero-Tier column a phone is showing (the map pans all ten only on a desk). Presentation state, not a rule.
+    tier: { type: String, state: true },
   };
 
   declare model: EndeavorMapPageModel | null;
   declare phone: boolean;
+  declare tier: InfluenceTier;
 
   constructor() {
     super();
     this.model = null;
     this.phone = false;
+    this.tier = "C";
   }
 
   get scroller(): HTMLElement | null {
@@ -115,11 +120,33 @@ export class McEndeavorMapPage extends LitElement {
     </mc-press-card>`;
   }
 
-  #reality(reality: EndeavorRealityMapModel): TemplateResult {
+  #reality(reality: EndeavorRealityMapModel, cells: readonly EndeavorMapCellModel[]): TemplateResult {
     return html`<section class="reality" aria-label=${reality.label}>
       <h2 class="reality-name">${reality.label}</h2>
-      <div class="dz-row">${reality.cells.map((cell) => this.#cell(cell))}</div>
+      <div class="dz-row" style=${`grid-template-columns: repeat(${cells.length}, minmax(0, 1fr))`}>
+        ${cells.map((cell) => this.#cell(cell))}
+      </div>
     </section>`;
+  }
+
+  /** A phone shows one Hero Tier at a time: the bands become tabs over the columns they hold. */
+  #tabs(tiers: EndeavorMapPageModel["tiers"]): TemplateResult {
+    return html`<div class="tier-tabs" role="tablist">
+      ${tiers.map(
+        (band) =>
+          html`<mc-button
+            class="tier-tab"
+            role="tab"
+            kind=${band.tier === this.tier ? "primary" : "secondary"}
+            data-stop=${`tier:${band.tier}`}
+            .label=${band.label}
+            .selected=${band.tier === this.tier}
+            @mc-press=${() => {
+              this.tier = band.tier;
+            }}
+          ></mc-button>`,
+      )}
+    </div>`;
   }
 
   #encounter(option: EndeavorLaunchDialogModel["encounters"][number], optionalLabel: string): TemplateResult {
@@ -216,15 +243,24 @@ export class McEndeavorMapPage extends LitElement {
         }}
       ></mc-campaign-status>`;
     if (m.loading) return html`<mc-campaign-status kind="loading" .message=${m.reading}></mc-campaign-status>`;
+    // A phone holds one band at a time (its tabs say which); a desk draws the printed sheet whole.
+    const band = m.tiers.find((candidate) => candidate.tier === this.tier) ?? m.tiers[0];
+    const cellsOf = (reality: EndeavorRealityMapModel): readonly EndeavorMapCellModel[] =>
+      m.phone && band ? reality.cells.filter((cell) => band.dzs.includes(cell.dz)) : reality.cells;
     return html`<p class="intro">${m.intro}</p>
+      ${m.phone && m.tiers.length > 0 ? this.#tabs(m.tiers) : nothing}
       <div class="map-scroll">
         <div class="map">
-          <div class="tier-band">
-            ${m.tiers.map(
-              (tier) => html`<span class="tier" style=${`grid-column: span ${tier.span}`}>${tier.label}</span>`,
-            )}
-          </div>
-          ${m.realities.map((reality) => this.#reality(reality))}
+          ${
+            m.phone
+              ? nothing
+              : html`<div class="tier-band">
+                  ${m.tiers.map(
+                    (tier) => html`<span class="tier" style=${`grid-column: span ${tier.span}`}>${tier.label}</span>`,
+                  )}
+                </div>`
+          }
+          ${m.realities.map((reality) => this.#reality(reality, cellsOf(reality)))}
         </div>
       </div>`;
   }

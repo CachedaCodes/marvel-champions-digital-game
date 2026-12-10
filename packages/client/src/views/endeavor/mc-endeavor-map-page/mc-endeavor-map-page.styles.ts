@@ -105,7 +105,7 @@ export const McEndeavorMapPageStyles = css`
     box-sizing: border-box;
     height: 100%;
     min-height: 93px;
-    padding: 6px 8px;
+    padding: 0;
     background: var(--dz-fill);
     color: var(--dz-ink);
   }
@@ -139,9 +139,9 @@ export const McEndeavorMapPageStyles = css`
   }
   .dz-diff {
     position: absolute;
-    top: 5px;
-    right: 7px;
-    max-width: calc(100% - 14px);
+    top: 4px;
+    right: 4px;
+    max-width: calc(100% - 8px);
     overflow: hidden;
     font-weight: 800;
     font-size: var(--mc-small-8);
@@ -155,26 +155,29 @@ export const McEndeavorMapPageStyles = css`
   }
   .dz-xp {
     position: absolute;
-    left: 8px;
+    left: 4px;
     top: 50%;
     transform: translateY(-50%);
     font-family: var(--mc-font-display);
     font-weight: 400;
-    font-size: 21px;
+    font-size: 26px;
     letter-spacing: 0.4px;
     line-height: 1;
     white-space: nowrap;
   }
   .dz-name {
     position: absolute;
-    right: 7px;
-    bottom: 3px;
+    right: 4px;
+    bottom: 1px;
     font-family: var(--mc-font-display);
     font-weight: 400;
-    font-size: 21px;
+    font-size: 35px;
     letter-spacing: 0.6px;
     line-height: 1;
     white-space: nowrap;
+    /* Outline type: the tile's own ink, with no fill, as the manual stamps its zone numbers. */
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--dz-ink);
   }
   /* The lock's words are read, not drawn: the tile is already dimmed and disabled, and 57 of them would be noise. */
   .dz-lock {
@@ -290,14 +293,32 @@ export const McEndeavorMapPageStyles = css`
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  /* A phone shows one tier at a time: its tabs sit where the printed band would, and the map fits the width. */
+  .tier-tabs {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+  .tier-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    --mc-button-size: 11px;
+  }
   :host([phone]) .body {
     gap: 10px;
   }
   :host([phone]) .map {
-    min-width: 700px;
+    min-width: 0;
+  }
+  :host([phone]) .map-scroll {
+    overflow-x: visible;
   }
   :host([phone]) .dz {
-    min-height: 70px;
+    min-height: 118px;
+  }
+  :host([phone]) .dz .dz-body {
+    min-height: 115px;
   }
   :host([phone]) .dialog-footer {
     flex-direction: column-reverse;

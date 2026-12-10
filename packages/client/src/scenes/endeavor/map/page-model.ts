@@ -42,12 +42,14 @@ import type { HintGlyph } from "@mc/ui";
 
 /** The band order and width of the four Hero-Tier columns over the ten DZ columns, read from the same tier rule. */
 const ALL_DZ = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-const TIER_BANDS: readonly { tier: "C" | "B" | "A" | "S"; span: number }[] = (["C", "B", "A", "S"] as const).map(
-  (tier) => ({
-    tier,
-    span: ALL_DZ.filter((dz) => influenceTierOf(dz) === tier).length,
-  }),
-);
+const TIER_BANDS: readonly { tier: "C" | "B" | "A" | "S"; span: number; dzs: readonly number[] }[] = (
+  ["C", "B", "A", "S"] as const
+).map((tier) => ({
+  tier,
+  span: ALL_DZ.filter((dz) => influenceTierOf(dz) === tier).length,
+  // The columns themselves, for a phone, where one tier is shown at a time.
+  dzs: ALL_DZ.filter((dz) => influenceTierOf(dz) === tier),
+}));
 
 /** What the map holds while its screen is open. */
 export interface EndeavorMapScreenState {
@@ -201,6 +203,7 @@ export function mapPageModelOf(input: {
     tier: band.tier,
     label: influenceTierLabelOf(band.tier),
     span: band.span,
+    dzs: band.dzs,
   }));
   return {
     phone: frame.phone,
