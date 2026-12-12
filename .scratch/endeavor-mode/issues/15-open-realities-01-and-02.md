@@ -34,17 +34,22 @@ Agents have recruited a hero there — which the H.E.R.O. document only allows a
 - `@mc/endeavor` data: a row is now `implemented` (the build can run it) rather than `playable` (which conflated build
   support with run progression). `IMPLEMENTED_REALITIES` is `[1, 2]`; every other row stays in the data with
   `implemented: false`.
-- `realityOpenFor(run, reality)` (next to `playableHeroesOf`): Reality 01 is open from Suit-Up; a later Reality is open
-  only when both Agents have a hero recruited there. Because the Reality 02 Tier-C recruit is the Reality 01 Tier-S
-  cell's target, this is the rulebook's "both agents are finished with the current reality".
-- `launchCheck` refuses an unimplemented row with `drop_zone_not_playable` and a closed one with the new
-  `reality_locked`, before the encounter, modular and seat checks.
-- The map computes each tile from `row.implemented && realityOpenFor(run, reality)`, labels a closed tile "Finish
-  Reality 01" and an unimplemented one "Not in this build", and the screen refuses to open a tile the run has not
-  opened. The intro explains the rule.
-- Reality 02's Standard II and Expert rows go through the existing `gameDifficultyOf` mapping; nothing else about the
-  launch changed.
+- `realityOpenFor(run, reality)` (next to `playableHeroesOf`): a Reality the build does not implement is never open;
+  Reality 01 is open from Suit-Up; a later Reality is open only when both Agents have a hero recruited there. Because the
+  Reality 02 Tier-C recruit is the Reality 01 Tier-S cell's target, this is the rulebook's "both agents are finished with
+  the current reality".
+- `progressOf` skips Realities the build does not implement, so a run that finishes Reality 02 is reported complete
+  instead of being sent to a Reality whose tiles cannot be played. The Reality 02 Tier-S recruit still goes into
+  Reality 03's Tier C (the rules' next cell); the build simply ends after it.
+- `launchCheck` refuses an unimplemented row with `drop_zone_not_implemented` (renamed from `drop_zone_not_playable`,
+  which was the conflation the ticket removed) and a closed one with the new `reality_locked`, before the encounter,
+  modular and seat checks.
+- The map computes each tile with `realityOpenFor`, labels a closed tile "Finish Reality 01" and an unimplemented one
+  "Not in this build", and the screen refuses to open a tile the run has not opened. The intro explains the rule.
+- Reality 02's Standard II and Expert rows go through the existing `gameDifficultyOf` mapping; a scenario that requires
+  no Standard set (The Wrecking Crew's Breakout) keeps none, which is the content's own documented semantics.
 - No record-schema change: the gate reads the H.E.R.O. documents the run already stores.
 - Tests: the data (20 implemented rows), the package (the gate, the `reality_locked` refusal, an R-02 launch seating the
-  R-02 heroes), the map page model (R-01 whole, R-02 closed then open, its Deploy rows) and the map screen (pressing a
-  closed Reality opens nothing; an opened R-02 launches). Not run, per the owner's rule.
+  R-02 heroes, and an unimplemented Reality never opening), the map page model (R-01 whole, R-02 closed then open, its
+  Deploy rows) and the map screen (pressing a closed Reality opens nothing; an opened R-02 launches). Not run, per the
+  owner's rule.

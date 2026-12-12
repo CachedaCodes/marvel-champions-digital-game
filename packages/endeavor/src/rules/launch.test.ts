@@ -207,7 +207,7 @@ describe("launchCheck", () => {
     ] as const) {
       expect(launchCheck(run, { ...RHINO, reality, dz })).toMatchObject({
         ok: false,
-        problems: [{ code: "drop_zone_not_playable" }],
+        problems: [{ code: "drop_zone_not_implemented" }],
       });
     }
   });
@@ -685,6 +685,18 @@ describe("Reality progression", () => {
     expect(realityOpenFor(run, 1)).toBe(true);
     expect(realityOpenFor(run, 2)).toBe(false);
     expect(realityOpenFor(run, 3)).toBe(false);
+  });
+
+  it("never opens a Reality this build does not implement, even if a document names a hero there", () => {
+    const run = aRun();
+    const edited: EndeavorRun = {
+      ...run,
+      agents: run.agents.map((agent) => ({
+        ...agent,
+        heroDocument: { ...agent.heroDocument, 5: { ...agent.heroDocument[5], C: { recruit: ROSTER[2]!.id } } },
+      })) as [EndeavorAgent, EndeavorAgent],
+    };
+    expect(realityOpenFor(edited, 5)).toBe(false);
   });
 
   it("refuses a launch in a Reality the run has not opened", () => {

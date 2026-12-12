@@ -13,6 +13,7 @@
 import { PLAYABLE_CARDS, type CardId } from "@mc/content";
 import type { CardPool } from "@mc/engine";
 import {
+  IMPLEMENTED_REALITIES,
   INFLUENCE_LOOT_TIER,
   influenceTierOf,
   nextInfluenceCellOf,
@@ -424,12 +425,14 @@ export function playableHeroesOf(run: EndeavorRun, agent: AgentId, reality: Real
 }
 
 /**
- * Whether a Reality is open to this run. Reality 01 is where the campaign starts. A later Reality opens once **both**
- * Agents have recruited a hero there; the H.E.R.O. document only writes a hero into the next Reality's Tier C after the
- * previous Reality's Tier S is complete, and the rulebook moves the pair on together ("Once both agents are finished with
- * the current reality, they may now move onto the next reality together", printed p. 7).
+ * Whether a Reality is open to this run. A Reality the build does not implement is never open. Reality 01 is where the
+ * campaign starts. A later Reality opens once **both** Agents have recruited a hero there; the H.E.R.O. document only
+ * writes a hero into the next Reality's Tier C after the previous Reality's Tier S is complete, and the rulebook moves the
+ * pair on together ("Once both agents are finished with the current reality, they may now move onto the next reality
+ * together", printed p. 7).
  */
 export function realityOpenFor(run: EndeavorRun, reality: RealityNumber): boolean {
+  if (!(IMPLEMENTED_REALITIES as readonly number[]).includes(reality)) return false;
   if (reality === 1) return true;
   return run.agents.every((agent) => playableHeroesOf(run, agent.id, reality).length > 0);
 }
@@ -454,10 +457,13 @@ export interface InfluenceProgress {
 
 /**
  * The first cell the Agent still owes: a tier whose boxes are not full ("play"), a completed tier whose next cell is
- * still empty ("recruit"), or `complete` once every Reality's cells are filled and recruited.
+ * still empty ("recruit"), or `complete` once every cell this build implements is filled and recruited. Realities the
+ * build does not implement are skipped, so a run that finishes Reality 02 is complete rather than pointed at a map with
+ * nothing to play.
  */
 export function progressOf(run: EndeavorRun, agent: AgentId): InfluenceProgress {
   for (const reality of REALITY_NUMBERS) {
+    if (!(IMPLEMENTED_REALITIES as readonly number[]).includes(reality)) continue;
     for (const tier of INFLUENCE_TIERS) {
       if (!cellComplete(run, reality, tier)) return { reality, tier, step: "play" };
       const target = nextInfluenceCellOf(reality, tier);
@@ -468,7 +474,8 @@ export function progressOf(run: EndeavorRun, agent: AgentId): InfluenceProgress 
       }
     }
   }
-  return { reality: 6, tier: "S", step: "complete" };
+  const last = (IMPLEMENTED_REALITIES as readonly RealityNumber[]).at(-1) ?? 1;
+  return { reality: last, tier: "S", step: "complete" };
 }
 
 /** A candidate's provenance, worded for a page: the Reality, tier and checkbox where it was revealed. */

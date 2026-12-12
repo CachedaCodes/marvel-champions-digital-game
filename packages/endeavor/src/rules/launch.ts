@@ -178,6 +178,8 @@ export function isRepeatPlay(run: EndeavorRun, reality: number, dz: number): boo
  * slice never reaches a Heroic row.
  */
 export function gameDifficultyOf(difficulty: EndeavorDifficulty): EndeavorGameDifficulty {
+  // The content substitutes an alternative difficulty set only where the scenario requires one, so a scenario with no
+  // Standard set (The Wrecking Crew's Breakout) keeps none even on a Standard II row: the insert's own semantics.
   switch (difficulty) {
     case "standard":
       return { difficulty: "standard", modes: {} };
@@ -317,12 +319,12 @@ export function launchCheck(
   if (!row) return refuse("unknown_drop_zone", `Reality ${choice.reality} has no DZ-${choice.dz}.`);
   if (!row.implemented) {
     return refuse(
-      "drop_zone_not_playable",
-      `${row.reality === 1 ? `DZ-${row.dz}` : `Reality ${row.reality} DZ-${row.dz}`} is not part of this build.`,
+      "drop_zone_not_implemented",
+      `Reality ${String(row.reality).padStart(2, "0")} DZ-${row.dz} is not part of this build.`,
     );
   }
   // A later Reality is closed until the pair moves on together: both Agents must have recruited a hero there (p. 7).
-  if (!realityOpenFor(run, row.reality as RealityNumber)) {
+  if (!realityOpenFor(run, row.reality)) {
     return refuse(
       "reality_locked",
       `Reality ${String(row.reality).padStart(2, "0")} is locked: both Agents must recruit a hero there first.`,
@@ -402,7 +404,7 @@ export function launchCheck(
   for (const agent of run.agents) {
     // The hero named for this seat must be one this Agent recruited in the Drop Zone's Reality (printed p. 8).
     const requested = heroes[seatIndexOf(agent.id)];
-    const roster = playableHeroesOf(run, agent.id, row.reality as RealityNumber);
+    const roster = playableHeroesOf(run, agent.id, row.reality);
     const hero = requested === null ? undefined : roster.find((id) => String(id) === String(requested));
     const label = agent.id === "A1" ? "Agent 1" : "Agent 2";
     const realityLabel = `Reality ${String(row.reality).padStart(2, "0")}`;

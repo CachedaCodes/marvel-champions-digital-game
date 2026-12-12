@@ -77,10 +77,8 @@ export function startEndeavorMapScreen(
   const openDz = (reality: number, dz: number): void => {
     if (state.launching) return;
     const row = dropZoneOf(reality, dz);
-    // Implemented in this build, and open to this run: Reality 01 from the start, a later one once the pair is there.
-    if (!row || !row.implemented || state.run === null || !realityOpenFor(state.run, reality as RealityNumber)) {
-      return;
-    }
+    // Open to this run: implemented by the build, and Reality 01 from the start or a later one once the pair is there.
+    if (!row || state.run === null || !realityOpenFor(state.run, reality as RealityNumber)) return;
     const first = row.scenarioIds[0] ?? row.optionalScenarioIds[0] ?? null;
     state.openDz = { reality, dz };
     state.encounterId = first;

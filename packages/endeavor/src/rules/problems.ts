@@ -74,7 +74,7 @@ export type LaunchProblemCode =
   /** The Reality × DZ pair is not on the rewards chart. */
   | "unknown_drop_zone"
   /** The row exists but this build does not implement it (only Realities 01 and 02 are implemented). */
-  | "drop_zone_not_playable"
+  | "drop_zone_not_implemented"
   /** The Reality is implemented but this run has not opened it (both Agents must recruit a hero there first). */
   | "reality_locked"
   /** The scenario is not one of the DZ's printed encounters. */

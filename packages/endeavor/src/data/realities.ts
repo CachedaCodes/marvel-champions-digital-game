@@ -12,10 +12,10 @@
  * - The same document's middle influence column is printed `DZ 4/5` (Tier B) and `DZ 9/10` (Tier S): one checkbox
  *   either DZ may fill. `INFLUENCE_SLOTS` records those as two acceptable DZ numbers, never as an invented DZ id.
  *
- * Realities 01 and 02 are playable in this build; every later row is present but marked `implemented: false`, so the map
- * can show the whole campaign without offering a game the build cannot run. Which of the implemented rows a run may
- * actually launch is a per-run question (`realityOpenFor`): Reality 01 is where the campaign starts, and a later Reality
- * opens once both Agents have recruited a hero there (printed pp. 7–8).
+ * Realities 01 and 02 are implemented in this build; every later row is present but marked `implemented: false`, so the
+ * map can show the whole campaign without offering a game the build cannot run. Whether a run may play an implemented row
+ * is a separate, per-run question (`realityOpenFor`): Reality 01 is where the campaign starts, and a later Reality opens
+ * once both Agents have recruited a hero there (printed pp. 7–8).
  */
 
 /** Which Reality a row belongs to. The rewards chart prints them 1–6, in this order. */

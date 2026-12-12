@@ -26,7 +26,7 @@ type MapAction =
 /**
  * # Reality map (page)
  * The whole Endeavor campaign as the H.E.R.O. document draws it: six Reality rows of ten Drop Zones under the four
- * Hero-Tier bands, with only the zones this build can run pressable. A playable zone opens a dialog over the page: its
+ * Hero-Tier bands, with only the zones this run can play pressable. A playable zone opens a dialog over the page: its
  * encounter list, the modular sets in play with their tier, the two whose rewards count, and Launch.
  *
  * Every control is a stop of its own; the dialog, when it is up, is the only route. The page draws what the model says

@@ -1,10 +1,10 @@
 /**
- * The Reality map's page model: the full 6 × 10 campaign, which DZs this build can launch, and the open launch dialog
- * with its encounter and modular-set choices.
+ * The Reality map's page model: the full 6 × 10 campaign, which DZs this run may play, and the open launch dialog with
+ * its Deploy, encounter and modular-set choices.
  *
- * The record is the authority. Opening the page only reads; choosing a DZ or an encounter changes nothing stored; the
- * launch happens in `screen.ts`, which draws the seed and saves the run. The map's launch button is dimmed by the
- * package's own `launchCheck`, so the page and the rule cannot disagree.
+ * The record is the authority. Opening the page only reads; choosing a DZ, a hero or an encounter changes nothing
+ * stored; the launch happens in `screen.ts`, which draws the seed and saves the run. The map's launch button is dimmed by
+ * the package's own `launchCheck`, so the page and the rule cannot disagree.
  */
 import {
   DROP_ZONES,
@@ -189,8 +189,7 @@ function cellOf(
   run: EndeavorRun | null,
 ): EndeavorRealityMapModel["cells"][number] {
   const cleared = run !== null && isRepeatPlay(run, row.reality, row.dz);
-  const realityOpen = run !== null && realityOpenFor(run, row.reality as RealityNumber);
-  const playable = row.implemented && realityOpen;
+  const playable = run !== null && realityOpenFor(run, row.reality);
   return {
     reality: row.reality,
     dz: row.dz,
@@ -203,9 +202,11 @@ function cellOf(
     playable,
     lockedLabel: playable
       ? null
-      : row.implemented
-        ? t("endeavor.map.finishReality", { reality: String(row.reality - 1).padStart(2, "0") })
-        : t("endeavor.map.notInBuild"),
+      : !row.implemented
+        ? t("endeavor.map.notInBuild")
+        : run === null
+          ? null
+          : t("endeavor.map.finishReality", { reality: String(row.reality - 1).padStart(2, "0") }),
     clearedLabel: cleared ? t("endeavor.map.cleared") : null,
     selected: open?.reality === row.reality && open.dz === row.dz,
   };

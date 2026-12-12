@@ -3472,7 +3472,7 @@ export const en = {
   "endeavor.hero.progressHeading": "Next step",
   "endeavor.hero.progressPlay": "{reality} · {tier}: win Drop Zones to fill its three boxes.",
   "endeavor.hero.progressRecruit": "{reality} · {tier} is complete: recruit a {target} hero into the next cell.",
-  "endeavor.hero.progressComplete": "Every Reality's document is complete.",
+  "endeavor.hero.progressComplete": "Every cell this build implements is complete.",
   "endeavor.hero.matrixHeading": "Documents",
   "endeavor.hero.tier.C": "Tier C",
   "endeavor.hero.tier.B": "Tier B",

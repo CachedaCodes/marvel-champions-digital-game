@@ -24,6 +24,9 @@ _Avoid_: act, chapter, world
 A numbered slot in a **Reality** naming its encounters, difficulty, XP award and Loot Tiers.
 _Avoid_: node, level
 
+**Implemented Reality**:
+A **Reality** this build can run. Realities 01 and 02 are implemented; later ones stay in the row data but are never open.
+
 **Open Reality**:
 A **Reality** whose **Drop Zones** the **Run** may play. Reality 01 is open from **Suit-Up**; a later Reality opens once
 both **Agents** have recruited a hero there (printed p. 7). A Reality the build does not implement is never open.

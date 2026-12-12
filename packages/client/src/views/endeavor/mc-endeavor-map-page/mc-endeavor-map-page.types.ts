@@ -25,9 +25,9 @@ export interface EndeavorMapCellModel {
   readonly xp: string;
   /** "250 XP · L-2 · L-2 · L-1". */
   readonly reward: string;
-  /** Whether this build can launch it. */
+  /** Whether this run may play it: implemented by the build and its Reality open. */
   readonly playable: boolean;
-  /** Why it cannot be launched ("Not in this build"), or null when it can. */
+  /** Why it cannot be played ("Finish Reality 01", "Not in this build"), or null when it can. */
   readonly lockedLabel: string | null;
   /** "Cleared" when the run already won this DZ, or null: its next Attempt is a repeat play. */
   readonly clearedLabel: string | null;
