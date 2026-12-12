@@ -423,6 +423,17 @@ export function playableHeroesOf(run: EndeavorRun, agent: AgentId, reality: Real
   });
 }
 
+/**
+ * Whether a Reality is open to this run. Reality 01 is where the campaign starts. A later Reality opens once **both**
+ * Agents have recruited a hero there; the H.E.R.O. document only writes a hero into the next Reality's Tier C after the
+ * previous Reality's Tier S is complete, and the rulebook moves the pair on together ("Once both agents are finished with
+ * the current reality, they may now move onto the next reality together", printed p. 7).
+ */
+export function realityOpenFor(run: EndeavorRun, reality: RealityNumber): boolean {
+  if (reality === 1) return true;
+  return run.agents.every((agent) => playableHeroesOf(run, agent.id, reality).length > 0);
+}
+
 /** The Reality a hero is locked to, or null when neither Agent has recruited it. */
 export function lockedRealityOf(run: EndeavorRun, identityCardId: CardId): RealityNumber | null {
   for (const agent of run.agents) {

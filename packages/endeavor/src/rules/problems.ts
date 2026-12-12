@@ -73,8 +73,10 @@ export type LearnProblemCode =
 export type LaunchProblemCode =
   /** The Reality × DZ pair is not on the rewards chart. */
   | "unknown_drop_zone"
-  /** The row exists but this slice cannot launch it (only Reality 01 DZ-1..3 can). */
+  /** The row exists but this build does not implement it (only Realities 01 and 02 are implemented). */
   | "drop_zone_not_playable"
+  /** The Reality is implemented but this run has not opened it (both Agents must recruit a hero there first). */
+  | "reality_locked"
   /** The scenario is not one of the DZ's printed encounters. */
   | "unknown_encounter"
   /** A modular set was named twice, a reward set is not one of the sets in play, a repeat brought none, or a set the

@@ -20,6 +20,7 @@ import {
 } from "./launch.js";
 import { settleEncounter } from "./settlement.js";
 import { signatureCardsOf } from "./startingDeck.js";
+import { realityOpenFor } from "./influence.js";
 
 const ROSTER = tierCHeroesOf();
 const NOW = "2026-12-09T10:00:00.000Z";
@@ -523,6 +524,20 @@ const currentHeroesOf = (run: EndeavorRun): readonly [CardId, CardId] => [
   run.agents[1].identityCardId,
 ];
 
+/** A run whose two Agents have both recruited a hero into Reality 02's Tier C, which opens that Reality. */
+function withRealityTwo(run: EndeavorRun): EndeavorRun {
+  const taken = new Set(run.agents.map((agent) => String(agent.identityCardId)));
+  const heroes = ROSTER.filter((hero) => !taken.has(String(hero.id))).slice(0, 2);
+  const write = (agent: EndeavorAgent, hero: CardId): EndeavorAgent => ({
+    ...agent,
+    heroDocument: { ...agent.heroDocument, 2: { ...agent.heroDocument[2], C: { recruit: hero } } },
+  });
+  return {
+    ...run,
+    agents: [write(run.agents[0], heroes[0]!.id), write(run.agents[1], heroes[1]!.id)],
+  };
+}
+
 describe("seating a recruited hero", () => {
   it("seats each Agent's current hero by default and records both with the launch", () => {
     const run = aRun();
@@ -661,5 +676,51 @@ describe("seating a recruited hero", () => {
     ).toMatchObject({ ok: false, problems: [{ code: "deck_illegal" }] });
     // The same deck stays legal under the 15-card hero it was built for.
     expect(launchCheck(atCeiling, choiceFor(1, "rhino"))).toEqual({ ok: true });
+  });
+});
+
+describe("Reality progression", () => {
+  it("opens Reality 01 from Suit-Up and keeps later Realities closed until both Agents recruit there", () => {
+    const run = aRun();
+    expect(realityOpenFor(run, 1)).toBe(true);
+    expect(realityOpenFor(run, 2)).toBe(false);
+    expect(realityOpenFor(run, 3)).toBe(false);
+  });
+
+  it("refuses a launch in a Reality the run has not opened", () => {
+    expect(
+      launchCheck(aRun(), {
+        reality: 2,
+        dz: 1,
+        scenarioId: "risky-business",
+        modularSetIds: ["power_drain"],
+        rewardModularSetIds: ["power_drain"],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "reality_locked" }] });
+  });
+
+  it("launches Reality 02 once both Agents have recruited a hero there", () => {
+    const run = withRealityTwo(aRun());
+    expect(realityOpenFor(run, 2)).toBe(true);
+    const launched = launchEncounter(
+      run,
+      {
+        reality: 2,
+        dz: 1,
+        scenarioId: "risky-business",
+        modularSetIds: ["power_drain"],
+        rewardModularSetIds: ["power_drain"],
+      },
+      NOW,
+    );
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    expect(launched.run.activeAttempt).toMatchObject({ reality: 2, dz: 1, scenarioId: "risky-business" });
+    // The launch commands the Reality 02 heroes, not the Reality 01 starting ones.
+    expect(launched.run.history.at(-1)).toMatchObject({
+      detail: {
+        heroCardIds: [run.agents[0].heroDocument[2].C.recruit, run.agents[1].heroDocument[2].C.recruit],
+      },
+    });
   });
 });

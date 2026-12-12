@@ -7,7 +7,14 @@
  * (`saveRun`), and only then does the ordinary host start the game (`store.start`), which is the same path every other
  * screen uses. A refused or conflicted write starts nothing.
  */
-import { dropZoneOf, launchCheck, launchEncounter, type AgentId } from "@mc/endeavor";
+import {
+  dropZoneOf,
+  launchCheck,
+  launchEncounter,
+  realityOpenFor,
+  type AgentId,
+  type RealityNumber,
+} from "@mc/endeavor";
 import { appSession } from "../../../session.js";
 import { endeavorService } from "../../../endeavor/endeavor-service.js";
 import { t } from "../../../i18n/translate.js";
@@ -70,7 +77,10 @@ export function startEndeavorMapScreen(
   const openDz = (reality: number, dz: number): void => {
     if (state.launching) return;
     const row = dropZoneOf(reality, dz);
-    if (!row || !row.playable) return;
+    // Implemented in this build, and open to this run: Reality 01 from the start, a later one once the pair is there.
+    if (!row || !row.implemented || state.run === null || !realityOpenFor(state.run, reality as RealityNumber)) {
+      return;
+    }
     const first = row.scenarioIds[0] ?? row.optionalScenarioIds[0] ?? null;
     state.openDz = { reality, dz };
     state.encounterId = first;

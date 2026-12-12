@@ -12,8 +12,10 @@
  * - The same document's middle influence column is printed `DZ 4/5` (Tier B) and `DZ 9/10` (Tier S): one checkbox
  *   either DZ may fill. `INFLUENCE_SLOTS` records those as two acceptable DZ numbers, never as an invented DZ id.
  *
- * Only Reality 01's first three DZs are playable in the first slice (the spec's out-of-scope note); every other row is
- * present, marked `playable: false`, so the map can show the whole campaign without offering a game the slice cannot run.
+ * Realities 01 and 02 are playable in this build; every later row is present but marked `implemented: false`, so the map
+ * can show the whole campaign without offering a game the build cannot run. Which of the implemented rows a run may
+ * actually launch is a per-run question (`realityOpenFor`): Reality 01 is where the campaign starts, and a later Reality
+ * opens once both Agents have recruited a hero there (printed pp. 7–8).
  */
 
 /** Which Reality a row belongs to. The rewards chart prints them 1–6, in this order. */
@@ -77,15 +79,12 @@ export interface DropZoneRecord extends RealityDropZone {
   readonly encounterGroup: 1 | 2 | 3 | 4 | 5;
   readonly scenarioIds: readonly string[];
   readonly optionalScenarioIds: readonly string[];
-  /** Whether this slice can launch it. Only Reality 01 DZ-1..3 are true. */
-  readonly playable: boolean;
+  /** Whether this build implements the row (Realities 01 and 02, all ten DZs each). */
+  readonly implemented: boolean;
 }
 
-/** The first Reality the slice plays. */
-export const PLAYABLE_REALITY: RealityNumber = 1;
-
-/** The DZs of `PLAYABLE_REALITY` this slice can launch. */
-export const PLAYABLE_DZS: readonly DropZoneNumber[] = [1, 2, 3];
+/** The Realities this build implements. Reality 01 is open from Suit-Up; a later one opens per run (`realityOpenFor`). */
+export const IMPLEMENTED_REALITIES: readonly RealityNumber[] = [1, 2];
 
 /** The five printed encounter lists (H.E.R.O. document, printed pp. 9A–9B). Names are the document's; the ids are the
  * game's scenarios. Two of the document's lines are printed with their Collector shorthand:
@@ -361,9 +360,9 @@ export const REALITIES: readonly RealityRow[] = (
   })),
 }));
 
-/** Whether this slice can launch a Reality × DZ. */
-export function isPlayableDropZone(reality: number, dz: number): boolean {
-  return reality === PLAYABLE_REALITY && (PLAYABLE_DZS as readonly number[]).includes(dz);
+/** Whether this build implements a Reality × DZ. A row in an implemented Reality may still be closed to a given run. */
+export function isImplementedDropZone(reality: number, dz: number): boolean {
+  return (IMPLEMENTED_REALITIES as readonly number[]).includes(reality) && dz >= 1 && dz <= 10;
 }
 
 /**
@@ -378,7 +377,7 @@ export const DROP_ZONES: readonly DropZoneRecord[] = REALITIES.flatMap((reality)
       encounterGroup: group,
       scenarioIds: ENCOUNTER_GROUPS[group].scenarioIds,
       optionalScenarioIds: ENCOUNTER_GROUPS[group].optionalScenarioIds,
-      playable: isPlayableDropZone(row.reality, row.dz),
+      implemented: isImplementedDropZone(row.reality, row.dz),
     };
   }),
 );

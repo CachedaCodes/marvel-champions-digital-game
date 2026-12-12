@@ -3,14 +3,14 @@ import {
   DROP_ZONES,
   ENCOUNTER_GROUPS,
   ENCOUNTER_MODULAR_SETS,
+  IMPLEMENTED_REALITIES,
   INFLUENCE_LOOT_TIER,
   INFLUENCE_SLOTS,
-  PLAYABLE_DZS,
   REALITIES,
   dropZoneOf,
   encounterGroupOf,
   influenceTierOf,
-  isPlayableDropZone,
+  isImplementedDropZone,
   nextInfluenceCellOf,
   nextInfluenceTierOf,
   slotsMatchingDz,
@@ -75,11 +75,15 @@ describe("the 60 Reality × DZ rows", () => {
     expect(labels(6).slice(5)).toEqual(Array<string>(5).fill("heroic-iii"));
   });
 
-  it("makes only Reality 01 DZ-1..3 playable in this slice", () => {
-    const playable = DROP_ZONES.filter((row) => row.playable).map((row) => `${row.reality}/${row.dz}`);
-    expect(playable).toEqual(PLAYABLE_DZS.map((dz) => `1/${dz}`));
-    expect(isPlayableDropZone(1, 4)).toBe(false);
-    expect(isPlayableDropZone(2, 1)).toBe(false);
+  it("implements Realities 01 and 02, all ten rows each", () => {
+    const implemented = DROP_ZONES.filter((row) => row.implemented).map((row) => `${row.reality}/${row.dz}`);
+    expect(IMPLEMENTED_REALITIES).toEqual([1, 2]);
+    expect(implemented).toHaveLength(20);
+    for (const reality of IMPLEMENTED_REALITIES) {
+      for (let dz = 1; dz <= 10; dz++) expect(dropZoneOf(reality, dz)!.implemented).toBe(true);
+    }
+    expect(isImplementedDropZone(3, 1)).toBe(false);
+    expect(isImplementedDropZone(2, 10)).toBe(true);
   });
 
   it("repeats each Reality's DZ-6..10 row as the next Reality's DZ-1..5, as the chart prints it", () => {

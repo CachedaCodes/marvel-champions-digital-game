@@ -31,18 +31,18 @@ describe("the Reality × DZ data against the app's pools", () => {
     }
   });
 
-  it("gives every printed modular set an Endeavor tier for the playable encounters", () => {
-    const playable = DROP_ZONES.filter((row) => row.playable);
+  it("gives every printed modular set an Endeavor tier for the implemented encounters", () => {
+    const implemented = DROP_ZONES.filter((row) => row.implemented);
     const printed = new Set(
-      playable.flatMap((row) => row.scenarioIds.flatMap((id) => ENCOUNTER_MODULAR_SETS[id] ?? [])),
+      implemented.flatMap((row) => row.scenarioIds.flatMap((id) => ENCOUNTER_MODULAR_SETS[id] ?? [])),
     );
     expect([...printed].filter((id) => modularTierOf(id) === null)).toEqual([]);
   });
 
-  it("names every encounter of the first playable slice", () => {
-    const playable = DROP_ZONES.filter((row) => row.playable);
-    expect(playable.map((row) => `${row.reality}/${row.dz}`)).toEqual(["1/1", "1/2", "1/3"]);
-    for (const row of playable) {
+  it("names every encounter of the implemented Realities", () => {
+    const implemented = DROP_ZONES.filter((row) => row.implemented);
+    expect(implemented).toHaveLength(20);
+    for (const row of implemented) {
       for (const id of row.scenarioIds) {
         expect(scenarios.has(id), `${row.reality}/DZ-${row.dz}: ${id}`).toBe(true);
       }

@@ -20,6 +20,7 @@ import {
   launchCheck,
   modularTierOf,
   playableHeroesOf,
+  realityOpenFor,
   rewardModularSetsOf,
   type AgentId,
   type DropZoneRecord,
@@ -181,13 +182,15 @@ export function modularSetNameOf(setId: string): string {
   return POOL_ENCOUNTER_SETS.find((set) => (set.id as string) === setId)?.name ?? setId;
 }
 
-/** One DZ tile. A cleared DZ says so: its next Attempt is a repeat play with the modular sets as the choice. */
+/** One DZ tile. A cleared DZ says so; a closed Reality says which one must be finished first. */
 function cellOf(
   row: DropZoneRecord,
   open: EndeavorMapScreenState["openDz"],
   run: EndeavorRun | null,
 ): EndeavorRealityMapModel["cells"][number] {
   const cleared = run !== null && isRepeatPlay(run, row.reality, row.dz);
+  const realityOpen = run !== null && realityOpenFor(run, row.reality as RealityNumber);
+  const playable = row.implemented && realityOpen;
   return {
     reality: row.reality,
     dz: row.dz,
@@ -197,8 +200,12 @@ function cellOf(
     difficultyKind: row.difficulty,
     xp: t("endeavor.map.xp", { xp: row.xp }),
     reward: dzRewardLabelOf(row),
-    playable: row.playable,
-    lockedLabel: row.playable ? null : t("endeavor.map.locked"),
+    playable,
+    lockedLabel: playable
+      ? null
+      : row.implemented
+        ? t("endeavor.map.finishReality", { reality: String(row.reality - 1).padStart(2, "0") })
+        : t("endeavor.map.notInBuild"),
     clearedLabel: cleared ? t("endeavor.map.cleared") : null,
     selected: open?.reality === row.reality && open.dz === row.dz,
   };

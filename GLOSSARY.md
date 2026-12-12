@@ -24,6 +24,11 @@ _Avoid_: act, chapter, world
 A numbered slot in a **Reality** naming its encounters, difficulty, XP award and Loot Tiers.
 _Avoid_: node, level
 
+**Open Reality**:
+A **Reality** whose **Drop Zones** the **Run** may play. Reality 01 is open from **Suit-Up**; a later Reality opens once
+both **Agents** have recruited a hero there (printed p. 7). A Reality the build does not implement is never open.
+_Avoid_: unlocked, available
+
 **Encounter**:
 One play of a **Drop Zone**'s scenario by both **Agents**, from launch to the **Settlement**.
 _Avoid_: mission, game; a **Scenario** is the box's villain package the Encounter is built from

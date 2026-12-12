@@ -99,6 +99,20 @@ function withRecruit(
   };
 }
 
+/** A run whose two Agents have both recruited a hero into Reality 02's Tier C, which opens that Reality. */
+function withRealityTwo(run: EndeavorRun): EndeavorRun {
+  const taken = new Set(run.agents.map((agent) => String(agent.identityCardId)));
+  const heroes = ROSTER.filter((hero) => !taken.has(String(hero.id))).slice(0, 2);
+  const write = (agent: EndeavorRun["agents"][number], hero: EndeavorRun["agents"][number]["identityCardId"]) => ({
+    ...agent,
+    heroDocument: { ...agent.heroDocument, 2: { ...agent.heroDocument[2], C: { recruit: hero } } },
+  });
+  return {
+    ...run,
+    agents: [write(run.agents[0], heroes[0]!.id), write(run.agents[1], heroes[1]!.id)],
+  };
+}
+
 /** A run whose record holds a settled win at this Reality × DZ: the next Attempt there is a repeat play. */
 function clearedRun(run: EndeavorRun, reality: number, dz: number): EndeavorRun {
   return {
@@ -235,12 +249,45 @@ describe("the Reality map screen", () => {
     expect((h.loaded as EndeavorRun).activeAttempt).toBeNull();
   });
 
-  it("does not open a DZ this build cannot launch", async () => {
+  it("does not open a Reality this run has not unlocked, and opens all of Reality 01", async () => {
     const { model, press } = open();
     await flush();
-    press({ type: "open-dz", reality: 1, dz: 4 });
+    // Implemented but closed: no hero recruited there yet.
+    press({ type: "open-dz", reality: 2, dz: 1 });
     await flush();
     expect(model().dialog).toBeNull();
+    // Not implemented at all.
+    press({ type: "open-dz", reality: 3, dz: 1 });
+    await flush();
+    expect(model().dialog).toBeNull();
+    // Reality 01 is open whole, not only DZ-1..3.
+    press({ type: "open-dz", reality: 1, dz: 4 });
+    await flush();
+    expect(model().dialog?.heading).toBe("Reality 01 · DZ-4");
+  });
+
+  it("opens Reality 02 once both Agents have a hero there, and launches its first encounter", async () => {
+    const run = withRealityTwo(aRun());
+    h.loaded = deepFreeze(run);
+    const { model, press } = open();
+    await flush();
+    press({ type: "open-dz", reality: 2, dz: 1 });
+    await flush();
+    const dialog = model().dialog!;
+    expect(dialog.heading).toBe("Reality 02 · DZ-1");
+    expect(dialog.launch.enabled).toBe(true);
+
+    press({ type: "launch" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.activeAttempt).toMatchObject({ reality: 2, dz: 1, scenarioId: "risky-business" });
+    expect(saved.history.at(-1)).toMatchObject({
+      detail: {
+        heroCardIds: [run.agents[0].heroDocument[2].C.recruit, run.agents[1].heroDocument[2].C.recruit],
+      },
+    });
+    expect(h.starts).toHaveLength(1);
   });
 
   it("launches a repeat play with only the sets the player kept, and never with none", async () => {

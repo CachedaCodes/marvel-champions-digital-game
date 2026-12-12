@@ -3552,7 +3552,7 @@ export const en = {
   "endeavor.map.title": "Reality map",
   "endeavor.map.back": "◂ Endeavor",
   "endeavor.map.intro":
-    "Every Reality and Drop Zone of the campaign. Only the highlighted Drop Zones can be played in this build.",
+    "Every Reality and Drop Zone of the campaign. Highlighted Drop Zones can be played; a later Reality opens once both Agents have recruited a hero there.",
   "endeavor.map.realityLine": "{name} · {earth}",
   "endeavor.map.dz": "DZ-{dz}",
   "endeavor.map.xp": "{xp} XP",
@@ -3560,7 +3560,8 @@ export const en = {
   "endeavor.map.tier.B": "Tier-B heroes",
   "endeavor.map.tier.A": "Tier-A heroes",
   "endeavor.map.tier.S": "Tier-S heroes",
-  "endeavor.map.locked": "Locked",
+  "endeavor.map.notInBuild": "Not in this build",
+  "endeavor.map.finishReality": "Finish Reality {reality}",
   "endeavor.map.cleared": "Cleared",
   "endeavor.map.rewardLine": "{xp} XP · {loot}",
   "endeavor.map.dialogHeading": "Reality {reality} · DZ-{dz}",

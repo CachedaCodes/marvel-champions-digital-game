@@ -78,8 +78,24 @@ function clearedRun(run: EndeavorRun, reality: number, dz: number): EndeavorRun 
   };
 }
 
+/** A run whose two Agents have both recruited a hero into Reality 02's Tier C, which opens that Reality. */
+function withRealityTwo(run: EndeavorRun): EndeavorRun {
+  const taken = new Set(run.agents.map((agent) => String(agent.identityCardId)));
+  const heroes = tierCHeroesOf()
+    .filter((hero) => !taken.has(String(hero.id)))
+    .slice(0, 2);
+  const write = (agent: EndeavorRun["agents"][number], hero: string): EndeavorRun["agents"][number] => ({
+    ...agent,
+    heroDocument: { ...agent.heroDocument, 2: { ...agent.heroDocument[2], C: { recruit: cardId(hero) } } },
+  });
+  return {
+    ...run,
+    agents: [write(run.agents[0], String(heroes[0]!.id)), write(run.agents[1], String(heroes[1]!.id))],
+  };
+}
+
 describe("the Reality map", () => {
-  it("draws all six Realities and ten Drop Zones, with only Reality 01 DZ-1..3 playable", () => {
+  it("draws all six Realities and ten Drop Zones; Reality 01 is open and Reality 02 waits for a hero", () => {
     const state = mapStateFor();
     state.run = aRun();
     state.loading = false;
@@ -87,18 +103,9 @@ describe("the Reality map", () => {
     expect(model.realities).toHaveLength(6);
     for (const reality of model.realities) expect(reality.cells).toHaveLength(10);
     expect(model.realities[0]!.label).toBe("Reality 01 · Earth-616");
-    expect(model.realities[0]!.cells.map((cell) => cell.playable)).toEqual([
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-    ]);
+    // All of Reality 01 is open from Suit-Up; Reality 02 and later are not.
+    expect(model.realities[0]!.cells.map((cell) => cell.playable)).toEqual(Array<boolean>(10).fill(true));
+    expect(model.realities[1]!.cells.map((cell) => cell.playable)).toEqual(Array<boolean>(10).fill(false));
     expect(model.realities[0]!.cells[0]).toMatchObject({
       reality: 1,
       dz: 1,
@@ -109,10 +116,36 @@ describe("the Reality map", () => {
       reward: "200 XP · L-2 · L-1 · L-1",
       selected: false,
     });
-    expect(model.realities[0]!.cells[3]!.lockedLabel).toBe("Locked");
+    expect(model.realities[0]!.cells[3]!.lockedLabel).toBeNull();
+    // Implemented but not open says which Reality to finish; not implemented says so.
+    expect(model.realities[1]!.cells[0]!.lockedLabel).toBe("Finish Reality 01");
+    expect(model.realities[2]!.cells[0]!.lockedLabel).toBe("Not in this build");
     expect(model.tiers.map((tier) => `${tier.tier}:${tier.span}`)).toEqual(["C:3", "B:2", "A:3", "S:2"]);
     // The columns each band holds, for the phone's own tab.
     expect(model.tiers.map((tier) => tier.dzs.join(","))).toEqual(["1,2,3", "4,5", "6,7,8", "9,10"]);
+  });
+
+  it("opens Reality 02 once both Agents have recruited a hero there, and seats them", () => {
+    const run = withRealityTwo(aRun());
+    const state = mapStateFor();
+    state.run = run;
+    state.loading = false;
+    let model = mapPageModelOf({ frame, state, glyph: null });
+    expect(model.realities[1]!.cells.every((cell) => cell.playable)).toBe(true);
+    // Reality 03 still waits for its own heroes.
+    expect(model.realities[2]!.cells.every((cell) => !cell.playable)).toBe(true);
+
+    state.openDz = { reality: 2, dz: 1 };
+    state.encounterId = "risky-business";
+    state.rewardSetIds = defaultRewardSetIdsOf("risky-business");
+    state.heroIds = defaultHeroIdsOf(run, 2);
+    model = mapPageModelOf({ frame, state, glyph: null });
+    const dialog = model.dialog!;
+    expect(dialog.heading).toBe("Reality 02 · DZ-1");
+    expect(dialog.agents.map((agent) => agent.options.map((option) => option.cardId))).toEqual(
+      run.agents.map((agent) => [String(agent.heroDocument[2].C.recruit)]),
+    );
+    expect(dialog.launch.enabled).toBe(true);
   });
 
   it("opens a DZ with its first encounter and its printed modular sets", () => {

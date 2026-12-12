@@ -48,7 +48,7 @@ import { settledEvents, withEvent } from "./events.js";
 import type { EndeavorProblem, LaunchProblemCode } from "./problems.js";
 import { withRoll } from "./rolls.js";
 import { deckOf, validateRunDeck } from "./deck.js";
-import { heroNameOf, playableHeroesOf } from "./influence.js";
+import { heroNameOf, playableHeroesOf, realityOpenFor } from "./influence.js";
 
 /** The mode's campaign id: the run is a campaign of its own, not one of the eleven printed boxes. */
 export const ENDEAVOR_CAMPAIGN_ID = campaignId("endeavor");
@@ -315,10 +315,17 @@ export function launchCheck(
 ): LaunchCheck {
   const row = dropZoneOf(choice.reality, choice.dz);
   if (!row) return refuse("unknown_drop_zone", `Reality ${choice.reality} has no DZ-${choice.dz}.`);
-  if (!row.playable) {
+  if (!row.implemented) {
     return refuse(
       "drop_zone_not_playable",
-      `${row.reality === 1 ? `DZ-${row.dz}` : `Reality ${row.reality} DZ-${row.dz}`} is not playable in this slice.`,
+      `${row.reality === 1 ? `DZ-${row.dz}` : `Reality ${row.reality} DZ-${row.dz}`} is not part of this build.`,
+    );
+  }
+  // A later Reality is closed until the pair moves on together: both Agents must have recruited a hero there (p. 7).
+  if (!realityOpenFor(run, row.reality as RealityNumber)) {
+    return refuse(
+      "reality_locked",
+      `Reality ${String(row.reality).padStart(2, "0")} is locked: both Agents must recruit a hero there first.`,
     );
   }
   if (!isEncounterOf(row, choice.scenarioId)) {

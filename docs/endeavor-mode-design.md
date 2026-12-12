@@ -371,6 +371,9 @@ commit, and the Aftermath screen the victory returns to.
 **Landed by ticket 07 (2026-12-09):** the loss row and the SHIELD Tech lifecycle, minion and modular drops, the
 side-scheme house rule, the void outcome, the debrief gate and undo. A loss pays the loss row, the in-play rewards and a
 Tech card; a concession is a void.
+**Landed by ticket 15 (2026-12-12):** Reality 01 is playable whole (DZ-1..10), and Reality 02 opens once both Agents have
+recruited a hero there, which follows finishing Reality 01. A row is `implemented` by the build; whether a run may play it
+is `realityOpenFor`. Realities 03–06 stay in the data as unimplemented.
 
 **M5 — Recruit.**
 Influence slots marked on DZ completion, seeded influence draw, candidate pool, recruit at tier completion,
@@ -383,8 +386,9 @@ the next cell of the same Reality, the unchosen return once both Agents have rec
 shows both documents and the Candidate Pool. Seating a recruited hero's deck and the Influence Deck Reset stay
 out of this slice.
 
-**After the slice**, in this order: sell; R&D; learn an Aspect; the remaining five Realities; clearance
-tracks (with Life Model Decoy); achievements; Mastery units and loadout; Trade.
+**After the slice**, in this order: sell; R&D; learn an Aspect; opening Realities 01–02; clearance tracks (with Life
+Model Decoy); achievements; Mastery units and loadout; Trade. (Selling, learning and Realities 01–02 have landed;
+clearance and the rest are still ahead. Heroic mode is out of scope.)
 
 ---
 
