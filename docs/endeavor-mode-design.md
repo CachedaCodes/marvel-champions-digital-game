@@ -436,10 +436,11 @@ Each of these is settled by the transcription in §7 or needs a decision when it
 Deck size, Aspect gating and SHIELD Tech were settled by ticket 02 (2026-12-08) and live in the spec's
 "Rules settled by ticket 02" section; §5.2 and §5.6 follow them.
 
-1. **Heroic variants.** The mode's Heroic differs from the official one (only the first player takes extra
-   encounter cards; Heroic II/III escalate differently). The engine implements the official rule; either the
-   variant is expressed as a `scenarioRuleSpec`, or the slice ships the official Heroic and documents the
-   deviation. Reality 01 is all Standard, so this does not bite before Reality 04.
+1. **Heroic variants — resolved 2026-12-12 (owner).** Heroic mode is **not implemented**: neither the mode's own
+   variant (only the first player takes the extra cards; Heroic II/III escalate differently) nor the engine's official
+   Heroic as a stand-in. A Reality therefore opens only its Standard, Standard II, Expert and Expert II rows; rows printed
+   Heroic I–III (Reality 04 DZ-6..10, all of Reality 05 and Reality 06) stay unplayable. Reopen only if Heroic is wanted
+   later.
 2. **Mastery loadout.** Mastery Units are capacity, not currency, and Mastery cards are GMW Market cards with
    a `unitCost` — confirm the Market cards' `unitCost` is the unit cost the mode means.
 3. **Trading between two Agents on one device.** Presumably a simple swap screen; needs no netcode.
