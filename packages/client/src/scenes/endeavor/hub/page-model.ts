@@ -34,8 +34,8 @@ import { encounterArtOf, outcomeArtOf } from "../../../view/endeavor-art.js";
 import { encounterNameOf } from "../../../view/endeavor-map-model.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
-  assetsLabelOf,
   currentAgentLabelOf,
+  ownedAssetsLabelOf,
   shopBuyLabelOf,
   shopBuyerLabelOf,
   shopCostLabelOf,
@@ -124,7 +124,7 @@ function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgent
     // Clearance has no rank in the record yet, so its tile arrives with the clearance milestone, not as a made-up zero.
     resources: [
       { id: "xp", text: xpLabelOf(agent.xp) },
-      { id: "assets", text: assetsLabelOf(agent.deckAssets.length + agent.generalAssets.length) },
+      { id: "assets", text: ownedAssetsLabelOf(agent) },
     ],
     openDeck: t("endeavor.hub.agentDeck", { agent: currentAgentLabelOf(agent.id) }),
   };

@@ -226,6 +226,10 @@ describe("mc-endeavor-hub-page", () => {
       "XP 0",
       "Assets 30",
     ]);
+    // The plate is one button: its accessible name carries the strip's words, or a screen reader hears only the deck.
+    expect(findAll(el, ".agent")[0]?.getAttribute("aria-label")).toBe(
+      "Agent 1: Black Widow. XP 0, Assets 25. Open the deck",
+    );
 
     const seen: EndeavorHubEvent[] = [];
     heard(el, seen);

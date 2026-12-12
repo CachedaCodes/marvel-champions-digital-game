@@ -3,7 +3,7 @@
  * Helicarrier's tier, cost and state words. The run record is the authority for all of it; nothing here decides a rule.
  */
 import type { DeckContents } from "@mc/content";
-import type { AgentId, ShopSpace, ShopTier } from "@mc/endeavor";
+import type { AgentId, EndeavorAgent, ShopSpace, ShopTier } from "@mc/endeavor";
 import { t } from "../i18n/translate.js";
 import { formatCount } from "./number-format.js";
 
@@ -24,12 +24,12 @@ export function deckSizeLabelOf(size: number): string {
 
 /** "XP 0". */
 export function xpLabelOf(xp: number): string {
-  return t("endeavor.hub.xp", { xp });
+  return t("endeavor.hub.xp", { xp: formatCount(xp) });
 }
 
 /** "Assets 25": every Asset an Agent owns, in the deck and in General Assets together. */
-export function assetsLabelOf(count: number): string {
-  return t("endeavor.hub.assets", { count: formatCount(count) });
+export function ownedAssetsLabelOf(agent: Pick<EndeavorAgent, "deckAssets" | "generalAssets">): string {
+  return t("endeavor.hub.assets", { count: formatCount(agent.deckAssets.length + agent.generalAssets.length) });
 }
 
 /** "Tier B": a shop space's Card Tier as the rulebook names it. */

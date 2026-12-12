@@ -113,11 +113,14 @@ export class McEndeavorHubPage extends LitElement {
   };
 
   #agent(agent: EndeavorHubPageModel["agents"][number]) {
+    // The plate is one button, so its accessible name carries the strip's words too: an aria-label would otherwise
+    // replace them and a screen reader would hear neither the XP nor the Assets.
+    const resources = agent.resources.map((tile) => tile.text).join(", ");
     return html`<mc-press-card
       class="agent"
       data-stop=${`decks:${agent.agent}`}
       .action=${{ kind: "decks", agent: agent.agent } satisfies AgentAction}
-      aria-label=${`${agent.title}: ${agent.heroName}. ${agent.openDeck}`}
+      aria-label=${`${agent.title}: ${agent.heroName}${resources ? `. ${resources}` : ""}. ${agent.openDeck}`}
     >
       <div class="agent-body">
         <div class="facts">

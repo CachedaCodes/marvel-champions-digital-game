@@ -22,15 +22,16 @@ this ticket takes the last one.
 | What does the strip show today?   | run record                   | XP (the spendable balance) and Assets (owned copies). Clearance has no field in the record yet (ticket 16 notes it joins `AssetSource` later), so its tile arrives with the clearance milestone, as a third entry in `resources`. |
 | What counts as an Agent's Assets? | `run/types.ts` (Glossary)    | Every owned Asset: `deckAssets` plus `generalAssets`. Counting only General Assets would call a fresh Suit-Up Agent asset-less while its package sits in the deck.                                                                |
 | Which kit?                        | ticket 09, point 6           | `mc-stat-tiles` with the flat `tiles` list (boxed counts, wrapping by CSS), the kit ticket 09 named. The plate's facts column sets a smaller `--mc-stat-tile-min` so two tiles fit a phone.                                       |
-| Where do the words come from?     | `view/endeavor-hub-model.ts` | `xpLabelOf` (existing) and a new `assetsLabelOf`, both i18n words in plain data; the view only draws them.                                                                                                                        |
+| Where do the words come from?     | `view/endeavor-hub-model.ts` | `xpLabelOf` (existing) and a new `ownedAssetsLabelOf`, both i18n words in plain data; the view only draws them.                                                                                                                   |
 
 ## What landed
 
 - The Agent plate's one line of text (`"XP 0"` on amber) is gone. Each plate now ends with a resource strip: `mc-stat-tiles`
   boxed counts for the XP balance and the Assets owned, through the shared kit ticket 09 named.
 - The model carries the strip as data: `EndeavorAgentCardModel.resources` replaces `xp`, as `StatTile`s built in
-  `agentCardOf` from `xpLabelOf` and the new `assetsLabelOf`. "Assets" counts `deckAssets + generalAssets`, so a fresh
-  Suit-Up Agent reads `Assets 25`, not zero.
+  `agentCardOf` from `xpLabelOf` and `ownedAssetsLabelOf` (both thousands-formatted, so the strip reads alike). "Assets"
+  counts `deckAssets + generalAssets`, so a fresh Suit-Up Agent reads `Assets 25`, not zero. The plate's accessible name
+  carries the tiles' words too, since an `aria-label` on the press card would otherwise replace them.
 - Clearance is not drawn: the record holds no clearance rank yet, and a dash or zero would state a rule the build has not
   made. The clearance milestone adds its tile as a third entry in `resources`; no view change will be needed.
 - Presentation only: the plate still opens that Agent's deck, no rule, roll, schema or colour changed (the tiles take the
