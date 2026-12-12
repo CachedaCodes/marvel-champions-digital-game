@@ -3479,6 +3479,7 @@ export const en = {
   "endeavor.hero.tier.A": "Tier A",
   "endeavor.hero.tier.S": "Tier S",
   "endeavor.hero.cellTarget": "Next: {tier}",
+  "endeavor.hero.cellOutOfScope": "Next cell not in this build",
   "endeavor.hero.noNextCell": "No next cell",
   "endeavor.hero.candidatesHeading": "Shared Candidate Pool",
   "endeavor.hero.candidatesEmpty": "No hero has been revealed yet.",

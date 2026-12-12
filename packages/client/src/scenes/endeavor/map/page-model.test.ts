@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it } from "vitest";
 import { cardId } from "@mc/content";
-import { suitUp, tierCHeroesOf, type EndeavorRun } from "@mc/endeavor";
+import { suitUp, tierCHeroesOf, type EndeavorRun, type RealityNumber } from "@mc/endeavor";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
 import {
   defaultHeroIdsOf,
@@ -79,7 +79,7 @@ function clearedRun(run: EndeavorRun, reality: number, dz: number): EndeavorRun 
 }
 
 /** A run whose two Agents have both recruited a hero into `reality`'s Tier C, which opens that Reality. */
-function withHeroIn(run: EndeavorRun, reality: number): EndeavorRun {
+function withHeroIn(run: EndeavorRun, reality: RealityNumber): EndeavorRun {
   const taken = new Set(run.agents.map((agent) => String(agent.identityCardId)));
   const heroes = tierCHeroesOf()
     .filter((hero) => !taken.has(String(hero.id)))
@@ -88,7 +88,7 @@ function withHeroIn(run: EndeavorRun, reality: number): EndeavorRun {
     ...agent,
     heroDocument: {
       ...agent.heroDocument,
-      [reality]: { ...agent.heroDocument[reality as 1], C: { recruit: cardId(hero) } },
+      [reality]: { ...agent.heroDocument[reality], C: { recruit: cardId(hero) } },
     },
   });
   return {

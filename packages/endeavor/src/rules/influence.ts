@@ -15,6 +15,7 @@ import type { CardPool } from "@mc/engine";
 import {
   IMPLEMENTED_REALITIES,
   INFLUENCE_LOOT_TIER,
+  dropZoneOf,
   influenceTierOf,
   isImplementedTier,
   nextInfluenceCellOf,
@@ -196,6 +197,10 @@ export function awardForWin(
   // so it earns no award rather than failing the whole settlement.
   const target = nextInfluenceCellOf(win.reality, slot.tier);
   if (target === null) return { ok: true, value: null };
+  // A cell this build does not run is the same case one step earlier (Reality 04's Tier A prints only Heroic rows): the
+  // box is still marked, but the reveal would land where no run can recruit, and asking its deck could refuse a
+  // settlement the run has already won.
+  if (!isImplementedTier(target.reality, target.tier)) return { ok: true, value: null };
   const deck = run.shared.influenceDeck.byTier[target.tier];
   const hasCandidate = run.shared.candidates.some((candidate) => candidate.tier === target.tier);
   let options: readonly InfluenceChoice[];
@@ -436,6 +441,15 @@ export function realityOpenFor(run: EndeavorRun, reality: RealityNumber): boolea
   if (!IMPLEMENTED_REALITIES.includes(reality)) return false;
   if (reality === 1) return true;
   return run.agents.every((agent) => playableHeroesOf(run, agent.id, reality).length > 0);
+}
+
+/**
+ * Whether this run may play a Reality × DZ: the build implements the row **and** its Reality is open to the run. The map
+ * tile and the screen's open action read this one rule; `launchCheck` splits it in two only to say which of the two failed.
+ */
+export function dropZonePlayableFor(run: EndeavorRun, reality: RealityNumber, dz: number): boolean {
+  const row = dropZoneOf(reality, dz);
+  return row !== undefined && row.implemented && realityOpenFor(run, reality);
 }
 
 /** The Reality a hero is locked to, or null when neither Agent has recruited it. */

@@ -65,6 +65,18 @@ describe("the H.E.R.O. page", () => {
     expect(model.recruit).toBeNull();
   });
 
+  it("does not promise a next cell the build cannot run", () => {
+    const model = heroPageModelOf({ frame, state: state(aRun()), leases, glyph: null });
+    const cell = (reality: number, tier: "C" | "B" | "A" | "S") =>
+      model.realities[reality - 1]!.cells.find((candidate) => candidate.tier === tier)!;
+    expect(cell(3, "S").target).toBe("Next: Tier C");
+    expect(cell(4, "C").target).toBe("Next: Tier B");
+    // Reality 04's Tier B completes into Tier A, which prints only Heroic rows.
+    expect(cell(4, "B").target).toBe("Next cell not in this build");
+    expect(cell(4, "S").target).toBe("Next cell not in this build");
+    expect(cell(5, "C").target).toBe("Next cell not in this build");
+  });
+
   it("shows the same marks to Agent 2 and its own starting hero", () => {
     const run = withWin(aRun(), 1);
     const model = heroPageModelOf({

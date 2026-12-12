@@ -176,6 +176,7 @@ export {
   candidateLabelOf,
   cellComplete,
   drawInfluence,
+  dropZonePlayableFor,
   emptyHeroDocument,
   heroCellOf,
   heroNameOf,

@@ -4,7 +4,7 @@
  * the attempt and starts the ordinary game. A locked DZ opens nothing; a conflicted save reloads and starts nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EndeavorRun } from "@mc/endeavor";
+import type { EndeavorRun, RealityNumber } from "@mc/endeavor";
 import type { EndeavorMapPageModel } from "../../../views/endeavor/mc-endeavor-map-page/mc-endeavor-map-page.types.js";
 
 const h = vi.hoisted(() => ({
@@ -100,14 +100,14 @@ function withRecruit(
 }
 
 /** A run whose two Agents have both recruited a hero into `reality`'s Tier C, which opens that Reality. */
-function withHeroIn(run: EndeavorRun, reality: number): EndeavorRun {
+function withHeroIn(run: EndeavorRun, reality: RealityNumber): EndeavorRun {
   const taken = new Set(run.agents.map((agent) => String(agent.identityCardId)));
   const heroes = ROSTER.filter((hero) => !taken.has(String(hero.id))).slice(0, 2);
   const write = (agent: EndeavorRun["agents"][number], hero: EndeavorRun["agents"][number]["identityCardId"]) => ({
     ...agent,
     heroDocument: {
       ...agent.heroDocument,
-      [reality]: { ...agent.heroDocument[reality as 1], C: { recruit: hero } },
+      [reality]: { ...agent.heroDocument[reality], C: { recruit: hero } },
     },
   });
   return {

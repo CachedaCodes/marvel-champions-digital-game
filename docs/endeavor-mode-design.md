@@ -377,7 +377,8 @@ is `realityOpenFor`. Realities 03–06 stay in the data as unimplemented.
 **Landed by ticket 16 (2026-12-12):** the build now covers every Standard, Standard II, Expert and Expert II row: Reality
 03 whole and Reality 04 DZ-1..5. The rows are a per-DZ table (`IMPLEMENTED_DZS`), because Reality 04's other five rows are
 Heroic I; a H.E.R.O. tier counts as playable only when all three of its printed slots can be filled by an implemented row,
-so the campaign's next step stops at Reality 04 Tier B instead of asking for a Heroic cell.
+so the campaign's next step stops at Reality 04 Tier B instead of asking for a Heroic cell. That last win still marks its
+box but earns no award, because the reveal would target Reality 04's Heroic Tier A.
 
 **M5 — Recruit.**
 Influence slots marked on DZ completion, seeded influence draw, candidate pool, recruit at tier completion,

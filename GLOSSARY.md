@@ -33,6 +33,11 @@ A **Reality** whose **Drop Zones** the **Run** may play. Reality 01 is open from
 both **Agents** have recruited a hero there (printed p. 7). A Reality the build does not implement is never open.
 _Avoid_: unlocked, available
 
+**Heroic (variant)**:
+The rulebook's escalating difficulty rows (Heroic I–III). Out of scope in this build, so those rows are unimplemented and
+never open.
+_Avoid_: hard mode
+
 **Encounter**:
 One play of a **Drop Zone**'s scenario by both **Agents**, from launch to the **Settlement**.
 _Avoid_: mission, game; a **Scenario** is the box's villain package the Encounter is built from

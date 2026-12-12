@@ -9,6 +9,7 @@ import type { AgentId, EndeavorRun, InfluenceTier, RealityNumber } from "@mc/end
 import {
   INFLUENCE_TIERS,
   REALITY_NUMBERS,
+  isImplementedTier,
   lockedRealityOf,
   markedSlotsOf,
   nextInfluenceCellOf,
@@ -93,6 +94,8 @@ function cellOf(
   const seated = run.agents.find((candidate) => candidate.id === agent);
   const recruit = seated?.heroDocument[reality as 1]?.[tier]?.recruit ?? null;
   const target = nextInfluenceCellOf(reality as 1, tier);
+  // A target cell this build does not run is no promise: Reality 04's Tier A and S print only Heroic rows.
+  const targetInBuild = target !== null && isImplementedTier(target.reality, target.tier);
   return {
     tier,
     tierLabel: tierLabelOf(tier),
@@ -103,7 +106,9 @@ function cellOf(
     target:
       target === null
         ? t("endeavor.hero.noNextCell")
-        : t("endeavor.hero.cellTarget", { tier: tierLabelOf(target.tier) }),
+        : targetInBuild
+          ? t("endeavor.hero.cellTarget", { tier: tierLabelOf(target.tier) })
+          : t("endeavor.hero.cellOutOfScope"),
   };
 }
 

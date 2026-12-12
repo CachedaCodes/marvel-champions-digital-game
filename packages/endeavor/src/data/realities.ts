@@ -389,9 +389,9 @@ export function isImplementedDropZone(reality: number, dz: number): boolean {
 }
 
 /**
- * Whether this build implements every checkbox of a Reality × tier: each of the tier's three printed slots must be
- * fillable by an implemented DZ (Tier B's middle slot accepts `DZ 4` or `DZ 5`, Tier S's `DZ 9` or `DZ 10`). A tier that
- * fails this can never reach three boxes, so the campaign's next step never asks a run to play it.
+ * Whether this build runs a whole Reality × tier: each of its three printed boxes must be fillable by an implemented DZ
+ * (Tier B's middle box accepts `DZ 4` or `DZ 5`, Tier S's `DZ 9` or `DZ 10`). A tier that fails this has rows the run
+ * could never play, so the campaign's next step never asks for it.
  */
 export function isImplementedTier(reality: RealityNumber, tier: InfluenceTier): boolean {
   return INFLUENCE_SLOTS.filter((slot) => slot.tier === tier).every((slot) =>

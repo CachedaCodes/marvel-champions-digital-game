@@ -14,6 +14,7 @@ import {
   defaultHeroesOf,
   deployedAgentOf,
   dropZoneOf,
+  dropZonePlayableFor,
   heroTierOf,
   influenceTierOf,
   isHeroicDifficulty,
@@ -21,7 +22,6 @@ import {
   launchCheck,
   modularTierOf,
   playableHeroesOf,
-  realityOpenFor,
   rewardModularSetsOf,
   type AgentId,
   type DropZoneRecord,
@@ -191,7 +191,7 @@ function cellOf(
 ): EndeavorRealityMapModel["cells"][number] {
   const cleared = run !== null && isRepeatPlay(run, row.reality, row.dz);
   // An open Reality can still hold rows the build does not run (Reality 04's five Heroic DZs), so both gates apply.
-  const playable = run !== null && row.implemented && realityOpenFor(run, row.reality);
+  const playable = run !== null && dropZonePlayableFor(run, row.reality, row.dz);
   return {
     reality: row.reality,
     dz: row.dz,
@@ -211,7 +211,7 @@ function cellOf(
         : run === null
           ? null
           : t("endeavor.map.finishReality", { reality: String(row.reality - 1).padStart(2, "0") }),
-    clearedLabel: cleared ? t("endeavor.map.cleared") : null,
+    clearedLabel: cleared && playable ? t("endeavor.map.cleared") : null,
     selected: open?.reality === row.reality && open.dz === row.dz,
   };
 }

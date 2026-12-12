@@ -169,6 +169,24 @@ describe("the influence award", () => {
     expect(loot.value?.options).toEqual(["loot"]);
   });
 
+  it("marks a box whose next cell the build does not run, and awards nothing", () => {
+    // Reality 04's Tier B completes into Tier A, which prints only Heroic rows: the win marks the box, but there is
+    // nowhere to recruit, so no reveal (or Loot) is drawn and the settlement cannot fail on an unusable deck.
+    const run = withWins(baseRun(), [
+      [4, 4],
+      [4, 5],
+    ]);
+    const unusable: EndeavorRun = {
+      ...run,
+      shared: {
+        ...run.shared,
+        influenceDeck: { byTier: { ...run.shared.influenceDeck.byTier, A: [] } },
+      },
+    };
+    expect(slotForWin(unusable, { reality: 4, dz: 4 })).toEqual({ reality: 4, tier: "B", slot: 2 });
+    expect(awardForWin(unusable, { reality: 4, dz: 4, agent: "A1" })).toEqual({ ok: true, value: null });
+  });
+
   it("draws one weighted position, removes the hero, and logs the reveal's purpose", () => {
     const run = baseRun();
     const award: InfluenceAward = {
