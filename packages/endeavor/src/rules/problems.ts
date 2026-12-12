@@ -77,7 +77,8 @@ export type LaunchProblemCode =
   | "drop_zone_not_playable"
   /** The scenario is not one of the DZ's printed encounters. */
   | "unknown_encounter"
-  /** A modular set was named twice, or a reward set is not one of the sets in play. */
+  /** A modular set was named twice, a reward set is not one of the sets in play, a repeat brought none, or a set the
+   * encounter does not print. */
   | "modular_mismatch"
   /** A repeat play named more than two sets to bring (the rulebook's "up to 2 sets max"). */
   | "too_many_modular_sets"

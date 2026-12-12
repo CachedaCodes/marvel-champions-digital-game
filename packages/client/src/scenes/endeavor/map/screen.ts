@@ -25,6 +25,7 @@ import {
   mapPageModelOf,
   mapStateFor,
   modularSetIdsOf,
+  selectionRulesOf,
 } from "./page-model.js";
 import { sessionConfigOf } from "./session.js";
 
@@ -73,7 +74,7 @@ export function startEndeavorMapScreen(
     state.openDz = { reality, dz };
     state.encounterId = first;
     // A cleared DZ is a repeat: the selection is what comes into play, not only what pays.
-    state.rewardSetIds = defaultSetIdsOf(state, first);
+    state.rewardSetIds = defaultSetIdsOf(state);
     state.error = null;
     host.draw();
   };
@@ -85,7 +86,7 @@ export function startEndeavorMapScreen(
     const row = open === null ? undefined : dropZoneOf(open.reality, open.dz);
     if (!row || (!row.scenarioIds.includes(scenarioId) && !row.optionalScenarioIds.includes(scenarioId))) return;
     state.encounterId = scenarioId;
-    state.rewardSetIds = defaultSetIdsOf(state, scenarioId);
+    state.rewardSetIds = defaultSetIdsOf(state);
     state.error = null;
     host.draw();
   };
@@ -102,16 +103,15 @@ export function startEndeavorMapScreen(
     if (state.launching) return;
     const printed = modularSetIdsOf(state.encounterId);
     if (!printed.includes(setId)) return;
-    const repeat = isRepeatState(state);
-    if (repeat ? printed.length <= 1 : printed.length <= 2) return;
-    const minimum = repeat ? 1 : 2;
+    const { locked, min, max } = selectionRulesOf(printed.length, isRepeatState(state));
+    if (locked) return;
     const selected = state.rewardSetIds;
     if (selected.includes(setId)) {
-      if (selected.length <= minimum) return;
+      if (selected.length <= min) return;
       state.rewardSetIds = selected.filter((id) => id !== setId);
     } else {
       const next = [...selected, setId];
-      state.rewardSetIds = next.length > 2 ? next.slice(next.length - 2) : next;
+      state.rewardSetIds = next.length > max ? next.slice(next.length - max) : next;
     }
     host.draw();
   };

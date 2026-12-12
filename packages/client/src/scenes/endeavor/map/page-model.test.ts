@@ -192,14 +192,11 @@ describe("repeat plays", () => {
 
     const model = mapPageModelOf({ frame, state, glyph: null });
     const cell = model.realities[0]!.cells[1]!;
-    expect(cell.cleared).toBe(true);
     expect(cell.clearedLabel).toBe("Cleared");
     // An uncleared DZ says nothing.
-    expect(model.realities[0]!.cells[0]!.cleared).toBe(false);
     expect(model.realities[0]!.cells[0]!.clearedLabel).toBeNull();
 
     const dialog = model.dialog!;
-    expect(dialog.repeat).toBe(true);
     expect(dialog.repeatLabel).toBe("Repeat play");
     expect(dialog.modularHeading).toBe("Repeat play: modular sets");
     expect(dialog.modularHint).toBe(
@@ -216,7 +213,6 @@ describe("repeat plays", () => {
     state.encounterId = "crossbones";
     state.rewardSetIds = defaultRewardSetIdsOf("crossbones");
     const dialog = mapPageModelOf({ frame, state, glyph: null }).dialog!;
-    expect(dialog.repeat).toBe(false);
     expect(dialog.repeatLabel).toBeNull();
     expect(dialog.modularHeading).toBe("Modular sets");
     expect(dialog.modulars.map((option) => option.locked)).toEqual([false, false, false]);

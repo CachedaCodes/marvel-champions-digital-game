@@ -27,7 +27,6 @@ const cells = (reality: number) =>
       reward: "200 XP · L-2 · L-1 · L-1",
       playable,
       lockedLabel: playable ? null : "Locked",
-      cleared: false,
       clearedLabel: null,
       selected: false,
     };
@@ -35,7 +34,6 @@ const cells = (reality: number) =>
 
 const dialog = (over: Partial<EndeavorLaunchDialogModel> = {}): EndeavorLaunchDialogModel => ({
   heading: "Reality 01 · DZ-2",
-  repeat: false,
   repeatLabel: null,
   difficulty: "Standard",
   reward: "250 XP · L-2 · L-2 · L-1",
@@ -182,9 +180,7 @@ describe("mc-endeavor-map-page", () => {
   });
 
   it("marks a cleared Drop Zone on its tile", async () => {
-    const clearedCells = cells(1).map((cell) =>
-      cell.dz === 2 ? { ...cell, cleared: true, clearedLabel: "Cleared" } : cell,
-    );
+    const clearedCells = cells(1).map((cell) => (cell.dz === 2 ? { ...cell, clearedLabel: "Cleared" } : cell));
     const el = await mount("mc-endeavor-map-page", {
       model: model({ realities: [{ number: 1, label: "Reality 01 · Earth-616", cells: clearedCells }] }),
     });
@@ -196,7 +192,6 @@ describe("mc-endeavor-map-page", () => {
     const el = await mount("mc-endeavor-map-page", {
       model: model({
         dialog: dialog({
-          repeat: true,
           repeatLabel: "Repeat play",
           modularHeading: "Repeat play: modular sets",
           modularHint: "A repeat play brings one or two of these sets.",

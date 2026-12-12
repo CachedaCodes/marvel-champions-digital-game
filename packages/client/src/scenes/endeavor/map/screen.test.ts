@@ -237,7 +237,7 @@ describe("the Reality map screen", () => {
     await flush();
 
     let dialog = model().dialog!;
-    expect(dialog.repeat).toBe(true);
+    expect(dialog.repeatLabel).toBe("Repeat play");
     expect(dialog.modulars.filter((option) => option.rewardSet)).toHaveLength(2);
 
     // One press takes one set out; a second press on the last one leaves it, because a repeat brings at least one.
@@ -273,7 +273,7 @@ describe("the Reality map screen", () => {
     press({ type: "pick-encounter", scenarioId: "crossbones" });
     await flush();
     const dialog = model().dialog!;
-    expect(dialog.repeat).toBe(false);
+    expect(dialog.repeatLabel).toBeNull();
     const unselected = dialog.modulars.find((option) => !option.rewardSet)!;
     press({ type: "toggle-reward-set", setId: unselected.id });
     await flush();

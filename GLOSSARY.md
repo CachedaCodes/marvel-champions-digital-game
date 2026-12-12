@@ -32,8 +32,8 @@ _Avoid_: mission, game; a **Scenario** is the box's villain package the Encounte
 A numbered launch of an **Encounter**; a loss makes the next one a new Attempt of the same **Drop Zone**.
 
 **Repeat play**:
-An **Attempt** at a **Drop Zone** already completed; it may bring up to two of the encounter's printed modular
-sets, and only those pay.
+An **Attempt** at a **Drop Zone** already completed; it brings one or two of the encounter's printed modular sets, and
+each set brought pays its own reward.
 
 **Settlement**:
 What an **Encounter** pays both **Agents**, resolved and committed once in the **Aftermath**.

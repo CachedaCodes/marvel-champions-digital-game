@@ -58,7 +58,6 @@ export {
 export {
   MODULAR_SET_TIERS,
   MODULAR_TIER_REWARDS,
-  modularRewardFor,
   modularRewardOf,
   modularTierOf,
   rewardModularSetsOf,

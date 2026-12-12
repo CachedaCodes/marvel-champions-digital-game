@@ -9,7 +9,7 @@ modular sets instead of all of them, and the launch dialog lets the players choo
 
 - [x] The first Attempt at a Drop Zone still sends exactly the encounter's printed modular list (unchanged).
 - [x] After a win, the next Attempt is a **repeat play**: the dialog offers the encounter's printed sets, the player selects one or two, and the launch sends only those (rulebook v2.2 p. 6: _"After successfully completing the encounter, you may use your choice of modular sets on repeated plays, up to 2 sets max"_).
-- [x] A lost Attempt is not a repeat: the next one still sends the printed list, because the encounter has not been completed.
+- [x] A lost Attempt is not a repeat: a Drop Zone that has never been cleared keeps sending the printed list, because the encounter has not been completed.
 - [x] The launch dialog marks a completed Drop Zone, so the choice is informed.
 - [x] Which sets pay is the players' choice, at most two, defaulting to the two highest tiers; the settlement pays exactly those (`rewardModularSetsOf` stops deciding by tier).
 - [x] A refused launch is the package's own sentence: more than two sets, a set outside the printed list, or a first play with a partial list.
@@ -34,10 +34,12 @@ _Decided with the owner on 2026-12-10, from the rulebook's Modular Sets box (pri
   (a loss does not, and an undone settlement does not). `launchCheck` lets a repeat send one or two of the encounter's
   printed sets (`too_many_modular_sets` above two, `modular_mismatch` for none or one the encounter does not print),
   while a first play keeps the exact printed list. `rewardModularSetsOf` is documented as the dialog's **default** only,
-  and `modularRewardFor` now sums exactly the sets it is given instead of re-ranking them.
+  and the unused `modularRewardFor` — the one helper that used to re-rank a list by tier — is gone; the settlement
+  already pays `attempt.rewardModularSetIds` exactly.
 - The Reality map marks a cleared DZ on its tile (**Cleared**) and the launch dialog (**Repeat play**), and a repeat's
   modular heading and hint say that the list is the sets to bring, each paying its own reward. The selection doubles as
-  the reward list on a repeat, so a one-set repeat pays that one set.
+  the reward list on a repeat, so a one-set repeat pays that one set. One `selectionRulesOf` (floor, ceiling, locked) is
+  shared by the page model and the screen's toggle.
 - The map screen's toggle is mode-aware: a first play keeps the rolling window of two paying sets; a repeat brings one or
   two sets and never lets the player leave none.
 - **Schema stays 8**: `LaunchDetail` and `EndeavorAttempt` already carry both `modularSetIds` and `rewardModularSetIds`,

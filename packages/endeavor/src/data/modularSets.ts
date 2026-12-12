@@ -130,24 +130,3 @@ const rankOf = (setId: string): number => {
 export function rewardModularSetsOf(setIds: readonly string[]): readonly string[] {
   return [...setIds].sort((a, b) => rankOf(b) - rankOf(a)).slice(0, 2);
 }
-
-/**
- * The XP and Loot a list of modular sets adds: the sum of the reward rows of exactly the sets given, which must already be
- * the ones whose rewards count (the launch's chosen reward sets). A set outside the checklist contributes nothing.
- */
-export function modularRewardFor(setIds: readonly string[]): {
-  readonly xp: number;
-  readonly loot: readonly LootTier[];
-  readonly counted: readonly string[];
-} {
-  const counted = setIds.filter((id) => modularTierOf(id) !== null);
-  const rewards = counted
-    .map((id) => modularTierOf(id))
-    .filter((tier): tier is ModularTier => tier !== null)
-    .map((tier) => modularRewardOf(tier));
-  return {
-    xp: rewards.reduce((total, reward) => total + reward.xp, 0),
-    loot: rewards.map((reward) => reward.loot),
-    counted,
-  };
-}

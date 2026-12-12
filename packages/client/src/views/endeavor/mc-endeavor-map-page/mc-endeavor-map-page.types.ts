@@ -29,9 +29,7 @@ export interface EndeavorMapCellModel {
   readonly playable: boolean;
   /** Why it cannot be launched ("Not in this build"), or null when it can. */
   readonly lockedLabel: string | null;
-  /** The run already cleared this DZ: its next Attempt is a repeat play. */
-  readonly cleared: boolean;
-  /** "Cleared", or null while the DZ has not been won. */
+  /** "Cleared" when the run already won this DZ, or null: its next Attempt is a repeat play. */
   readonly clearedLabel: string | null;
   /** The dialog is open on this cell. */
   readonly selected: boolean;
@@ -64,25 +62,23 @@ export interface EndeavorEncounterOptionModel {
   readonly optional: boolean;
 }
 
-/** One modular set in play, with whether it is one of the two whose rewards count. */
+/** One modular set the encounter prints: whether it is chosen, and whether the row can be pressed. */
 export interface EndeavorModularOptionModel {
   readonly id: string;
   readonly name: string;
   /** "Tier M-2", or the no-reward line. */
   readonly tierLabel: string;
   readonly tier: string | null;
-  /** One of the reward sets; `selected` is what the page draws. */
+  /** Chosen: one of the reward sets on a first play, one of the sets brought on a repeat. `selected` is what the page draws. */
   readonly rewardSet: boolean;
-  /** Toggling it changes nothing when the encounter brings two sets or fewer. */
+  /** The row is information, not a control: a first play of two sets or fewer, or a repeat of a single-set encounter. */
   readonly locked: boolean;
 }
 
 /** The launch dialog's content. */
 export interface EndeavorLaunchDialogModel {
   readonly heading: string;
-  /** The DZ was cleared: this Attempt is a repeat play, so the modular list is the sets to bring. */
-  readonly repeat: boolean;
-  /** "Repeat play", or null on a first play. */
+  /** "Repeat play" when the DZ was cleared, or null on a first play. */
   readonly repeatLabel: string | null;
   readonly difficulty: string;
   readonly reward: string;
