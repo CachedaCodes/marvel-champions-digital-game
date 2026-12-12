@@ -76,7 +76,7 @@ export interface EndeavorModularOptionModel {
 }
 
 /** One hero an Agent may command in the dialog's Reality. */
-export interface EndeavorSeatOptionModel {
+export interface EndeavorDeployOptionModel {
   readonly cardId: string;
   readonly name: string;
   /** "Tier C", or null when the card has no tier. */
@@ -85,7 +85,7 @@ export interface EndeavorSeatOptionModel {
 }
 
 /** One Agent's Deploy row: the hero it commands and the heroes it recruited in this Reality. */
-export interface EndeavorSeatModel {
+export interface EndeavorDeployModel {
   readonly agent: AgentId;
   /** "Agent 1". */
   readonly label: string;
@@ -93,9 +93,9 @@ export interface EndeavorSeatModel {
   readonly tierLabel: string | null;
   /** "40 counted cards". */
   readonly deckLabel: string;
-  readonly options: readonly EndeavorSeatOptionModel[];
+  readonly options: readonly EndeavorDeployOptionModel[];
   /** One hero or none: the row is information, not a choice. */
-  readonly locked: boolean;
+  readonly fixed: boolean;
 }
 
 /** The launch dialog's content. */
@@ -109,7 +109,7 @@ export interface EndeavorLaunchDialogModel {
   readonly picture: PictureSource | null;
   readonly heroesHeading: string;
   readonly heroesHint: string;
-  readonly agents: readonly EndeavorSeatModel[];
+  readonly agents: readonly EndeavorDeployModel[];
   readonly encountersHeading: string;
   readonly encounters: readonly EndeavorEncounterOptionModel[];
   readonly optionalLabel: string;

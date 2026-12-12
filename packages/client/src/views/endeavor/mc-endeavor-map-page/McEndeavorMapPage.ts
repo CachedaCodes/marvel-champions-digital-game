@@ -8,6 +8,7 @@ import { EndeavorResponsive } from "../responsive.styles.js";
 import { McEndeavorMapPageStyles } from "./mc-endeavor-map-page.styles.js";
 import {
   ENDEAVOR_MAP_EVENT,
+  type EndeavorDeployModel,
   type EndeavorLaunchDialogModel,
   type EndeavorMapCellModel,
   type EndeavorMapEvent,
@@ -166,9 +167,9 @@ export class McEndeavorMapPage extends LitElement {
   }
 
   /** One Agent's Deploy row. One hero or none is information, not a choice. */
-  #agent(seat: EndeavorLaunchDialogModel["agents"][number]): TemplateResult {
-    if (seat.locked) {
-      return html`<div class="agent locked" data-agent=${seat.agent}>
+  #deployRow(seat: EndeavorDeployModel): TemplateResult {
+    if (seat.fixed) {
+      return html`<div class="agent fixed" data-agent=${seat.agent}>
         <span class="agent-label">${seat.label}</span>
         <span class="agent-hero">${seat.heroName}</span>
         ${seat.tierLabel ? html`<span class="agent-tier">${seat.tierLabel}</span>` : nothing}
@@ -240,7 +241,7 @@ export class McEndeavorMapPage extends LitElement {
       </p>
       <h3 class="dialog-heading">${dialog.heroesHeading}</h3>
       <p class="hero-hint">${dialog.heroesHint}</p>
-      <div class="agents">${dialog.agents.map((seat) => this.#agent(seat))}</div>
+      <div class="agents">${dialog.agents.map((seat) => this.#deployRow(seat))}</div>
       <h3 class="dialog-heading">${dialog.encountersHeading}</h3>
       <div class="encounters">
         ${repeat(

@@ -207,6 +207,8 @@ export type {
 export {
   ENDEAVOR_CAMPAIGN_ID,
   attemptNumberOf,
+  defaultHeroesOf,
+  deployedAgentOf,
   gameDifficultyOf,
   isRepeatPlay,
   launchCheck,
@@ -214,7 +216,6 @@ export {
   nodeIdOf,
   runForNode,
   seatOf,
-  seatedAgentOf,
   type EndeavorGameDifficulty,
   type EndeavorLaunchChoice,
   type EndeavorLaunchPlan,

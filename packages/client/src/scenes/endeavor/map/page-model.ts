@@ -11,6 +11,8 @@ import {
   ENCOUNTER_MODULAR_SETS,
   REALITIES,
   countedCardsOf,
+  defaultHeroesOf,
+  deployedAgentOf,
   dropZoneOf,
   heroTierOf,
   influenceTierOf,
@@ -19,7 +21,6 @@ import {
   modularTierOf,
   playableHeroesOf,
   rewardModularSetsOf,
-  seatedAgentOf,
   type AgentId,
   type DropZoneRecord,
   type EndeavorLaunchChoice,
@@ -47,7 +48,7 @@ import type {
   EndeavorLaunchDialogModel,
   EndeavorMapPageModel,
   EndeavorRealityMapModel,
-  EndeavorSeatModel,
+  EndeavorDeployModel,
   EndeavorTierBandModel,
 } from "../../../views/endeavor/mc-endeavor-map-page/mc-endeavor-map-page.types.js";
 import type { HintGlyph } from "@mc/ui";
@@ -148,32 +149,14 @@ export function defaultSetIdsOf(state: EndeavorMapScreenState): readonly string[
   return isRepeatState(state) ? defaultRepeatSetIdsOf(state.encounterId) : defaultRewardSetIdsOf(state.encounterId);
 }
 
-/** The hero an Agent last commanded at a Reality, read from the launch record that seated it. */
-function lastSeatOf(run: EndeavorRun, reality: number, agent: AgentId): string | null {
-  const launches = run.history.filter(
-    (event) => event.kind === "launch" && "reality" in event.detail && event.detail.reality === reality,
-  );
-  const last = launches.at(-1);
-  if (!last || !("heroCardIds" in last.detail)) return null;
-  const hero = last.detail.heroCardIds[agent === "A1" ? 0 : 1];
-  return hero === undefined ? null : String(hero);
-}
-
 /**
- * The heroes a newly opened DZ starts with, per Agent: the last hero that Agent commanded in this Reality, else its
- * current identity when it was recruited here, else the first hero it recruited here (ticket 14). Null when the Agent has
- * no hero in this Reality at all, which the launch refuses as `hero_not_seated`.
+ * The heroes a newly opened DZ starts with, per Agent: the package's own default for that Reality (the last hero the
+ * Agent commanded there, else its current identity when eligible, else its first recruit there), as strings for the
+ * dialog's local state (ticket 14). Null when the Agent has no hero in this Reality, which launch refuses.
  */
 export function defaultHeroIdsOf(run: EndeavorRun, reality: number): Record<AgentId, string | null> {
-  const defaultOf = (agent: AgentId): string | null => {
-    const roster = playableHeroesOf(run, agent, reality as RealityNumber);
-    const last = lastSeatOf(run, reality, agent);
-    if (last !== null && roster.some((hero) => String(hero) === last)) return last;
-    const current = run.agents.find((seated) => seated.id === agent)?.identityCardId;
-    if (current !== undefined && roster.some((hero) => String(hero) === String(current))) return String(current);
-    return roster[0] === undefined ? null : String(roster[0]);
-  };
-  return { A1: defaultOf("A1"), A2: defaultOf("A2") };
+  const [first, second] = defaultHeroesOf(run, reality);
+  return { A1: first === null ? null : String(first), A2: second === null ? null : String(second) };
 }
 
 /** The choice the package's launch rules judge, out of what the dialog holds. */
@@ -233,7 +216,7 @@ function realitiesOf(
 }
 
 /** A hero's display name from the app's own card pool, never blank. */
-function heroNameOf(identityCardId: string): string {
+function heroDisplayNameOf(identityCardId: string): string {
   const card = currentCardsById().get(String(identityCardId));
   return card ? cardDisplayName(card) : String(identityCardId);
 }
@@ -245,28 +228,29 @@ function heroTierLabelOf(identityCardId: string): string | null {
 }
 
 /**
- * One Agent's Deploy row: the hero they command and every hero they recruited in this Reality. The deck label is the
- * counted size the chosen hero would play with, which is what makes a 16-card identity set at the 50-card ceiling visible
- * before Launch refuses it.
+ * One Agent's Deploy row: the hero it commands and every hero it recruited in this Reality. The deck label is the counted
+ * size the chosen hero would play with, which is what makes a 16-card identity set at the 50-card ceiling visible before
+ * Launch refuses it.
  */
-function seatOfAgent(run: EndeavorRun, agent: AgentId, reality: number, heroId: string | null): EndeavorSeatModel {
-  const seated = run.agents.find((candidate) => candidate.id === agent);
+function deployRowOf(run: EndeavorRun, agent: AgentId, reality: number, heroId: string | null): EndeavorDeployModel {
+  const current = run.agents.find((candidate) => candidate.id === agent);
   const roster = playableHeroesOf(run, agent, reality as RealityNumber);
   const chosen = heroId !== null && roster.some((hero) => String(hero) === heroId) ? heroId : null;
-  const deck = seated === undefined || chosen === null ? seated?.deck : seatedAgentOf(seated, chosen as CardId).deck;
+  const deck =
+    current === undefined || chosen === null ? current?.deck : deployedAgentOf(current, chosen as CardId).deck;
   return {
     agent,
     label: currentAgentLabelOf(agent),
-    heroName: chosen === null ? t("endeavor.map.noHero") : heroNameOf(chosen),
+    heroName: chosen === null ? t("endeavor.map.noHero") : heroDisplayNameOf(chosen),
     tierLabel: chosen === null ? null : heroTierLabelOf(chosen),
     deckLabel: deck === undefined ? "" : t("endeavor.map.heroDeck", { count: countedCardsOf(deck) }),
     options: roster.map((hero) => ({
       cardId: String(hero),
-      name: heroNameOf(String(hero)),
+      name: heroDisplayNameOf(String(hero)),
       tierLabel: heroTierLabelOf(String(hero)),
       selected: String(hero) === chosen,
     })),
-    locked: roster.length <= 1,
+    fixed: roster.length <= 1,
   };
 }
 
@@ -299,7 +283,7 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
     heroesHeading: t("endeavor.map.heroesHeading"),
     heroesHint: t("endeavor.map.heroesHint"),
     // The Deploy step: each Agent names the hero commanding this Reality (ticket 14).
-    agents: run.agents.map((agent) => seatOfAgent(run, agent.id, open.reality, state.heroIds[agent.id])),
+    agents: run.agents.map((agent) => deployRowOf(run, agent.id, open.reality, state.heroIds[agent.id])),
     encountersHeading: t("endeavor.map.encounters"),
     encounters: [...row.scenarioIds, ...row.optionalScenarioIds].map((id) => ({
       id,

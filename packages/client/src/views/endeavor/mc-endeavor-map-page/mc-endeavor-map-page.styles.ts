@@ -244,14 +244,8 @@ export const McEndeavorMapPageStyles = css`
     text-transform: uppercase;
     opacity: 0.6;
   }
-  .modular-hint {
-    margin: 0 0 6px;
-    font-weight: 700;
-    font-size: var(--mc-small-9);
-    line-height: 1.4;
-    opacity: 0.7;
-  }
-  /* The Deploy step: one row per Agent, with the hero each commands and the deck that hero would play. */
+  /* The Deploy step's hint and the modular hint are the same small paragraph. */
+  .modular-hint,
   .hero-hint {
     margin: 0 0 6px;
     font-weight: 700;
@@ -259,6 +253,7 @@ export const McEndeavorMapPageStyles = css`
     line-height: 1.4;
     opacity: 0.7;
   }
+  /* One row per Agent, with the hero each commands and the deck that hero would play. */
   .agents {
     display: grid;
     gap: 6px;
@@ -316,21 +311,6 @@ export const McEndeavorMapPageStyles = css`
   .agent-option {
     --press-card-pad: 6px;
   }
-  .agent-option-name {
-    display: block;
-    font-weight: 800;
-    font-size: var(--mc-small-10);
-    line-height: 1.2;
-  }
-  .agent-option-tier {
-    display: block;
-    margin-top: 1px;
-    font-weight: 700;
-    font-size: var(--mc-small-8);
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
-    opacity: 0.6;
-  }
   .encounters,
   .modulars {
     display: grid;
@@ -342,14 +322,16 @@ export const McEndeavorMapPageStyles = css`
     --press-card-pad: 8px;
   }
   .encounter-name,
-  .modular-name {
+  .modular-name,
+  .agent-option-name {
     display: block;
     font-weight: 800;
     font-size: var(--mc-small-10);
     line-height: 1.25;
   }
   .optional,
-  .modular-tier {
+  .modular-tier,
+  .agent-option-tier {
     display: block;
     margin-top: 2px;
     font-weight: 700;

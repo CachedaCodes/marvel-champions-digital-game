@@ -20,31 +20,33 @@ and the launch refuses a seat whose deck would be illegal.
 
 ## Plan
 
-| Question                                  | Source                                    | Decision                                                                                                                                                                                                                       |
-| ----------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| May an Agent use more than one hero?      | Endeavor rulebook v2.2, H.E.R.O. document | Yes: after recruiting Nebula, _"Agent #1 may now use either Nebula or She-Hulk"_ (p. 7). A recruited hero is not a replacement forced by the recruit.                                                                          |
-| Which heroes may be seated?               | same, "Additional rules"                  | Only the heroes written in that Agent's document for the DZ's Reality (p. 8). The starting hero is in R-01/Tier C, so R-01 always has one.                                                                                     |
-| What is a seat's deck?                    | Suit-Up (p. 3) + the run's deck rules     | The chosen hero's identity set at its printed quantities, plus the Agent's own starter package and the owned Assets kept in the deck. The stored deck is rebuilt from the same `deckAssets`, so nothing is lost or duplicated. |
-| What happens to owned Assets on a switch? | owner decision, 2026-12-12                | They stay owned. Assets in the deck stay in the deck; General Assets stay outside it. A seat that no longer fits 40–50 is refused, not silently trimmed.                                                                       |
-| Where is the choice made?                 | owner decision, 2026-12-12                | In the launch dialog, per Agent, for the open DZ's Reality. The launch is still the screen's only write; choosing a hero changes local state only.                                                                             |
-| How does the dialog default?              | owner decision, 2026-12-12                | The last launch at that Reality names the default seat (its `heroCardIds`); otherwise the Agent's current hero when it is eligible; otherwise the first eligible hero.                                                         |
-| What if the rebuilt deck is illegal?      | the run's existing deck rule              | `launchCheck` refuses with `deck_illegal`, worded for the Agent. A 16-card identity set on a 50-card deck is the case that makes it reachable; the player unequips an Asset first.                                             |
-| Does a seat need its own history event?   | owner decision, 2026-12-12                | No: the launch event is the decision, and its detail carries both heroes. Seating outside a launch does not exist.                                                                                                             |
-| Where is the state kept?                  | —                                         | Record schema 7 → 8 for `LaunchDetail.heroCardIds`; mode version stays `"3"`. The agents' active identities and decks are ordinary run state, rewritten by the launch.                                                         |
+| Question                                  | Source                                    | Decision                                                                                                                                                                                                                                                              |
+| ----------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| May an Agent use more than one hero?      | Endeavor rulebook v2.2, H.E.R.O. document | Yes: after recruiting Nebula, _"Agent #1 may now use either Nebula or She-Hulk"_ (p. 7). A recruited hero is not a replacement forced by the recruit.                                                                                                                 |
+| Which heroes may be seated?               | same, "Additional rules"                  | Only the heroes written in that Agent's document for the DZ's Reality (p. 8). The starting hero is in R-01/Tier C, so R-01 always has one.                                                                                                                            |
+| What is a seat's deck?                    | Suit-Up (p. 3) + the run's deck rules     | The chosen hero's identity set at its printed quantities, plus the Agent's own starter package and the owned Assets kept in the deck. The stored deck is rebuilt from the same `deckAssets`, so nothing is lost or duplicated.                                        |
+| What happens to owned Assets on a switch? | owner decision, 2026-12-12                | They stay owned. Assets in the deck stay in the deck; General Assets stay outside it. A seat that no longer fits 40–50 is refused, not silently trimmed.                                                                                                              |
+| Where is the choice made?                 | owner decision, 2026-12-12                | In the launch dialog, per Agent, for the open DZ's Reality. The launch is still the screen's only write; choosing a hero changes local state only.                                                                                                                    |
+| How does the dialog default?              | owner decision, 2026-12-12                | `defaultHeroesOf(run, reality)` answers for both the dialog and a launch that names no heroes: the last launch at that Reality names the default seat (its `heroCardIds`); otherwise the Agent's current hero when it is eligible; otherwise the first eligible hero. |
+| What if the rebuilt deck is illegal?      | the run's existing deck rule              | `launchCheck` refuses with `deck_illegal`, worded for the Agent. A 16-card identity set on a 50-card deck is the case that makes it reachable; the player unequips an Asset first.                                                                                    |
+| Does a seat need its own history event?   | owner decision, 2026-12-12                | No: the launch event is the decision, and its detail carries both heroes. Seating outside a launch does not exist.                                                                                                                                                    |
+| Where is the state kept?                  | —                                         | Record schema 7 → 8 for `LaunchDetail.heroCardIds`; mode version stays `"3"`. The agents' active identities and decks are ordinary run state, rewritten by the launch.                                                                                                |
 
 ## What landed
 
-- `@mc/endeavor`: `EndeavorLaunchChoice.heroCardIds` names the hero each Agent commands; omitted, it defaults to the
-  Agent's current identity. `launchCheck` refuses a seat whose hero is not in `playableHeroesOf(run, agent, reality)`
-  (`hero_locked`) or whose hero is null (`hero_not_seated`), then judges the rebuilt deck at both the run and engine
-  levels (`deck_illegal`). `seatedAgentOf` swaps the identity and rebuilds the deck from the same owned Assets.
-- The launch seats the named heroes on the run, records `heroCardIds` in the `launch` event, names them in its result
-  line, and builds both game seats from the seated Agents.
+- `@mc/endeavor`: `EndeavorLaunchChoice.heroCardIds` names the hero each Agent commands; omitted, it is the same
+  `defaultHeroesOf(run, reality)` the dialog starts with (the last hero that Agent commanded there, else its current
+  identity when it was recruited there, else its first recruit there), so a programmatic launch and the screen cannot
+  disagree. `launchCheck` refuses a seat whose hero is not in `playableHeroesOf(run, agent, reality)` (`hero_locked`),
+  the same hero for both Agents (`hero_locked`), or no hero (`hero_not_seated`), then judges the rebuilt deck at both the
+  run and engine levels (`deck_illegal`). `deployedAgentOf` swaps the identity and rebuilds the deck from the same owned
+  Assets.
+- The launch deploys the named heroes on the run, records `heroCardIds` in the `launch` event, names them in its result
+  line, and builds both game seats from the deployed Agents.
 - The map's launch dialog has a **Heroes** section: one row per Agent with the hero it commands, the counted size that
   hero would play, and every hero it recruited in the DZ's Reality. Choosing another hero is local state; Launch remains
-  the screen's only write. The section defaults to the last launch at that Reality, then the current identity, then the
-  first eligible hero.
+  the screen's only write. The row is `fixed` (information, not a control) when the Reality gives that Agent one hero.
 - Schema 7 → 8 for `LaunchDetail.heroCardIds`; mode version stays `"3"`.
-- Tests: the package (default seat, identity-set swap with the package kept, the three refusals including the 50 → 51
-  case), the map page model (the Deploy rows, the default seat, the choice's heroes) and the map screen (seat, then
-  launch with the new identity). Not run, per the owner's rule.
+- Tests: the package (default seat per Reality, identity-set swap with the package kept, the four refusals including the
+  50 → 51 case), the map page model (the Deploy rows, the default seat, the choice's heroes) and the map screen (deploy,
+  then launch with the new identity). Not run, per the owner's rule.

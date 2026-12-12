@@ -9,6 +9,7 @@ import { deckOf, equipAsset, countedCardsOf } from "./deck.js";
 import { withUndoEvent } from "./events.js";
 import {
   attemptNumberOf,
+  defaultHeroesOf,
   gameDifficultyOf,
   isRepeatPlay,
   launchCheck,
@@ -577,6 +578,24 @@ describe("seating a recruited hero", () => {
     });
   });
 
+  it("defaults each Agent to the hero it last commanded at that Reality", () => {
+    const run = aRun();
+    expect(defaultHeroesOf(run, 1)).toEqual(currentHeroesOf(run));
+
+    const recruit = ROSTER[2]!.id;
+    const recruited = withRecruit(run, "B", recruit);
+    const launched = launchEncounter(
+      recruited,
+      { ...choiceFor(1, "rhino"), heroCardIds: [recruit, recruited.agents[1].identityCardId] },
+      NOW,
+    );
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    expect(defaultHeroesOf(launched.run, 1)).toEqual([recruit, launched.run.agents[1].identityCardId]);
+    // The default is per Reality: nothing was deployed anywhere else.
+    expect(defaultHeroesOf(launched.run, 2)).toEqual([null, null]);
+  });
+
   it("refuses a hero not recruited in the Reality, and an empty seat", () => {
     const run = aRun();
     const stranger = ROSTER.find(
@@ -591,6 +610,13 @@ describe("seating a recruited hero", () => {
     expect(
       launchCheck(run, { ...choiceFor(1, "rhino"), heroCardIds: [null, run.agents[1].identityCardId] }),
     ).toMatchObject({ ok: false, problems: [{ code: "hero_not_seated" }] });
+    // A hero cannot command both Agents.
+    expect(
+      launchCheck(run, {
+        ...choiceFor(1, "rhino"),
+        heroCardIds: [run.agents[0].identityCardId, run.agents[0].identityCardId],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "hero_locked" }] });
   });
 
   it("refuses a seat whose rebuilt deck would leave the 40-50 range", () => {

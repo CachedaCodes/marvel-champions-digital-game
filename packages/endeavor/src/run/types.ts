@@ -40,6 +40,9 @@ export const ENDEAVOR_MODE_VERSION = "3";
 /** Which of the two Agents a value belongs to. */
 export type AgentId = "A1" | "A2";
 
+/** The index an Agent's value occupies in a two-entry tuple: Agent 1 is 0, Agent 2 is 1. */
+export const seatIndexOf = (agent: AgentId): 0 | 1 => (agent === "A1" ? 0 : 1);
+
 /**
  * Where an Agent's copy of a card came from. A pool Asset names the bucket it was taken from; a package card was dealt
  * with the starter package, so no bucket ever held it and it must never be returned to one. A looted card came out of a

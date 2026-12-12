@@ -291,10 +291,10 @@ describe("deploying a hero", () => {
     expect(first!.options.map((option) => option.cardId)).toEqual([String(run.agents[0].identityCardId), recruit]);
     expect(first!.options.find((option) => option.selected)!.cardId).toBe(String(run.agents[0].identityCardId));
     expect(first!.deckLabel).toBe("40 counted cards");
-    expect(first!.locked).toBe(false);
+    expect(first!.fixed).toBe(false);
     // Agent 2 has one hero here, so its row is information.
     expect(second!.options.map((option) => option.cardId)).toEqual([String(run.agents[1].identityCardId)]);
-    expect(second!.locked).toBe(true);
+    expect(second!.fixed).toBe(true);
   });
 
   it("defaults to the hero the Agent last commanded at that Reality", () => {

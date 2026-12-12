@@ -48,3 +48,8 @@ _Decided with the owner on 2026-12-10, from the rulebook's Modular Sets box (pri
 - Tests: the package (`isRepeatPlay` across fresh/win/loss/undo/DZ, one- and two-set repeats, the three refusals, a
   no-modular encounter, and the recorded lists), the map page model (cleared cells, the repeat dialog, first-play vs
   repeat choices) and the map screen (a repeat launch that keeps one set, a first play that still sends all three).
+
+## Comments
+
+- 2026-12-12 (ticket 14): corrected this ticket's schema references from 8/9 to 7/8. The record schema was 7 when these
+  changes landed; ticket 14's launch `heroCardIds` is what takes it to 8.
