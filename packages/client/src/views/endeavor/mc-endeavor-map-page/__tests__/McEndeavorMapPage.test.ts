@@ -38,6 +38,28 @@ const dialog = (over: Partial<EndeavorLaunchDialogModel> = {}): EndeavorLaunchDi
   difficulty: "Standard",
   reward: "250 XP · L-2 · L-2 · L-1",
   picture: { src: "/art/scenarios/rhino/villain.jpg" },
+  heroesHeading: "Heroes",
+  heroesHint: "Each Agent names the hero commanding this Reality.",
+  agents: [
+    {
+      agent: "A1",
+      label: "Agent 1",
+      heroName: "She-Hulk",
+      tierLabel: "Tier C",
+      deckLabel: "40 counted cards",
+      options: [{ cardId: "25001a", name: "She-Hulk", tierLabel: "Tier C", selected: true }],
+      locked: true,
+    },
+    {
+      agent: "A2",
+      label: "Agent 2",
+      heroName: "Hulk",
+      tierLabel: "Tier C",
+      deckLabel: "40 counted cards",
+      options: [{ cardId: "01050a", name: "Hulk", tierLabel: "Tier C", selected: true }],
+      locked: true,
+    },
+  ],
   encountersHeading: "Encounter",
   encounters: [
     { id: "absorbing-man", name: "Absorbing Man", selected: true, optional: false },
@@ -220,6 +242,54 @@ describe("mc-endeavor-map-page", () => {
     expect(words).toContain("Repeat play");
     expect(words).toContain("Repeat play: modular sets");
     expect(words).toContain("A repeat play brings one or two of these sets.");
+  });
+
+  it("shows each Agent's Deploy row and presses another hero to seat it", async () => {
+    const el = await mount("mc-endeavor-map-page", {
+      model: model({
+        dialog: dialog({
+          agents: [
+            {
+              agent: "A1",
+              label: "Agent 1",
+              heroName: "Black Widow",
+              tierLabel: "Tier C",
+              deckLabel: "40 counted cards",
+              options: [
+                { cardId: "08001a", name: "Black Widow", tierLabel: "Tier C", selected: true },
+                { cardId: "04001a", name: "Hawkeye", tierLabel: "Tier C", selected: false },
+              ],
+              locked: false,
+            },
+            {
+              agent: "A2",
+              label: "Agent 2",
+              heroName: "Groot",
+              tierLabel: "Tier C",
+              deckLabel: "40 counted cards",
+              options: [{ cardId: "16001a", name: "Groot", tierLabel: "Tier C", selected: true }],
+              locked: true,
+            },
+          ],
+        }),
+      }),
+    });
+    const words = wordsOf(el);
+    expect(words).toContain("Heroes");
+    expect(words).toContain("Agent 1");
+    expect(words).toContain("Black Widow");
+    expect(words).toContain("Hawkeye");
+    expect(words).toContain("40 counted cards");
+    const stops = stopsOf(el).sort();
+    expect(stops).toContain("agent:A1:08001a");
+    expect(stops).toContain("agent:A1:04001a");
+    // One hero is information: Agent 2's row is not a stop.
+    expect(stops).not.toContain("agent:A2:16001a");
+
+    const seen: EndeavorMapEvent[] = [];
+    el.addEventListener(ENDEAVOR_MAP_EVENT, (event) => seen.push((event as CustomEvent<EndeavorMapEvent>).detail));
+    findAll(el, "[data-stop='agent:A1:04001a']")[0]!.click();
+    expect(seen).toEqual([{ type: "seat-hero", agent: "A1", cardId: "04001a" }]);
   });
 
   it("holds Launch when the model says why", async () => {

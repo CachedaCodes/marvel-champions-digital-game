@@ -214,6 +214,7 @@ export {
   nodeIdOf,
   runForNode,
   seatOf,
+  seatedAgentOf,
   type EndeavorGameDifficulty,
   type EndeavorLaunchChoice,
   type EndeavorLaunchPlan,

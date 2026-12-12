@@ -84,6 +84,10 @@ export type LaunchProblemCode =
   | "too_many_modular_sets"
   /** More than two sets were named as reward sets (the rulebook's "up to 2 sets max"). */
   | "too_many_reward_sets"
+  /** No hero was named for an Agent, or that Agent has none recruited in the Drop Zone's Reality. */
+  | "hero_not_seated"
+  /** The named hero is not one this Agent recruited in the Drop Zone's Reality (Hero Lock). */
+  | "hero_locked"
   /** A settlement draft exists: the run must settle its Aftermath before another Encounter can launch. */
   | "settlement_pending"
   /** The Helicarrier owes a debrief (the shop reset): it must be performed before another Encounter can launch. */

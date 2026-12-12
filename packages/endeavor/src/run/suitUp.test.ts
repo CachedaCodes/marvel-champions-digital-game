@@ -119,7 +119,7 @@ describe("Suit-Up", () => {
     expect(shared.rng).toEqual({ value: 7, draws: 0 });
     expect(shared.rolls).toEqual([]);
     expect(shared.shawarma).toBe(SHAWARMA_SUPPLY);
-    expect(result.run.schemaVersion).toBe(7);
+    expect(result.run.schemaVersion).toBe(8);
     expect(result.run.modeVersion).toBe("3");
     expect(result.run.history).toEqual([]);
     expect(result.run.activeAttempt).toBeNull();

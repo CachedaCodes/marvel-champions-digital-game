@@ -7,7 +7,7 @@
  * (`saveRun`), and only then does the ordinary host start the game (`store.start`), which is the same path every other
  * screen uses. A refused or conflicted write starts nothing.
  */
-import { dropZoneOf, launchCheck, launchEncounter } from "@mc/endeavor";
+import { dropZoneOf, launchCheck, launchEncounter, type AgentId } from "@mc/endeavor";
 import { appSession } from "../../../session.js";
 import { endeavorService } from "../../../endeavor/endeavor-service.js";
 import { t } from "../../../i18n/translate.js";
@@ -19,6 +19,7 @@ import type { CampaignRouteStart, CampaignScreenView } from "../../campaign/shar
 import { SCENES } from "../../keys.js";
 import type { EndeavorMapData } from "../routes.js";
 import {
+  defaultHeroIdsOf,
   defaultSetIdsOf,
   isRepeatState,
   launchChoiceOf,
@@ -65,7 +66,7 @@ export function startEndeavorMapScreen(
     host.draw();
   };
 
-  /** Opens a playable DZ with its first printed encounter and its default selection (the two highest reward sets). */
+  /** Opens a playable DZ with its first printed encounter, its default selection and its Deploy defaults. */
   const openDz = (reality: number, dz: number): void => {
     if (state.launching) return;
     const row = dropZoneOf(reality, dz);
@@ -75,6 +76,8 @@ export function startEndeavorMapScreen(
     state.encounterId = first;
     // A cleared DZ is a repeat: the selection is what comes into play, not only what pays.
     state.rewardSetIds = defaultSetIdsOf(state);
+    // Seating is per Reality: the dialog starts with the hero each Agent last commanded here (ticket 14).
+    state.heroIds = state.run === null ? { A1: null, A2: null } : defaultHeroIdsOf(state.run, reality);
     state.error = null;
     host.draw();
   };
@@ -121,6 +124,7 @@ export function startEndeavorMapScreen(
     state.openDz = null;
     state.encounterId = null;
     state.rewardSetIds = [];
+    state.heroIds = { A1: null, A2: null };
     state.error = null;
     host.draw();
   };
@@ -148,6 +152,7 @@ export function startEndeavorMapScreen(
       state.openDz = null;
       state.encounterId = null;
       state.rewardSetIds = [];
+      state.heroIds = { A1: null, A2: null };
       if (!host.alive) return;
       state.error = message;
       host.draw();
@@ -201,7 +206,16 @@ export function startEndeavorMapScreen(
     state.openDz = null;
     state.encounterId = null;
     state.rewardSetIds = [];
+    state.heroIds = { A1: null, A2: null };
     state.error = t("endeavor.map.launchFailed");
+    host.draw();
+  };
+
+  /** The Deploy choice: local state only; the launch is still the screen's one write. */
+  const seatHero = (agent: AgentId, cardId: string): void => {
+    if (state.launching) return;
+    state.heroIds = { ...state.heroIds, [agent]: cardId };
+    state.error = null;
     host.draw();
   };
 
@@ -216,6 +230,8 @@ export function startEndeavorMapScreen(
         return pickEncounter(detail.scenarioId);
       case "toggle-reward-set":
         return toggleRewardSet(detail.setId);
+      case "seat-hero":
+        return seatHero(detail.agent, detail.cardId);
       case "close":
         return close();
       case "launch":
@@ -235,7 +251,12 @@ export function startEndeavorMapScreen(
     arrange: (keys) => {
       if (state.openDz === null) return keys;
       return keys.filter(
-        (key) => key === "close-map" || key === "launch" || key.startsWith("encounter:") || key.startsWith("reward:"),
+        (key) =>
+          key === "close-map" ||
+          key === "launch" ||
+          key.startsWith("encounter:") ||
+          key.startsWith("reward:") ||
+          key.startsWith("agent:"),
       );
     },
     hoverBlocked: () => state.openDz !== null,

@@ -35,6 +35,14 @@ A numbered launch of an **Encounter**; a loss makes the next one a new Attempt o
 An **Attempt** at a **Drop Zone** already completed; it brings one or two of the encounter's printed modular sets, and
 each set brought pays its own reward.
 
+**Deploy**:
+The launch dialog's step where each Agent names the hero commanding the **Encounter**, among those it recruited in that
+Drop Zone's Reality. The named hero becomes the Agent's identity for the launch.
+
+**Seated hero**:
+The hero an Agent commands in an **Encounter**: its identity set, plus the Agent's own starter package and the Assets in
+the deck, form the deck that is played.
+
 **Settlement**:
 What an **Encounter** pays both **Agents**, resolved and committed once in the **Aftermath**.
 

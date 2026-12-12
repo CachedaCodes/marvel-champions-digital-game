@@ -30,12 +30,19 @@ import {
   type PlayModes,
 } from "@mc/content";
 import { nextUint32, validateDeck, type CampaignGameInput, type CampaignSeatInput, type CardPool } from "@mc/engine";
-import { ENCOUNTER_MODULAR_SETS, dropZoneOf, type DropZoneRecord, type EndeavorDifficulty } from "../data/realities.js";
+import {
+  ENCOUNTER_MODULAR_SETS,
+  dropZoneOf,
+  type DropZoneRecord,
+  type EndeavorDifficulty,
+  type RealityNumber,
+} from "../data/realities.js";
 import { ENDEAVOR_MODE_VERSION, type EndeavorAgent, type EndeavorAttempt, type EndeavorRun } from "../run/types.js";
 import { settledEvents, withEvent } from "./events.js";
 import type { EndeavorProblem, LaunchProblemCode } from "./problems.js";
 import { withRoll } from "./rolls.js";
-import { validateRunDeck } from "./deck.js";
+import { deckOf, validateRunDeck } from "./deck.js";
+import { heroNameOf, playableHeroesOf } from "./influence.js";
 
 /** The mode's campaign id: the run is a campaign of its own, not one of the eleven printed boxes. */
 export const ENDEAVOR_CAMPAIGN_ID = campaignId("endeavor");
@@ -56,6 +63,25 @@ export interface EndeavorLaunchChoice {
    * list, never a re-ranking of it.
    */
   readonly rewardModularSetIds: readonly string[];
+  /**
+   * The hero each Agent commands, in seat order (ticket 14). Only a hero recruited in the DZ's Reality may be seated
+   * (printed p. 8); null is refused as `hero_not_seated`. Omitted means each Agent's current identity, which is what a
+   * caller that does not choose a hero (a replay, a test) means.
+   */
+  readonly heroCardIds?: readonly [CardId | null, CardId | null];
+}
+
+/**
+ * One Agent as they would be seated under a chosen hero: the same owned Assets, that hero's identity set. The deck is
+ * rebuilt because the identity set is derived, never stored; nothing else about the Agent moves (ticket 14).
+ */
+export function seatedAgentOf(
+  agent: EndeavorAgent,
+  heroCardId: CardId,
+  pool: CardPool = PLAYABLE_CARDS,
+): EndeavorAgent {
+  const seated: EndeavorAgent = { ...agent, identityCardId: heroCardId };
+  return { ...seated, deck: deckOf(seated, pool) };
 }
 
 /** One Agent as a campaign seat: identity, expanded deck, and the off-Aspect copies the engine must grant. */
@@ -356,24 +382,41 @@ export function launchCheck(
     );
   }
 
+  const heroes = requestedHeroesOf(run, choice);
   for (const agent of run.agents) {
-    const atRunLevel = validateRunDeck(agent, pool);
+    // The hero named for this seat must be one this Agent recruited in the Drop Zone's Reality (printed p. 8).
+    const requested = heroes[agent.id === "A1" ? 0 : 1];
+    const roster = playableHeroesOf(run, agent.id, row.reality as RealityNumber);
+    const hero = requested === null ? undefined : roster.find((id) => String(id) === String(requested));
+    const label = agent.id === "A1" ? "Agent 1" : "Agent 2";
+    const realityLabel = `Reality ${String(row.reality).padStart(2, "0")}`;
+    if (!hero) {
+      return refuse(
+        requested === null ? "hero_not_seated" : "hero_locked",
+        requested === null
+          ? `${label} has no hero recruited in ${realityLabel} to command this Encounter.`
+          : `${label} cannot command ${heroNameOf(requested, pool)}: that hero is not recruited in ${realityLabel}.`,
+      );
+    }
+    // The seat is judged with the chosen hero's identity set, because that is the deck the game will be seated with.
+    const seated = seatedAgentOf(agent, hero, pool);
+    const atRunLevel = validateRunDeck(seated, pool);
     if (!atRunLevel.ok) {
       return {
         ok: false,
         problems: atRunLevel.problems.map((problem) => ({
           code: "deck_illegal",
-          message: `${agent.id === "A1" ? "Agent 1" : "Agent 2"}: ${problem.message}`,
+          message: `${label}: ${problem.message}`,
         })),
       };
     }
-    const atSeatLevel = engineDeckProblems(agent, seatOf(agent, pool), pool);
+    const atSeatLevel = engineDeckProblems(seated, seatOf(seated, pool), pool);
     if (atSeatLevel.length > 0) {
       return {
         ok: false,
         problems: atSeatLevel.map((message) => ({
           code: "deck_illegal",
-          message: `${agent.id === "A1" ? "Agent 1" : "Agent 2"}: ${message}`,
+          message: `${label}: ${message}`,
         })),
       };
     }
@@ -384,6 +427,11 @@ export function launchCheck(
 /** Whether a scenario is one the printed row offers (its ordinary list or its optional line). */
 function isEncounterOf(row: DropZoneRecord, scenarioId: string): boolean {
   return row.scenarioIds.includes(scenarioId) || row.optionalScenarioIds.includes(scenarioId);
+}
+
+/** The heroes the choice seats: its own names, or each Agent's current identity when the caller named none. */
+function requestedHeroesOf(run: EndeavorRun, choice: EndeavorLaunchChoice): readonly [CardId | null, CardId | null] {
+  return choice.heroCardIds ?? [run.agents[0].identityCardId, run.agents[1].identityCardId];
 }
 
 /**
@@ -403,8 +451,18 @@ export function launchEncounter(
   if (!row) throw new Error("unreachable: a checked launch has a printed row");
   const attempt = attemptNumberOf(run, row.reality, row.dz);
   const nodeId = nodeIdOf(run.id, row.reality, row.dz, attempt);
+  // The hero each Agent named commands this Encounter: the same owned Assets, that hero's identity set (ticket 14).
+  const [firstHero, secondHero] = requestedHeroesOf(run, choice);
+  if (firstHero === null || secondHero === null) {
+    throw new Error("unreachable: a checked launch seats a hero for both Agents");
+  }
+  const heroes = [firstHero, secondHero] as const;
+  const seatedAgents = [
+    seatedAgentOf(run.agents[0], heroes[0], pool),
+    seatedAgentOf(run.agents[1], heroes[1], pool),
+  ] as const;
   const [seed, rng] = nextUint32(run.shared.rng);
-  const seats = [seatOf(run.agents[0], pool), seatOf(run.agents[1], pool)] as const;
+  const seats = [seatOf(seatedAgents[0], pool), seatOf(seatedAgents[1], pool)] as const;
   const game = gameDifficultyOf(row.difficulty);
   const modes: PlayModes = { ...game.modes, campaign: { campaignId: ENDEAVOR_CAMPAIGN_ID } };
 
@@ -426,7 +484,7 @@ export function launchEncounter(
     nodeId,
     definitionVersion: ENDEAVOR_MODE_VERSION,
     modes,
-    log: logViewOf(run),
+    log: logViewOf({ ...run, agents: seatedAgents }),
     // No in-game campaign instruction in this slice: the SHIELD Tech grant arrives with ticket 07's loss handling.
     instructions: [],
     removedFromCampaign: [],
@@ -453,6 +511,8 @@ export function launchEncounter(
 
   const next: EndeavorRun = {
     ...run,
+    // The launch seats the named heroes, so the run's active identity and deck are the ones the game just played.
+    agents: seatedAgents,
     shared: {
       ...run.shared,
       rng,
@@ -466,7 +526,7 @@ export function launchEncounter(
       at,
       kind: "launch",
       agent: "shared",
-      result: `Launched ${choice.scenarioId} at ${nodeId}`,
+      result: `Launched ${choice.scenarioId} at ${nodeId} (${heroNameOf(heroes[0], pool)} & ${heroNameOf(heroes[1], pool)}).`,
       detail: {
         nodeId,
         reality: row.reality,
@@ -475,6 +535,7 @@ export function launchEncounter(
         scenarioId: choice.scenarioId,
         modularSetIds: attemptRecord.modularSetIds,
         rewardModularSetIds: attemptRecord.rewardModularSetIds,
+        heroCardIds: [heroes[0], heroes[1]],
         seed,
       },
     }),

@@ -1,11 +1,11 @@
 ﻿import { describe, expect, it } from "vitest";
-import { cardId, type CardId } from "@mc/content";
+import { PLAYABLE_CARDS, cardId, type CardId } from "@mc/content";
 import { ASSET_POOL_ENTRIES } from "../data/assetPool.js";
 import { ENCOUNTER_MODULAR_SETS } from "../data/realities.js";
 import { tierCHeroesOf } from "../data/heroTiers.js";
 import { suitUp } from "../run/suitUp.js";
 import type { EndeavorAgent, EndeavorRun } from "../run/types.js";
-import { deckOf, equipAsset } from "./deck.js";
+import { deckOf, equipAsset, countedCardsOf } from "./deck.js";
 import { withUndoEvent } from "./events.js";
 import {
   attemptNumberOf,
@@ -18,6 +18,7 @@ import {
   seatOf,
 } from "./launch.js";
 import { settleEncounter } from "./settlement.js";
+import { signatureCardsOf } from "./startingDeck.js";
 
 const ROSTER = tierCHeroesOf();
 const NOW = "2026-12-09T10:00:00.000Z";
@@ -101,6 +102,7 @@ function withSettlement(run: EndeavorRun, reality: number, dz: number, outcome: 
           scenarioId: "rhino",
           modularSetIds: ["bomb_scare"],
           rewardModularSetIds: ["bomb_scare"],
+          heroCardIds: [run.agents[0].identityCardId, run.agents[1].identityCardId],
           seed: 1,
         },
       },
@@ -497,5 +499,141 @@ describe("repeat plays", () => {
       kind: "launch",
       detail: { modularSetIds: chosen, rewardModularSetIds: chosen },
     });
+  });
+});
+
+/** A hero's identity set at its printed quantities, as a count. */
+const signatureCountOf = (identityCardId: CardId): number =>
+  signatureCardsOf(identityCardId).reduce((total, entry) => total + entry.quantity, 0);
+
+/** Writes a hero into one of A1's Reality 01 cells, as a completed recruit would. */
+function withRecruit(run: EndeavorRun, tier: "B" | "A" | "S", hero: CardId): EndeavorRun {
+  const agent = run.agents[0];
+  const heroDocument = {
+    ...agent.heroDocument,
+    1: { ...agent.heroDocument[1], [tier]: { recruit: hero } },
+  } as EndeavorAgent["heroDocument"];
+  return { ...run, agents: [{ ...agent, heroDocument }, run.agents[1]] };
+}
+
+/** The heroes a run currently commands, in seat order. */
+const currentHeroesOf = (run: EndeavorRun): readonly [CardId, CardId] => [
+  run.agents[0].identityCardId,
+  run.agents[1].identityCardId,
+];
+
+describe("seating a recruited hero", () => {
+  it("seats each Agent's current hero by default and records both with the launch", () => {
+    const run = aRun();
+    const launched = launchEncounter(run, choiceFor(1, "rhino"), NOW);
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    const heroes = currentHeroesOf(run);
+    expect(launched.plan.seats.map((seat) => seat.identityCardId)).toEqual([...heroes]);
+    expect(launched.run.agents.map((agent) => agent.identityCardId)).toEqual([...heroes]);
+    expect(launched.run.history.at(-1)).toMatchObject({
+      kind: "launch",
+      detail: { heroCardIds: heroes },
+    });
+  });
+
+  it("seats a hero recruited in the Reality, swapping the identity set and keeping the package", () => {
+    const run = aRun();
+    const hero = ROSTER.find(
+      (candidate) =>
+        !run.agents.some((agent) => String(agent.identityCardId) === String(candidate.id)) &&
+        signatureCountOf(candidate.id) === 15,
+    )!;
+    const recruited = withRecruit(run, "B", hero.id);
+    const launched = launchEncounter(
+      recruited,
+      { ...choiceFor(1, "rhino"), heroCardIds: [hero.id, recruited.agents[1].identityCardId] },
+      NOW,
+    );
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+
+    const before = run.agents[0];
+    const after = launched.run.agents[0];
+    expect(after.identityCardId).toBe(hero.id);
+    // The owned Assets do not move: the starter package is the same 25 cards, in the same order.
+    expect(after.deckAssets).toEqual(before.deckAssets);
+    expect(after.generalAssets).toEqual(before.generalAssets);
+
+    const quantityOf = (deck: EndeavorRun["agents"][number]["deck"], cardId_: CardId): number =>
+      deck.cards
+        .filter((line) => String(line.cardId) === String(cardId_))
+        .reduce((total, line) => total + line.quantity, 0);
+    for (const entry of signatureCardsOf(hero.id)) {
+      expect(quantityOf(after.deck, entry.cardId)).toBe(entry.quantity);
+    }
+    for (const entry of signatureCardsOf(before.identityCardId)) {
+      expect(quantityOf(after.deck, entry.cardId)).toBe(0);
+    }
+    expect(countedCardsOf(after.deck)).toBe(signatureCountOf(hero.id) + 25);
+    expect(launched.plan.seats[0]!.identityCardId).toBe(hero.id);
+    expect(launched.run.history.at(-1)).toMatchObject({
+      detail: { heroCardIds: [hero.id, recruited.agents[1].identityCardId] },
+    });
+  });
+
+  it("refuses a hero not recruited in the Reality, and an empty seat", () => {
+    const run = aRun();
+    const stranger = ROSTER.find(
+      (candidate) => !run.agents.some((agent) => String(agent.identityCardId) === String(candidate.id)),
+    )!;
+    expect(
+      launchCheck(run, {
+        ...choiceFor(1, "rhino"),
+        heroCardIds: [stranger.id, run.agents[1].identityCardId],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "hero_locked" }] });
+    expect(
+      launchCheck(run, { ...choiceFor(1, "rhino"), heroCardIds: [null, run.agents[1].identityCardId] }),
+    ).toMatchObject({ ok: false, problems: [{ code: "hero_not_seated" }] });
+  });
+
+  it("refuses a seat whose rebuilt deck would leave the 40-50 range", () => {
+    const valkyrie = ROSTER.find((candidate) => signatureCountOf(candidate.id) === 16);
+    if (!valkyrie) throw new Error("This build has no 16-card identity set to test the size refusal with.");
+    const run = aRun();
+    expect(signatureCountOf(run.agents[0].identityCardId)).toBe(15);
+
+    // Ten distinct Basic Assets take A1's deck from 40 to the 50-card ceiling, one legal move at a time.
+    const basics = PLAYABLE_CARDS.filter(
+      (card) =>
+        card.type !== "hero_identity" &&
+        "aspect" in card &&
+        card.aspect === "basic" &&
+        !("specificTo" in card) &&
+        !run.agents[0].deckAssets.some((asset) => String(asset.cardId) === String(card.id)),
+    )
+      .slice(0, 10)
+      .map((card) => card.id);
+    let atCeiling = run;
+    for (const id of basics) {
+      const asset = { cardId: id, cardTier: null, source: "package" as const };
+      const prepared: EndeavorRun = {
+        ...atCeiling,
+        agents: [
+          { ...atCeiling.agents[0], generalAssets: [...atCeiling.agents[0].generalAssets, asset] },
+          atCeiling.agents[1],
+        ],
+      };
+      const equipped = equipAsset(prepared, "A1", asset, NOW);
+      if (!equipped.ok) throw new Error(equipped.problems.map((problem) => problem.message).join(" "));
+      atCeiling = equipped.run;
+    }
+    expect(countedCardsOf(atCeiling.agents[0].deck)).toBe(50);
+
+    const recruited = withRecruit(atCeiling, "B", valkyrie.id);
+    expect(
+      launchCheck(recruited, {
+        ...choiceFor(1, "rhino"),
+        heroCardIds: [valkyrie.id, recruited.agents[1].identityCardId],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "deck_illegal" }] });
+    // The same deck stays legal under the 15-card hero it was built for.
+    expect(launchCheck(atCeiling, choiceFor(1, "rhino"))).toEqual({ ok: true });
   });
 });

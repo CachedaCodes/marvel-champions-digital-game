@@ -1,7 +1,9 @@
 ﻿import { describe, expect, it } from "vitest";
+import { cardId } from "@mc/content";
 import { suitUp, tierCHeroesOf, type EndeavorRun } from "@mc/endeavor";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
 import {
+  defaultHeroIdsOf,
   defaultRepeatSetIdsOf,
   defaultRewardSetIdsOf,
   isRepeatState,
@@ -36,6 +38,7 @@ function openState(reality = 1, dz = 1) {
   state.openDz = { reality, dz };
   state.encounterId = "rhino";
   state.rewardSetIds = defaultRewardSetIdsOf("rhino");
+  state.heroIds = defaultHeroIdsOf(state.run, reality);
   return state;
 }
 
@@ -245,5 +248,95 @@ describe("repeat plays", () => {
     const state = openState(1, 2);
     state.run = { ...aRun(), history: [] };
     expect(isRepeatState(state)).toBe(false);
+  });
+});
+
+/** Writes a hero into A1's Reality 01 document, as a completed recruit would. */
+function withRecruit(run: EndeavorRun, tier: "B" | "A" | "S", hero: string): EndeavorRun {
+  const agent = run.agents[0];
+  return {
+    ...run,
+    agents: [
+      {
+        ...agent,
+        heroDocument: {
+          ...agent.heroDocument,
+          1: { ...agent.heroDocument[1], [tier]: { recruit: cardId(hero) } },
+        },
+      },
+      run.agents[1],
+    ],
+  };
+}
+
+describe("deploying a hero", () => {
+  it("opens the dialog with each Agent's current hero and the heroes it recruited in the Reality", () => {
+    const roster = tierCHeroesOf();
+    const recruit = String(roster[2]!.id);
+    const run = withRecruit(aRun(), "B", recruit);
+    const state = mapStateFor();
+    state.run = run;
+    state.loading = false;
+    state.openDz = { reality: 1, dz: 1 };
+    state.encounterId = "rhino";
+    state.heroIds = defaultHeroIdsOf(run, 1);
+
+    const dialog = mapPageModelOf({ frame, state, glyph: null }).dialog!;
+    expect(dialog.heroesHeading).toBe("Heroes");
+    expect(dialog.heroesHint).toBe(
+      "Each Agent names the hero commanding this Reality. Only heroes recruited here can be seated.",
+    );
+    const [first, second] = dialog.agents;
+    expect(first!.label).toBe("Agent 1");
+    expect(first!.options.map((option) => option.cardId)).toEqual([String(run.agents[0].identityCardId), recruit]);
+    expect(first!.options.find((option) => option.selected)!.cardId).toBe(String(run.agents[0].identityCardId));
+    expect(first!.deckLabel).toBe("40 counted cards");
+    expect(first!.locked).toBe(false);
+    // Agent 2 has one hero here, so its row is information.
+    expect(second!.options.map((option) => option.cardId)).toEqual([String(run.agents[1].identityCardId)]);
+    expect(second!.locked).toBe(true);
+  });
+
+  it("defaults to the hero the Agent last commanded at that Reality", () => {
+    const roster = tierCHeroesOf();
+    const recruit = String(roster[2]!.id);
+    const run = withRecruit(aRun(), "B", recruit);
+    const launched: EndeavorRun = {
+      ...run,
+      history: [
+        ...run.history,
+        {
+          n: run.history.length + 1,
+          at: NOW,
+          kind: "launch",
+          agent: "shared",
+          result: "Launched rhino",
+          detail: {
+            nodeId: "run-1/R-01/DZ-1/1",
+            reality: 1,
+            dz: 1,
+            attempt: 1,
+            scenarioId: "rhino",
+            modularSetIds: ["bomb_scare"],
+            rewardModularSetIds: ["bomb_scare"],
+            heroCardIds: [cardId(recruit), run.agents[1].identityCardId],
+            seed: 1,
+          },
+        },
+      ],
+    };
+    expect(defaultHeroIdsOf(launched, 1).A1).toBe(recruit);
+  });
+
+  it("sends the chosen heroes with the launch choice", () => {
+    const roster = tierCHeroesOf();
+    const recruit = String(roster[2]!.id);
+    const run = withRecruit(aRun(), "B", recruit);
+    const state = openState(1, 1);
+    state.run = run;
+    state.heroIds = { A1: recruit, A2: String(run.agents[1].identityCardId) };
+    expect(launchChoiceOf(state)).toMatchObject({
+      heroCardIds: [recruit, String(run.agents[1].identityCardId)],
+    });
   });
 });

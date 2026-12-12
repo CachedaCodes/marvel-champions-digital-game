@@ -83,6 +83,22 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** A run with a hero written into A1's Reality 01 document, as a completed recruit would. */
+function withRecruit(
+  run: EndeavorRun,
+  tier: "B" | "A" | "S",
+  hero: EndeavorRun["agents"][number]["identityCardId"],
+): EndeavorRun {
+  const agent = run.agents[0];
+  return {
+    ...run,
+    agents: [
+      { ...agent, heroDocument: { ...agent.heroDocument, 1: { ...agent.heroDocument[1], [tier]: { recruit: hero } } } },
+      run.agents[1],
+    ],
+  };
+}
+
 /** A run whose record holds a settled win at this Reality × DZ: the next Attempt there is a repeat play. */
 function clearedRun(run: EndeavorRun, reality: number, dz: number): EndeavorRun {
   return {
@@ -261,6 +277,35 @@ describe("the Reality map screen", () => {
       scenarioId: "ebony-maw",
       modularSetIds: [kept.id],
       rewardModularSetIds: [kept.id],
+    });
+    expect(h.starts).toHaveLength(1);
+  });
+
+  it("seats a recruited hero on the Deploy row and launches with that identity", async () => {
+    const recruit = ROSTER[2]!.id;
+    h.loaded = deepFreeze(withRecruit(aRun(), "B", recruit));
+    const { model, press } = open();
+    await flush();
+    press({ type: "open-dz", reality: 1, dz: 1 });
+    await flush();
+
+    const before = model().dialog!.agents[0]!;
+    expect(before.options.map((option) => option.cardId)).toContain(String(recruit));
+    expect(before.options.find((option) => option.selected)!.cardId).toBe(String(aRun().agents[0].identityCardId));
+    // Choosing a hero is local state: nothing is written before Launch.
+    press({ type: "seat-hero", agent: "A1", cardId: String(recruit) });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().dialog!.agents[0]!.options.find((option) => option.selected)!.cardId).toBe(String(recruit));
+
+    press({ type: "launch" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].identityCardId).toBe(recruit);
+    expect(saved.history.at(-1)).toMatchObject({
+      kind: "launch",
+      detail: { heroCardIds: [recruit, saved.agents[1].identityCardId] },
     });
     expect(h.starts).toHaveLength(1);
   });

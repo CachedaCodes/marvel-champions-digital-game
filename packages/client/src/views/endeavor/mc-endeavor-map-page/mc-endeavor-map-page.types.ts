@@ -1,4 +1,4 @@
-import type { EndeavorDifficulty, InfluenceTier } from "@mc/endeavor";
+import type { AgentId, EndeavorDifficulty, InfluenceTier } from "@mc/endeavor";
 import type { HintGlyph, PictureSource } from "@mc/ui";
 
 /** The ink bar across the top. */
@@ -75,6 +75,29 @@ export interface EndeavorModularOptionModel {
   readonly locked: boolean;
 }
 
+/** One hero an Agent may command in the dialog's Reality. */
+export interface EndeavorSeatOptionModel {
+  readonly cardId: string;
+  readonly name: string;
+  /** "Tier C", or null when the card has no tier. */
+  readonly tierLabel: string | null;
+  readonly selected: boolean;
+}
+
+/** One Agent's Deploy row: the hero it commands and the heroes it recruited in this Reality. */
+export interface EndeavorSeatModel {
+  readonly agent: AgentId;
+  /** "Agent 1". */
+  readonly label: string;
+  readonly heroName: string;
+  readonly tierLabel: string | null;
+  /** "40 counted cards". */
+  readonly deckLabel: string;
+  readonly options: readonly EndeavorSeatOptionModel[];
+  /** One hero or none: the row is information, not a choice. */
+  readonly locked: boolean;
+}
+
 /** The launch dialog's content. */
 export interface EndeavorLaunchDialogModel {
   readonly heading: string;
@@ -84,6 +107,9 @@ export interface EndeavorLaunchDialogModel {
   readonly reward: string;
   /** The selected Encounter's villain art; null when the box has none filed. */
   readonly picture: PictureSource | null;
+  readonly heroesHeading: string;
+  readonly heroesHint: string;
+  readonly agents: readonly EndeavorSeatModel[];
   readonly encountersHeading: string;
   readonly encounters: readonly EndeavorEncounterOptionModel[];
   readonly optionalLabel: string;
@@ -121,6 +147,7 @@ export type EndeavorMapEvent =
   | { readonly type: "open-dz"; readonly reality: number; readonly dz: number }
   | { readonly type: "pick-encounter"; readonly scenarioId: string }
   | { readonly type: "toggle-reward-set"; readonly setId: string }
+  | { readonly type: "seat-hero"; readonly agent: AgentId; readonly cardId: string }
   | { readonly type: "close" }
   | { readonly type: "launch" };
 

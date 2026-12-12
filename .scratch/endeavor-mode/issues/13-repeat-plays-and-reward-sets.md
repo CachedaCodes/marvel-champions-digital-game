@@ -14,7 +14,7 @@ modular sets instead of all of them, and the launch dialog lets the players choo
 - [x] Which sets pay is the players' choice, at most two, defaulting to the two highest tiers; the settlement pays exactly those (`rewardModularSetsOf` stops deciding by tier).
 - [x] A refused launch is the package's own sentence: more than two sets, a set outside the printed list, or a first play with a partial list.
 - [x] Repeat wins still pay the Drop Zone row; the rulebook allows them and the record already numbers each Attempt.
-- [x] Record schema 8 → 9 if the launch detail needs the chosen list to differ from the printed one (decided in the ticket).
+- [x] Record schema 7 → 8 if the launch detail needs the chosen list to differ from the printed one (decided in the ticket).
 
 ## Plan
 
@@ -42,7 +42,7 @@ _Decided with the owner on 2026-12-10, from the rulebook's Modular Sets box (pri
   shared by the page model and the screen's toggle.
 - The map screen's toggle is mode-aware: a first play keeps the rolling window of two paying sets; a repeat brings one or
   two sets and never lets the player leave none.
-- **Schema stays 8**: `LaunchDetail` and `EndeavorAttempt` already carry both `modularSetIds` and `rewardModularSetIds`,
+- **Schema stays 7**: `LaunchDetail` and `EndeavorAttempt` already carry both `modularSetIds` and `rewardModularSetIds`,
   so a repeat whose in-play list differs from the printed one needs no new field. The printed list stays derivable from
   `ENCOUNTER_MODULAR_SETS`, and the record is self-describing either way.
 - Tests: the package (`isRepeatPlay` across fresh/win/loss/undo/DZ, one- and two-set repeats, the three refusals, a

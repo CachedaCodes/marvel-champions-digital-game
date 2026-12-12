@@ -1,6 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import type { InfluenceTier } from "@mc/endeavor";
+import type { AgentId, InfluenceTier } from "@mc/endeavor";
 import { ThemeStyles, type PressEvent } from "@mc/ui";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import { scrollerHolding } from "../../../dom/scroll-target.js";
@@ -19,7 +19,8 @@ import {
 type MapAction =
   | { readonly kind: "dz"; readonly reality: number; readonly dz: number }
   | { readonly kind: "encounter"; readonly scenarioId: string }
-  | { readonly kind: "reward"; readonly setId: string };
+  | { readonly kind: "reward"; readonly setId: string }
+  | { readonly kind: "hero"; readonly agent: AgentId; readonly cardId: string };
 
 /**
  * # Reality map (page)
@@ -99,6 +100,8 @@ export class McEndeavorMapPage extends LitElement {
       this.#say({ type: "pick-encounter", scenarioId: action.scenarioId });
     } else if (action.kind === "reward" && action.setId !== undefined) {
       this.#say({ type: "toggle-reward-set", setId: action.setId });
+    } else if (action.kind === "hero" && action.agent !== undefined && action.cardId !== undefined) {
+      this.#say({ type: "seat-hero", agent: action.agent, cardId: action.cardId });
     }
   };
 
@@ -162,6 +165,38 @@ export class McEndeavorMapPage extends LitElement {
     </mc-press-card>`;
   }
 
+  /** One Agent's Deploy row. One hero or none is information, not a choice. */
+  #agent(seat: EndeavorLaunchDialogModel["agents"][number]): TemplateResult {
+    if (seat.locked) {
+      return html`<div class="agent locked" data-agent=${seat.agent}>
+        <span class="agent-label">${seat.label}</span>
+        <span class="agent-hero">${seat.heroName}</span>
+        ${seat.tierLabel ? html`<span class="agent-tier">${seat.tierLabel}</span>` : nothing}
+        <span class="agent-deck">${seat.deckLabel}</span>
+      </div>`;
+    }
+    return html`<div class="agent" data-agent=${seat.agent}>
+      <div class="agent-top">
+        <span class="agent-label">${seat.label}</span>
+        <span class="agent-deck">${seat.deckLabel}</span>
+      </div>
+      <div class="agent-options">
+        ${seat.options.map(
+          (option) =>
+            html`<mc-press-card
+              class="agent-option"
+              data-stop=${`agent:${seat.agent}:${option.cardId}`}
+              .selected=${option.selected}
+              .action=${{ kind: "hero", agent: seat.agent, cardId: option.cardId } satisfies MapAction}
+            >
+              <span class="agent-option-name">${option.name}</span>
+              ${option.tierLabel ? html`<span class="agent-option-tier">${option.tierLabel}</span>` : nothing}
+            </mc-press-card>`,
+        )}
+      </div>
+    </div>`;
+  }
+
   #modular(option: EndeavorLaunchDialogModel["modulars"][number], label: string): TemplateResult {
     const body = html`
       <span class="modular-name">${option.name}</span>
@@ -203,6 +238,9 @@ export class McEndeavorMapPage extends LitElement {
         <span class="fact">${dialog.difficulty}</span>
         <span class="fact">${dialog.reward}</span>
       </p>
+      <h3 class="dialog-heading">${dialog.heroesHeading}</h3>
+      <p class="hero-hint">${dialog.heroesHint}</p>
+      <div class="agents">${dialog.agents.map((seat) => this.#agent(seat))}</div>
       <h3 class="dialog-heading">${dialog.encountersHeading}</h3>
       <div class="encounters">
         ${repeat(

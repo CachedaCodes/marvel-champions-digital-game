@@ -10,21 +10,30 @@ import {
   DROP_ZONES,
   ENCOUNTER_MODULAR_SETS,
   REALITIES,
+  countedCardsOf,
   dropZoneOf,
+  heroTierOf,
   influenceTierOf,
   isRepeatPlay,
   launchCheck,
   modularTierOf,
+  playableHeroesOf,
   rewardModularSetsOf,
+  seatedAgentOf,
+  type AgentId,
   type DropZoneRecord,
   type EndeavorLaunchChoice,
   type EndeavorRun,
+  type RealityNumber,
 } from "@mc/endeavor";
-import { POOL_ENCOUNTER_SETS } from "../../../content/pool.js";
+import type { CardId } from "@mc/content";
+import { POOL_ENCOUNTER_SETS, currentCardsById } from "../../../content/pool.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { encounterArtOf } from "../../../view/endeavor-art.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
+import { cardDisplayName } from "../../../view/hero-names.js";
+import { currentAgentLabelOf } from "../../../view/endeavor-hub-model.js";
 import {
   dzLabelOf,
   dzRewardLabelOf,
@@ -38,6 +47,7 @@ import type {
   EndeavorLaunchDialogModel,
   EndeavorMapPageModel,
   EndeavorRealityMapModel,
+  EndeavorSeatModel,
   EndeavorTierBandModel,
 } from "../../../views/endeavor/mc-endeavor-map-page/mc-endeavor-map-page.types.js";
 import type { HintGlyph } from "@mc/ui";
@@ -65,6 +75,8 @@ export interface EndeavorMapScreenState {
   encounterId: string | null;
   /** The chosen set ids: which sets pay on a first play, and which come into play (and pay) on a repeat. */
   rewardSetIds: readonly string[];
+  /** The hero each Agent commands for the open Reality: the launch dialog's Deploy step (ticket 14). */
+  heroIds: Record<AgentId, string | null>;
   launching: boolean;
   error: string | null;
 }
@@ -78,6 +90,7 @@ export function mapStateFor(): EndeavorMapScreenState {
     openDz: null,
     encounterId: null,
     rewardSetIds: [],
+    heroIds: { A1: null, A2: null },
     launching: false,
     error: null,
   };
@@ -135,6 +148,34 @@ export function defaultSetIdsOf(state: EndeavorMapScreenState): readonly string[
   return isRepeatState(state) ? defaultRepeatSetIdsOf(state.encounterId) : defaultRewardSetIdsOf(state.encounterId);
 }
 
+/** The hero an Agent last commanded at a Reality, read from the launch record that seated it. */
+function lastSeatOf(run: EndeavorRun, reality: number, agent: AgentId): string | null {
+  const launches = run.history.filter(
+    (event) => event.kind === "launch" && "reality" in event.detail && event.detail.reality === reality,
+  );
+  const last = launches.at(-1);
+  if (!last || !("heroCardIds" in last.detail)) return null;
+  const hero = last.detail.heroCardIds[agent === "A1" ? 0 : 1];
+  return hero === undefined ? null : String(hero);
+}
+
+/**
+ * The heroes a newly opened DZ starts with, per Agent: the last hero that Agent commanded in this Reality, else its
+ * current identity when it was recruited here, else the first hero it recruited here (ticket 14). Null when the Agent has
+ * no hero in this Reality at all, which the launch refuses as `hero_not_seated`.
+ */
+export function defaultHeroIdsOf(run: EndeavorRun, reality: number): Record<AgentId, string | null> {
+  const defaultOf = (agent: AgentId): string | null => {
+    const roster = playableHeroesOf(run, agent, reality as RealityNumber);
+    const last = lastSeatOf(run, reality, agent);
+    if (last !== null && roster.some((hero) => String(hero) === last)) return last;
+    const current = run.agents.find((seated) => seated.id === agent)?.identityCardId;
+    if (current !== undefined && roster.some((hero) => String(hero) === String(current))) return String(current);
+    return roster[0] === undefined ? null : String(roster[0]);
+  };
+  return { A1: defaultOf("A1"), A2: defaultOf("A2") };
+}
+
 /** The choice the package's launch rules judge, out of what the dialog holds. */
 export function launchChoiceOf(state: EndeavorMapScreenState): EndeavorLaunchChoice | null {
   const open = state.openDz;
@@ -148,6 +189,7 @@ export function launchChoiceOf(state: EndeavorMapScreenState): EndeavorLaunchCho
     scenarioId: state.encounterId ?? "",
     modularSetIds: repeat ? state.rewardSetIds : modularSetIdsOf(state.encounterId),
     rewardModularSetIds: state.rewardSetIds,
+    heroCardIds: [state.heroIds.A1 as CardId | null, state.heroIds.A2 as CardId | null],
   };
 }
 
@@ -190,6 +232,44 @@ function realitiesOf(
   }));
 }
 
+/** A hero's display name from the app's own card pool, never blank. */
+function heroNameOf(identityCardId: string): string {
+  const card = currentCardsById().get(String(identityCardId));
+  return card ? cardDisplayName(card) : String(identityCardId);
+}
+
+/** "Tier C", or null when the card is not a tiered hero. */
+function heroTierLabelOf(identityCardId: string): string | null {
+  const tier = heroTierOf(identityCardId as CardId);
+  return tier === undefined ? null : t(`endeavor.hero.tier.${tier}`);
+}
+
+/**
+ * One Agent's Deploy row: the hero they command and every hero they recruited in this Reality. The deck label is the
+ * counted size the chosen hero would play with, which is what makes a 16-card identity set at the 50-card ceiling visible
+ * before Launch refuses it.
+ */
+function seatOfAgent(run: EndeavorRun, agent: AgentId, reality: number, heroId: string | null): EndeavorSeatModel {
+  const seated = run.agents.find((candidate) => candidate.id === agent);
+  const roster = playableHeroesOf(run, agent, reality as RealityNumber);
+  const chosen = heroId !== null && roster.some((hero) => String(hero) === heroId) ? heroId : null;
+  const deck = seated === undefined || chosen === null ? seated?.deck : seatedAgentOf(seated, chosen as CardId).deck;
+  return {
+    agent,
+    label: currentAgentLabelOf(agent),
+    heroName: chosen === null ? t("endeavor.map.noHero") : heroNameOf(chosen),
+    tierLabel: chosen === null ? null : heroTierLabelOf(chosen),
+    deckLabel: deck === undefined ? "" : t("endeavor.map.heroDeck", { count: countedCardsOf(deck) }),
+    options: roster.map((hero) => ({
+      cardId: String(hero),
+      name: heroNameOf(String(hero)),
+      tierLabel: heroTierLabelOf(String(hero)),
+      selected: String(hero) === chosen,
+    })),
+    locked: roster.length <= 1,
+  };
+}
+
 /** The launch dialog's model, or null when no DZ is open. */
 function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | null {
   const open = state.openDz;
@@ -216,6 +296,10 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
     reward: dzRewardLabelOf(row),
     // The Encounter the dialog would launch, so the Agent sees who they are about to face.
     picture: scenarioId === null ? null : encounterArtOf(scenarioId),
+    heroesHeading: t("endeavor.map.heroesHeading"),
+    heroesHint: t("endeavor.map.heroesHint"),
+    // The Deploy step: each Agent names the hero commanding this Reality (ticket 14).
+    agents: run.agents.map((agent) => seatOfAgent(run, agent.id, open.reality, state.heroIds[agent.id])),
     encountersHeading: t("endeavor.map.encounters"),
     encounters: [...row.scenarioIds, ...row.optionalScenarioIds].map((id) => ({
       id,

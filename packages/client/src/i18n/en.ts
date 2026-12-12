@@ -3564,6 +3564,11 @@ export const en = {
   "endeavor.map.cleared": "Cleared",
   "endeavor.map.rewardLine": "{xp} XP · {loot}",
   "endeavor.map.dialogHeading": "Reality {reality} · DZ-{dz}",
+  "endeavor.map.heroesHeading": "Heroes",
+  "endeavor.map.heroesHint":
+    "Each Agent names the hero commanding this Reality. Only heroes recruited here can be seated.",
+  "endeavor.map.noHero": "No hero recruited here",
+  "endeavor.map.heroDeck": "{count} counted cards",
   "endeavor.map.encounters": "Encounter",
   "endeavor.map.optional": "optional",
   "endeavor.map.modular": "Modular sets",

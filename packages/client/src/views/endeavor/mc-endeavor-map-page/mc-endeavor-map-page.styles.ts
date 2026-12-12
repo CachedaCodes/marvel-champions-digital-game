@@ -251,6 +251,86 @@ export const McEndeavorMapPageStyles = css`
     line-height: 1.4;
     opacity: 0.7;
   }
+  /* The Deploy step: one row per Agent, with the hero each commands and the deck that hero would play. */
+  .hero-hint {
+    margin: 0 0 6px;
+    font-weight: 700;
+    font-size: var(--mc-small-9);
+    line-height: 1.4;
+    opacity: 0.7;
+  }
+  .agents {
+    display: grid;
+    gap: 6px;
+    margin: 0 0 4px;
+  }
+  .agent {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 8px;
+    background: var(--mc-fill-parchment);
+    outline: 1.5px solid var(--mc-line-ink);
+    outline-offset: -1.5px;
+  }
+  .agent-top {
+    display: flex;
+    width: 100%;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .agent-label {
+    font-weight: 800;
+    font-size: var(--mc-small-9);
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+  }
+  .agent-hero {
+    font-weight: 800;
+    font-size: var(--mc-small-10);
+  }
+  .agent-tier {
+    font-weight: 700;
+    font-size: var(--mc-small-8);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+  .agent-deck {
+    margin-left: auto;
+    font-weight: 700;
+    font-size: var(--mc-small-8);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    opacity: 0.7;
+    white-space: nowrap;
+  }
+  .agent-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .agent-option {
+    --press-card-pad: 6px;
+  }
+  .agent-option-name {
+    display: block;
+    font-weight: 800;
+    font-size: var(--mc-small-10);
+    line-height: 1.2;
+  }
+  .agent-option-tier {
+    display: block;
+    margin-top: 1px;
+    font-weight: 700;
+    font-size: var(--mc-small-8);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
   .encounters,
   .modulars {
     display: grid;

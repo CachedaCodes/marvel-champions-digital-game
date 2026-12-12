@@ -22,8 +22,9 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * supply. Version 6 (ticket 07) added the held SHIELD Tech card and the loss streak to each Agent, the run's owed
  * debrief, the settlement's own outcome and XP lines, and the `undo` history event. Version 7 (ticket 08) added each
  * Agent's H.E.R.O. document, the shared influence decks and Candidate Pool, and the settlement's influence awards.
+ * Version 8 (ticket 14) added the launched Encounter's seated heroes.
  */
-export const ENDEAVOR_RECORD_SCHEMA = 7;
+export const ENDEAVOR_RECORD_SCHEMA = 8;
 
 /**
  * The version of the mode's own data (tiers, packages, the pool). Stored so a later build can tell a run written
@@ -175,6 +176,8 @@ export interface LaunchDetail {
   readonly modularSetIds: readonly string[];
   /** The sets whose rewards count (the rulebook's "up to 2"): a subset of `modularSetIds`. */
   readonly rewardModularSetIds: readonly string[];
+  /** The hero each Agent commanded, in seat order (ticket 14): the identity the game was seated with. */
+  readonly heroCardIds: readonly [CardId, CardId];
   /** The game's attempt seed, drawn from the run's stream and recorded in the roll log as well. */
   readonly seed: number;
 }
