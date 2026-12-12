@@ -120,22 +120,27 @@ const rankOf = (setId: string): number => {
 };
 
 /**
- * The two sets whose rewards count when an encounter brings more than two, in tier order (highest first). The rulebook
- * prints "up to 2 sets max" and, when an encounter requires more, rewards "from 2 of those sets (of your choice)"; the
- * spec settled the automatic reading: the two highest-Tier sets. A set outside the checklist ranks below every tier and
- * only counts when fewer than two printed sets are in play.
+ * The pair the launch dialog offers as its default selection: the two highest-tiered sets, in tier order (highest first).
+ * It is only a **default**: the rulebook gives the choice to the players ("rewards ... from 2 of those sets (of your
+ * choice)"), so the launch records the chosen `rewardModularSetIds` and the settlement pays exactly that list. Nothing in
+ * the payout re-ranks it through here.
+ *
+ * A set outside the checklist ranks below every tier and only counts when fewer than two printed sets are in play.
  */
 export function rewardModularSetsOf(setIds: readonly string[]): readonly string[] {
   return [...setIds].sort((a, b) => rankOf(b) - rankOf(a)).slice(0, 2);
 }
 
-/** The XP and Loot a set of modular sets adds: the sum of the reward rows of the two counted sets. */
+/**
+ * The XP and Loot a list of modular sets adds: the sum of the reward rows of exactly the sets given, which must already be
+ * the ones whose rewards count (the launch's chosen reward sets). A set outside the checklist contributes nothing.
+ */
 export function modularRewardFor(setIds: readonly string[]): {
   readonly xp: number;
   readonly loot: readonly LootTier[];
   readonly counted: readonly string[];
 } {
-  const counted = rewardModularSetsOf(setIds);
+  const counted = setIds.filter((id) => modularTierOf(id) !== null);
   const rewards = counted
     .map((id) => modularTierOf(id))
     .filter((tier): tier is ModularTier => tier !== null)
@@ -143,6 +148,6 @@ export function modularRewardFor(setIds: readonly string[]): {
   return {
     xp: rewards.reduce((total, reward) => total + reward.xp, 0),
     loot: rewards.map((reward) => reward.loot),
-    counted: counted.filter((id) => modularTierOf(id) !== null),
+    counted,
   };
 }

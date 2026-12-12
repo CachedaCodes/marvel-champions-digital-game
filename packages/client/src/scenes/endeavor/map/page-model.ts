@@ -12,6 +12,7 @@ import {
   REALITIES,
   dropZoneOf,
   influenceTierOf,
+  isRepeatPlay,
   launchCheck,
   modularTierOf,
   rewardModularSetsOf,
@@ -88,21 +89,43 @@ export function modularSetIdsOf(scenarioId: string | null): readonly string[] {
   return ENCOUNTER_MODULAR_SETS[scenarioId] ?? [];
 }
 
-/** The default reward sets for an encounter: the two highest M tiers, per the spec's automatic reading. */
+/** The default reward sets for a first play: the two highest M tiers, per the printed default. */
 export function defaultRewardSetIdsOf(scenarioId: string | null): readonly string[] {
   const inPlay = modularSetIdsOf(scenarioId);
   return rewardModularSetsOf(inPlay).filter((id) => modularTierOf(id) !== null);
+}
+
+/**
+ * The default selection for a repeat play: up to two of the encounter's printed sets, highest tier first. A set outside
+ * the checklist may still be brought (it comes into play and simply pays nothing), so it is not filtered out.
+ */
+export function defaultRepeatSetIdsOf(scenarioId: string | null): readonly string[] {
+  return rewardModularSetsOf(modularSetIdsOf(scenarioId));
+}
+
+/** Whether the run has cleared the open Drop Zone: its next Attempt is a repeat play, where the sets are the choice. */
+export function isRepeatState(state: EndeavorMapScreenState): boolean {
+  const open = state.openDz;
+  return open !== null && state.run !== null && isRepeatPlay(state.run, open.reality, open.dz);
+}
+
+/** The selection a newly opened dialog starts with: the reward defaults, or the repeat's sets to bring. */
+export function defaultSetIdsOf(state: EndeavorMapScreenState, scenarioId: string | null): readonly string[] {
+  return isRepeatState(state) ? defaultRepeatSetIdsOf(scenarioId) : defaultRewardSetIdsOf(scenarioId);
 }
 
 /** The choice the package's launch rules judge, out of what the dialog holds. */
 export function launchChoiceOf(state: EndeavorMapScreenState): EndeavorLaunchChoice | null {
   const open = state.openDz;
   if (open === null) return null;
+  // A repeat play brings the selected sets and nothing else; a first play brings all the printed ones, and the selection
+  // only says which of them pay.
+  const repeat = isRepeatState(state);
   return {
     reality: open.reality,
     dz: open.dz,
     scenarioId: state.encounterId ?? "",
-    modularSetIds: modularSetIdsOf(state.encounterId),
+    modularSetIds: repeat ? state.rewardSetIds : modularSetIdsOf(state.encounterId),
     rewardModularSetIds: state.rewardSetIds,
   };
 }
@@ -112,8 +135,13 @@ export function modularSetNameOf(setId: string): string {
   return POOL_ENCOUNTER_SETS.find((set) => (set.id as string) === setId)?.name ?? setId;
 }
 
-/** One DZ tile. */
-function cellOf(row: DropZoneRecord, open: EndeavorMapScreenState["openDz"]): EndeavorRealityMapModel["cells"][number] {
+/** One DZ tile. A cleared DZ says so: its next Attempt is a repeat play with the modular sets as the choice. */
+function cellOf(
+  row: DropZoneRecord,
+  open: EndeavorMapScreenState["openDz"],
+  run: EndeavorRun | null,
+): EndeavorRealityMapModel["cells"][number] {
+  const cleared = run !== null && isRepeatPlay(run, row.reality, row.dz);
   return {
     reality: row.reality,
     dz: row.dz,
@@ -125,15 +153,20 @@ function cellOf(row: DropZoneRecord, open: EndeavorMapScreenState["openDz"]): En
     reward: dzRewardLabelOf(row),
     playable: row.playable,
     lockedLabel: row.playable ? null : t("endeavor.map.locked"),
+    cleared,
+    clearedLabel: cleared ? t("endeavor.map.cleared") : null,
     selected: open?.reality === row.reality && open.dz === row.dz,
   };
 }
 
-function realitiesOf(open: EndeavorMapScreenState["openDz"]): readonly EndeavorRealityMapModel[] {
+function realitiesOf(
+  open: EndeavorMapScreenState["openDz"],
+  run: EndeavorRun | null,
+): readonly EndeavorRealityMapModel[] {
   return REALITIES.map((reality) => ({
     number: reality.number,
     label: realityLabelOf(reality),
-    cells: DROP_ZONES.filter((row) => row.reality === reality.number).map((row) => cellOf(row, open)),
+    cells: DROP_ZONES.filter((row) => row.reality === reality.number).map((row) => cellOf(row, open, run)),
   }));
 }
 
@@ -146,7 +179,8 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
   if (!row) return null;
 
   const scenarioId = state.encounterId;
-  const inPlay = modularSetIdsOf(scenarioId);
+  const printed = modularSetIdsOf(scenarioId);
+  const repeat = isRepeatState(state);
   const choice = launchChoiceOf(state);
   const check = choice === null ? null : launchCheck(run, choice);
   const launchable = check?.ok === true && !state.launching;
@@ -156,6 +190,8 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
       reality: String(open.reality).padStart(2, "0"),
       dz: open.dz,
     }),
+    repeat,
+    repeatLabel: repeat ? t("endeavor.map.repeat") : null,
     difficulty: endeavorDifficultyLabelOf(row.difficulty),
     reward: dzRewardLabelOf(row),
     // The Encounter the dialog would launch, so the Agent sees who they are about to face.
@@ -168,10 +204,16 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
       optional: row.optionalScenarioIds.includes(id),
     })),
     optionalLabel: t("endeavor.map.optional"),
-    modularHeading: t("endeavor.map.modular"),
+    modularHeading: repeat ? t("endeavor.map.modularRepeat") : t("endeavor.map.modular"),
     modularHint:
-      inPlay.length === 0 ? t("endeavor.map.modularNone") : inPlay.length > 2 ? t("endeavor.map.modularHint") : null,
-    modulars: inPlay.map((id) => {
+      printed.length === 0
+        ? t("endeavor.map.modularNone")
+        : repeat
+          ? t("endeavor.map.modularRepeatHint")
+          : printed.length > 2
+            ? t("endeavor.map.modularHint")
+            : null,
+    modulars: printed.map((id) => {
       const tier = modularTierOf(id);
       return {
         id,
@@ -179,8 +221,8 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
         tier,
         tierLabel: modularTierLabelOf(tier),
         rewardSet: state.rewardSetIds.includes(id),
-        // Two sets or fewer are all counted; a third makes the choice real.
-        locked: inPlay.length <= 2,
+        // A first play chooses among three or more; a repeat switches sets except when the encounter prints only one.
+        locked: repeat ? printed.length <= 1 : printed.length <= 2,
       };
     }),
     rewardSetLabel: t("endeavor.map.rewardSet"),
@@ -219,7 +261,7 @@ export function mapPageModelOf(input: {
     },
     intro: t("endeavor.map.intro"),
     tiers,
-    realities: state.loading || state.failure ? [] : realitiesOf(state.openDz),
+    realities: state.loading || state.failure ? [] : realitiesOf(state.openDz, run),
     dialog: dialogOf(state),
     error: state.error,
     failed: state.failure

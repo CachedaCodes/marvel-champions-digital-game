@@ -79,6 +79,8 @@ export type LaunchProblemCode =
   | "unknown_encounter"
   /** A modular set was named twice, or a reward set is not one of the sets in play. */
   | "modular_mismatch"
+  /** A repeat play named more than two sets to bring (the rulebook's "up to 2 sets max"). */
+  | "too_many_modular_sets"
   /** More than two sets were named as reward sets (the rulebook's "up to 2 sets max"). */
   | "too_many_reward_sets"
   /** A settlement draft exists: the run must settle its Aftermath before another Encounter can launch. */

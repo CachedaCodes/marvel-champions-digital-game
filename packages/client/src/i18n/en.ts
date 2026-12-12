@@ -3561,6 +3561,7 @@ export const en = {
   "endeavor.map.tier.A": "Tier-A heroes",
   "endeavor.map.tier.S": "Tier-S heroes",
   "endeavor.map.locked": "Locked",
+  "endeavor.map.cleared": "Cleared",
   "endeavor.map.rewardLine": "{xp} XP · {loot}",
   "endeavor.map.dialogHeading": "Reality {reality} · DZ-{dz}",
   "endeavor.map.encounters": "Encounter",
@@ -3568,6 +3569,10 @@ export const en = {
   "endeavor.map.modular": "Modular sets",
   "endeavor.map.modularHint": "Every printed set is in play. Up to two pay Endeavor rewards.",
   "endeavor.map.modularNone": "This encounter takes no modular sets.",
+  "endeavor.map.repeat": "Repeat play",
+  "endeavor.map.modularRepeat": "Repeat play: modular sets",
+  "endeavor.map.modularRepeatHint":
+    "A repeat play brings one or two of these sets. Every set brought pays its own Endeavor reward.",
   "endeavor.map.modularTier": "Tier {tier}",
   "endeavor.map.noModularReward": "No Endeavor reward",
   "endeavor.map.rewardSet": "Reward",

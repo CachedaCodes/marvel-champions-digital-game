@@ -27,12 +27,16 @@ const cells = (reality: number) =>
       reward: "200 XP · L-2 · L-1 · L-1",
       playable,
       lockedLabel: playable ? null : "Locked",
+      cleared: false,
+      clearedLabel: null,
       selected: false,
     };
   });
 
 const dialog = (over: Partial<EndeavorLaunchDialogModel> = {}): EndeavorLaunchDialogModel => ({
   heading: "Reality 01 · DZ-2",
+  repeat: false,
+  repeatLabel: null,
   difficulty: "Standard",
   reward: "250 XP · L-2 · L-2 · L-1",
   picture: { src: "/art/scenarios/rhino/villain.jpg" },
@@ -175,6 +179,52 @@ describe("mc-endeavor-map-page", () => {
       { type: "launch" },
       { type: "close" },
     ]);
+  });
+
+  it("marks a cleared Drop Zone on its tile", async () => {
+    const clearedCells = cells(1).map((cell) =>
+      cell.dz === 2 ? { ...cell, cleared: true, clearedLabel: "Cleared" } : cell,
+    );
+    const el = await mount("mc-endeavor-map-page", {
+      model: model({ realities: [{ number: 1, label: "Reality 01 · Earth-616", cells: clearedCells }] }),
+    });
+    expect(wordsOf(el)).toContain("Cleared");
+    expect(findAll(el, ".dz-cleared")).toHaveLength(1);
+  });
+
+  it("marks a repeat play in the dialog and names the sets as the ones to bring", async () => {
+    const el = await mount("mc-endeavor-map-page", {
+      model: model({
+        dialog: dialog({
+          repeat: true,
+          repeatLabel: "Repeat play",
+          modularHeading: "Repeat play: modular sets",
+          modularHint: "A repeat play brings one or two of these sets.",
+          modulars: [
+            {
+              id: "hydra_assault",
+              name: "Hydra Assault",
+              tier: "M-2",
+              tierLabel: "Tier M-2",
+              rewardSet: true,
+              locked: false,
+            },
+            {
+              id: "legions_of_hydra",
+              name: "Legions of Hydra",
+              tier: "M-5",
+              tierLabel: "Tier M-5",
+              rewardSet: false,
+              locked: false,
+            },
+          ],
+        }),
+      }),
+    });
+    const words = wordsOf(el);
+    expect(words).toContain("Repeat play");
+    expect(words).toContain("Repeat play: modular sets");
+    expect(words).toContain("A repeat play brings one or two of these sets.");
   });
 
   it("holds Launch when the model says why", async () => {

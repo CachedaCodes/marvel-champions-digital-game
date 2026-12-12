@@ -6,9 +6,11 @@ import { tierCHeroesOf } from "../data/heroTiers.js";
 import { suitUp } from "../run/suitUp.js";
 import type { EndeavorAgent, EndeavorRun } from "../run/types.js";
 import { deckOf, equipAsset } from "./deck.js";
+import { withUndoEvent } from "./events.js";
 import {
   attemptNumberOf,
   gameDifficultyOf,
+  isRepeatPlay,
   launchCheck,
   launchEncounter,
   nodeIdOf,
@@ -70,6 +72,63 @@ function choiceFor(dz: 1 | 2 | 3, scenarioId: string, rewardModularSetIds?: read
     scenarioId,
     modularSetIds,
     rewardModularSetIds: rewardModularSetIds ?? modularSetIds.slice(0, 2),
+  };
+}
+
+/**
+ * A run whose record already holds one launched and settled Attempt at this Reality × DZ, built straight into the history:
+ * the record is the authority for "cleared", so no game has to be played to test it.
+ */
+function withSettlement(run: EndeavorRun, reality: number, dz: number, outcome: "win" | "loss"): EndeavorRun {
+  const nodeId = nodeIdOf(run.id, reality, dz, 1);
+  const launchN = run.history.length + 1;
+  const settleN = run.history.length + 2;
+  return {
+    ...run,
+    history: [
+      ...run.history,
+      {
+        n: launchN,
+        at: NOW,
+        kind: "launch",
+        agent: "shared",
+        result: `Launched at ${nodeId}`,
+        detail: {
+          nodeId,
+          reality,
+          dz,
+          attempt: 1,
+          scenarioId: "rhino",
+          modularSetIds: ["bomb_scare"],
+          rewardModularSetIds: ["bomb_scare"],
+          seed: 1,
+        },
+      },
+      {
+        n: settleN,
+        at: NOW,
+        kind: "settle",
+        agent: "shared",
+        result: outcome === "win" ? "Settled: the Drop Zone was cleared." : "Settled: the Encounter was lost.",
+        detail: {
+          nodeId,
+          reality,
+          dz,
+          attempt: 1,
+          scenarioId: "rhino",
+          difficulty: "standard",
+          seed: 1,
+          outcome,
+          xp: { A1: 0, A2: 0 },
+          cards: { A1: [], A2: [] },
+          shawarma: 0,
+          rolls: null,
+          techBefore: { A1: null, A2: null },
+          techAfter: { A1: null, A2: null },
+          lossStreakBefore: { A1: 0, A2: 0 },
+        },
+      },
+    ],
   };
 }
 
@@ -326,5 +385,117 @@ describe("a held SHIELD Tech card at launch", () => {
 
     const flipped = seatOf(withTech(true).agents[0]);
     expect(flipped.grantFaces).toEqual([{ cardId: TECH, face: "Compact Darts" }]);
+  });
+});
+
+describe("repeat plays", () => {
+  it("counts only a settled win that still stands, at that Reality × DZ", () => {
+    const fresh = aRun();
+    expect(isRepeatPlay(fresh, 1, 1)).toBe(false);
+
+    const won = withSettlement(fresh, 1, 1, "win");
+    expect(isRepeatPlay(won, 1, 1)).toBe(true);
+    expect(isRepeatPlay(won, 1, 2)).toBe(false);
+
+    const lost = withSettlement(fresh, 1, 1, "loss");
+    expect(isRepeatPlay(lost, 1, 1)).toBe(false);
+
+    // The record keeps the settle event; the undo is what makes the win stop standing.
+    const settleN = won.history.at(-1)!.n;
+    const undone = { ...won, history: withUndoEvent(won.history, NOW, settleN) };
+    expect(isRepeatPlay(undone, 1, 1)).toBe(false);
+  });
+
+  it("lets a repeat bring one or two of the encounter's own printed sets", () => {
+    const run = withSettlement(aRun(), 1, 2, "win");
+    const printed = ENCOUNTER_MODULAR_SETS["crossbones"]!;
+    for (const selected of [printed.slice(0, 1), printed.slice(0, 2)]) {
+      expect(
+        launchCheck(run, {
+          reality: 1,
+          dz: 2,
+          scenarioId: "crossbones",
+          modularSetIds: selected,
+          rewardModularSetIds: selected,
+        }),
+      ).toEqual({ ok: true });
+    }
+  });
+
+  it("refuses more than two sets, one outside the printed list, and an empty repeat", () => {
+    const run = withSettlement(aRun(), 1, 2, "win");
+    const printed = ENCOUNTER_MODULAR_SETS["crossbones"]!;
+    expect(
+      launchCheck(run, {
+        reality: 1,
+        dz: 2,
+        scenarioId: "crossbones",
+        modularSetIds: printed,
+        rewardModularSetIds: printed.slice(0, 2),
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "too_many_modular_sets" }] });
+    expect(
+      launchCheck(run, {
+        reality: 1,
+        dz: 2,
+        scenarioId: "crossbones",
+        modularSetIds: ["bomb_scare"],
+        rewardModularSetIds: [],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "modular_mismatch" }] });
+    expect(
+      launchCheck(run, {
+        reality: 1,
+        dz: 2,
+        scenarioId: "crossbones",
+        modularSetIds: [],
+        rewardModularSetIds: [],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "modular_mismatch" }] });
+  });
+
+  it("keeps a loss a first play, so the next Attempt still sends the whole printed list", () => {
+    const lost = withSettlement(aRun(), 1, 2, "loss");
+    expect(isRepeatPlay(lost, 1, 2)).toBe(false);
+    expect(
+      launchCheck(lost, {
+        reality: 1,
+        dz: 2,
+        scenarioId: "crossbones",
+        modularSetIds: ENCOUNTER_MODULAR_SETS["crossbones"]!.slice(0, 1),
+        rewardModularSetIds: [],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "modular_mismatch" }] });
+    expect(launchCheck(lost, choiceFor(2, "crossbones"))).toEqual({ ok: true });
+  });
+
+  it("accepts an empty list for an encounter that prints no modular sets", () => {
+    const run = withSettlement(aRun(), 1, 1, "win");
+    expect(
+      launchCheck(run, { reality: 1, dz: 1, scenarioId: "breakout", modularSetIds: [], rewardModularSetIds: [] }),
+    ).toEqual({ ok: true });
+  });
+
+  it("launches a repeat with only the chosen sets, and records and pays exactly those", () => {
+    const run = withSettlement(aRun(), 1, 2, "win");
+    const chosen = ["legions_of_hydra"];
+    const launched = launchEncounter(
+      run,
+      { reality: 1, dz: 2, scenarioId: "crossbones", modularSetIds: chosen, rewardModularSetIds: chosen },
+      NOW,
+    );
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    expect(launched.plan.modularSetIds).toEqual(chosen);
+    expect(launched.plan.rewardModularSetIds).toEqual(chosen);
+    expect(launched.run.activeAttempt).toMatchObject({
+      attempt: 2,
+      modularSetIds: chosen,
+      rewardModularSetIds: chosen,
+    });
+    expect(launched.run.history.at(-1)).toMatchObject({
+      kind: "launch",
+      detail: { modularSetIds: chosen, rewardModularSetIds: chosen },
+    });
   });
 });

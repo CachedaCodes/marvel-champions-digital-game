@@ -209,6 +209,7 @@ export {
   ENDEAVOR_CAMPAIGN_ID,
   attemptNumberOf,
   gameDifficultyOf,
+  isRepeatPlay,
   launchCheck,
   launchEncounter,
   nodeIdOf,

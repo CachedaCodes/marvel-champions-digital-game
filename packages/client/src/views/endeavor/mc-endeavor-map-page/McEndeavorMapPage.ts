@@ -114,6 +114,7 @@ export class McEndeavorMapPage extends LitElement {
       <div class="dz-body">
         <span class="dz-diff">${cell.difficulty}</span>
         ${cell.lockedLabel ? html`<span class="dz-lock">${cell.lockedLabel}</span>` : nothing}
+        ${cell.clearedLabel ? html`<span class="dz-cleared">${cell.clearedLabel}</span>` : nothing}
         <span class="dz-xp">${cell.xp}</span>
         <span class="dz-name">${cell.label}</span>
       </div>
@@ -198,6 +199,7 @@ export class McEndeavorMapPage extends LitElement {
           : nothing
       }
       <p class="dialog-facts">
+        ${dialog.repeatLabel ? html`<span class="fact repeat">${dialog.repeatLabel}</span>` : nothing}
         <span class="fact">${dialog.difficulty}</span>
         <span class="fact">${dialog.reward}</span>
       </p>

@@ -1,7 +1,15 @@
 ﻿import { describe, expect, it } from "vitest";
-import { suitUp, tierCHeroesOf } from "@mc/endeavor";
+import { suitUp, tierCHeroesOf, type EndeavorRun } from "@mc/endeavor";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
-import { defaultRewardSetIdsOf, mapPageModelOf, mapStateFor, modularSetIdsOf } from "./page-model.js";
+import {
+  defaultRepeatSetIdsOf,
+  defaultRewardSetIdsOf,
+  isRepeatState,
+  launchChoiceOf,
+  mapPageModelOf,
+  mapStateFor,
+  modularSetIdsOf,
+} from "./page-model.js";
 
 const ROSTER = tierCHeroesOf();
 const NOW = "2026-12-09T10:00:00.000Z";
@@ -32,6 +40,40 @@ function openState(reality = 1, dz = 1) {
 }
 
 const frame = campaignFrameOf({ width: 1440, height: 900 });
+
+/** A run whose record already holds a settled win at this Reality × DZ: the record is what makes a repeat play. */
+function clearedRun(run: EndeavorRun, reality: number, dz: number): EndeavorRun {
+  return {
+    ...run,
+    history: [
+      ...run.history,
+      {
+        n: run.history.length + 1,
+        at: NOW,
+        kind: "settle",
+        agent: "shared",
+        result: "Settled: the Drop Zone was cleared.",
+        detail: {
+          nodeId: `run-1/R-0${reality}/DZ-${dz}/1`,
+          reality,
+          dz,
+          attempt: 1,
+          scenarioId: "rhino",
+          difficulty: "standard",
+          seed: 1,
+          outcome: "win",
+          xp: { A1: 0, A2: 0 },
+          cards: { A1: [], A2: [] },
+          shawarma: 0,
+          rolls: null,
+          techBefore: { A1: null, A2: null },
+          techAfter: { A1: null, A2: null },
+          lossStreakBefore: { A1: 0, A2: 0 },
+        },
+      },
+    ],
+  };
+}
 
 describe("the Reality map", () => {
   it("draws all six Realities and ten Drop Zones, with only Reality 01 DZ-1..3 playable", () => {
@@ -138,5 +180,74 @@ describe("the Reality map", () => {
     expect(model.realities).toEqual([]);
     expect(model.failed?.message).toBe("This run could not be found.");
     expect(model.failed?.backLabel).toBe("Back to the Helicarrier");
+  });
+});
+
+describe("repeat plays", () => {
+  it("marks a cleared Drop Zone and opens its dialog as a repeat play", () => {
+    const state = openState(1, 2);
+    state.run = clearedRun(aRun(), 1, 2);
+    state.encounterId = "crossbones";
+    state.rewardSetIds = defaultRepeatSetIdsOf("crossbones");
+
+    const model = mapPageModelOf({ frame, state, glyph: null });
+    const cell = model.realities[0]!.cells[1]!;
+    expect(cell.cleared).toBe(true);
+    expect(cell.clearedLabel).toBe("Cleared");
+    // An uncleared DZ says nothing.
+    expect(model.realities[0]!.cells[0]!.cleared).toBe(false);
+    expect(model.realities[0]!.cells[0]!.clearedLabel).toBeNull();
+
+    const dialog = model.dialog!;
+    expect(dialog.repeat).toBe(true);
+    expect(dialog.repeatLabel).toBe("Repeat play");
+    expect(dialog.modularHeading).toBe("Repeat play: modular sets");
+    expect(dialog.modularHint).toBe(
+      "A repeat play brings one or two of these sets. Every set brought pays its own Endeavor reward.",
+    );
+    // All three printed sets are offered, so the player can switch which two come.
+    expect(dialog.modulars.map((option) => option.id)).toEqual(["hydra_assault", "weap_master", "legions_of_hydra"]);
+    expect(dialog.modulars.every((option) => !option.locked)).toBe(true);
+    expect(dialog.modulars.filter((option) => option.rewardSet).map((option) => option.id)).toEqual(state.rewardSetIds);
+  });
+
+  it("keeps a first play's module list fixed and its reward pair editable", () => {
+    const state = openState(1, 2);
+    state.encounterId = "crossbones";
+    state.rewardSetIds = defaultRewardSetIdsOf("crossbones");
+    const dialog = mapPageModelOf({ frame, state, glyph: null }).dialog!;
+    expect(dialog.repeat).toBe(false);
+    expect(dialog.repeatLabel).toBeNull();
+    expect(dialog.modularHeading).toBe("Modular sets");
+    expect(dialog.modulars.map((option) => option.locked)).toEqual([false, false, false]);
+  });
+
+  it("sends the whole printed list on a first play and only the selection on a repeat", () => {
+    const first = openState(1, 2);
+    first.encounterId = "crossbones";
+    first.rewardSetIds = defaultRewardSetIdsOf("crossbones");
+    expect(isRepeatState(first)).toBe(false);
+    expect(launchChoiceOf(first)).toMatchObject({
+      modularSetIds: ["hydra_assault", "weap_master", "legions_of_hydra"],
+      rewardModularSetIds: ["legions_of_hydra", "hydra_assault"],
+    });
+
+    const repeat = openState(1, 3);
+    repeat.run = clearedRun(aRun(), 1, 3);
+    repeat.encounterId = "ebony-maw";
+    repeat.rewardSetIds = defaultRepeatSetIdsOf("ebony-maw");
+    expect(isRepeatState(repeat)).toBe(true);
+    // Ebony Maw prints two sets; a repeat may bring only one of them, and it pays alone.
+    repeat.rewardSetIds = ["armies_of_titan"];
+    expect(launchChoiceOf(repeat)).toMatchObject({
+      modularSetIds: ["armies_of_titan"],
+      rewardModularSetIds: ["armies_of_titan"],
+    });
+  });
+
+  it("does not repeat an encounter whose DZ was only lost", () => {
+    const state = openState(1, 2);
+    state.run = { ...aRun(), history: [] };
+    expect(isRepeatState(state)).toBe(false);
   });
 });

@@ -18,7 +18,14 @@ import type { EndeavorMapEvent } from "../../../views/endeavor/mc-endeavor-map-p
 import type { CampaignRouteStart, CampaignScreenView } from "../../campaign/shared/campaign-screen-host.js";
 import { SCENES } from "../../keys.js";
 import type { EndeavorMapData } from "../routes.js";
-import { defaultRewardSetIdsOf, launchChoiceOf, mapPageModelOf, mapStateFor, modularSetIdsOf } from "./page-model.js";
+import {
+  defaultSetIdsOf,
+  isRepeatState,
+  launchChoiceOf,
+  mapPageModelOf,
+  mapStateFor,
+  modularSetIdsOf,
+} from "./page-model.js";
 import { sessionConfigOf } from "./session.js";
 
 export function startEndeavorMapScreen(
@@ -57,7 +64,7 @@ export function startEndeavorMapScreen(
     host.draw();
   };
 
-  /** Opens a playable DZ with its first printed encounter and the two highest reward sets preselected. */
+  /** Opens a playable DZ with its first printed encounter and its default selection (the two highest reward sets). */
   const openDz = (reality: number, dz: number): void => {
     if (state.launching) return;
     const row = dropZoneOf(reality, dz);
@@ -65,7 +72,8 @@ export function startEndeavorMapScreen(
     const first = row.scenarioIds[0] ?? row.optionalScenarioIds[0] ?? null;
     state.openDz = { reality, dz };
     state.encounterId = first;
-    state.rewardSetIds = defaultRewardSetIdsOf(first);
+    // A cleared DZ is a repeat: the selection is what comes into play, not only what pays.
+    state.rewardSetIds = defaultSetIdsOf(state, first);
     state.error = null;
     host.draw();
   };
@@ -77,23 +85,29 @@ export function startEndeavorMapScreen(
     const row = open === null ? undefined : dropZoneOf(open.reality, open.dz);
     if (!row || (!row.scenarioIds.includes(scenarioId) && !row.optionalScenarioIds.includes(scenarioId))) return;
     state.encounterId = scenarioId;
-    state.rewardSetIds = defaultRewardSetIdsOf(scenarioId);
+    state.rewardSetIds = defaultSetIdsOf(state, scenarioId);
     state.error = null;
     host.draw();
   };
 
   /**
-   * A reward set on or off. With two sets or fewer all of them count, so the toggle does nothing. With three, the two
-   * chosen sets are a rolling window (picking a third drops the oldest), and never fewer than two are left chosen: the
-   * rulebook rewards "2 of those sets".
+   * A set on or off. On a first play the list is fixed and the choice is which two pay: with two sets or fewer all of
+   * them count, so the toggle does nothing; with three, the two chosen sets are a rolling window (picking a third drops
+   * the oldest), and never fewer than two are left chosen, because the rulebook rewards "2 of those sets".
+   *
+   * On a repeat play the choice is what comes into play: the player brings one or two of the printed sets, so one is the
+   * floor and two the ceiling, and every set brought pays its own reward.
    */
   const toggleRewardSet = (setId: string): void => {
     if (state.launching) return;
-    const inPlay = modularSetIdsOf(state.encounterId);
-    if (inPlay.length <= 2 || !inPlay.includes(setId)) return;
+    const printed = modularSetIdsOf(state.encounterId);
+    if (!printed.includes(setId)) return;
+    const repeat = isRepeatState(state);
+    if (repeat ? printed.length <= 1 : printed.length <= 2) return;
+    const minimum = repeat ? 1 : 2;
     const selected = state.rewardSetIds;
     if (selected.includes(setId)) {
-      if (selected.length <= 2) return;
+      if (selected.length <= minimum) return;
       state.rewardSetIds = selected.filter((id) => id !== setId);
     } else {
       const next = [...selected, setId];

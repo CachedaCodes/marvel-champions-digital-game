@@ -53,13 +53,20 @@ describe("the modular-set checklist", () => {
     expect(rewardModularSetsOf(["not_printed", "not_printed_either"])).toEqual(["not_printed", "not_printed_either"]);
   });
 
-  it("sums the reward rows of the two counted sets", () => {
+  it("sums the reward rows of exactly the sets given, which are the chosen paying sets", () => {
     expect(modularRewardOf("M-4")).toEqual({ tier: "M-4", xp: 100, loot: "L-3" });
-    expect(modularRewardFor(["bomb_scare", "legions_of_hydra", "weap_master"])).toEqual({
+    expect(modularRewardFor(["legions_of_hydra", "weap_master"])).toEqual({
       xp: 125 + 50,
       loot: ["L-4", "L-2"],
       counted: ["legions_of_hydra", "weap_master"],
     });
+    // No re-ranking: three sets given are three sets paid, so callers pass the launch's chosen reward list.
+    expect(modularRewardFor(["bomb_scare", "legions_of_hydra", "weap_master"])).toEqual({
+      xp: 25 + 125 + 50,
+      loot: ["L-1", "L-4", "L-2"],
+      counted: ["bomb_scare", "legions_of_hydra", "weap_master"],
+    });
+    expect(modularRewardFor(["not_printed"])).toEqual({ xp: 0, loot: [], counted: [] });
     expect(modularRewardFor([])).toEqual({ xp: 0, loot: [], counted: [] });
   });
 });

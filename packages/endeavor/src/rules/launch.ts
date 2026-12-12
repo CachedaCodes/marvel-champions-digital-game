@@ -32,7 +32,7 @@ import {
 import { nextUint32, validateDeck, type CampaignGameInput, type CampaignSeatInput, type CardPool } from "@mc/engine";
 import { ENCOUNTER_MODULAR_SETS, dropZoneOf, type DropZoneRecord, type EndeavorDifficulty } from "../data/realities.js";
 import { ENDEAVOR_MODE_VERSION, type EndeavorAgent, type EndeavorAttempt, type EndeavorRun } from "../run/types.js";
-import { withEvent } from "./events.js";
+import { settledEvents, withEvent } from "./events.js";
 import type { EndeavorProblem, LaunchProblemCode } from "./problems.js";
 import { withRoll } from "./rolls.js";
 import { validateRunDeck } from "./deck.js";
@@ -45,11 +45,15 @@ export interface EndeavorLaunchChoice {
   readonly reality: number;
   readonly dz: number;
   readonly scenarioId: string;
-  /** Every modular set in play: the scenario's printed required/recommended sets. */
+  /**
+   * The modular sets in play. A first play sends exactly the scenario's printed required/recommended sets; a repeat play
+   * (the Drop Zone already cleared) sends the one or two the player chose among them (printed p. 6).
+   */
   readonly modularSetIds: readonly string[];
   /**
    * The sets whose Endeavor rewards count: at most two, and a subset of `modularSetIds`. The screen defaults this to the
-   * two highest tiers (`rewardModularSetsOf`); the player may pick another pair where the encounter brings more.
+   * two highest tiers; the player may pick another pair where the encounter brings more. The settlement pays exactly this
+   * list, never a re-ranking of it.
    */
   readonly rewardModularSetIds: readonly string[];
 }
@@ -117,6 +121,20 @@ export function attemptNumberOf(run: EndeavorRun, reality: number, dz: number): 
         event.detail.reality === reality &&
         event.detail.dz === dz,
     ).length + 1
+  );
+}
+
+/**
+ * Whether the run has already cleared this Reality × DZ, making the next Attempt a **repeat play** (printed p. 6: "After
+ * successfully completing the encounter, you may use your choice of modular sets on repeated plays, up to 2 sets max").
+ *
+ * Only a **settled win** makes a repeat, and only one that still stands: `settledEvents` drops settlements an undo names,
+ * and a loss never counts. Farming a cleared Drop Zone is allowed — the manual lets it be replayed and paid — so this is a
+ * description of the record, not a guard.
+ */
+export function isRepeatPlay(run: EndeavorRun, reality: number, dz: number): boolean {
+  return settledEvents(run).some(
+    (event) => event.detail.outcome === "win" && event.detail.reality === reality && event.detail.dz === dz,
   );
 }
 
@@ -281,10 +299,30 @@ export function launchCheck(
   if (unique.size !== choice.modularSetIds.length) {
     return refuse("modular_mismatch", "A modular set is listed twice.");
   }
-  // The first-play rule is the printed sets only: a launch must send exactly the encounter's own list (its required
-  // count), never a shorter or different one. The client builds it from the same data; this is the seat-level check.
+  // A repeat play may bring any one or two of the encounter's own printed sets; a first play must send exactly the whole
+  // printed list, never a shorter or different one. The client builds both from the same data; this is the seat-level
+  // check (printed p. 6: "you may use your choice of modular sets on repeated plays, up to 2 sets max").
   const printed = ENCOUNTER_MODULAR_SETS[choice.scenarioId] ?? [];
-  if (choice.modularSetIds.length !== printed.length || printed.some((id) => !unique.has(id))) {
+  if (isRepeatPlay(run, choice.reality, choice.dz)) {
+    if (printed.length > 0 && choice.modularSetIds.length === 0) {
+      return refuse(
+        "modular_mismatch",
+        `A repeat play must bring at least one of ${choice.scenarioId}'s modular sets.`,
+      );
+    }
+    if (choice.modularSetIds.length > 2) {
+      return refuse(
+        "too_many_modular_sets",
+        "A repeat play brings at most two modular sets (the rulebook's 'up to 2 sets max').",
+      );
+    }
+    if (choice.modularSetIds.some((id) => !printed.includes(id))) {
+      return refuse(
+        "modular_mismatch",
+        `A repeat play brings only ${choice.scenarioId}'s printed modular sets: ${printed.join(", ")}.`,
+      );
+    }
+  } else if (choice.modularSetIds.length !== printed.length || printed.some((id) => !unique.has(id))) {
     return refuse(
       "modular_mismatch",
       `${choice.scenarioId} brings ${printed.length === 0 ? "no modular sets" : printed.join(", ")}; the launch sent ${

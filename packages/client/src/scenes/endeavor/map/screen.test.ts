@@ -83,6 +83,40 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** A run whose record holds a settled win at this Reality × DZ: the next Attempt there is a repeat play. */
+function clearedRun(run: EndeavorRun, reality: number, dz: number): EndeavorRun {
+  return {
+    ...run,
+    history: [
+      ...run.history,
+      {
+        n: run.history.length + 1,
+        at: "2026-12-09T10:00:00.000Z",
+        kind: "settle",
+        agent: "shared",
+        result: "Settled: the Drop Zone was cleared.",
+        detail: {
+          nodeId: `run-1/R-0${reality}/DZ-${dz}/1`,
+          reality,
+          dz,
+          attempt: 1,
+          scenarioId: "rhino",
+          difficulty: "standard",
+          seed: 1,
+          outcome: "win",
+          xp: { A1: 0, A2: 0 },
+          cards: { A1: [], A2: [] },
+          shawarma: 0,
+          rolls: null,
+          techBefore: { A1: null, A2: null },
+          techAfter: { A1: null, A2: null },
+          lossStreakBefore: { A1: 0, A2: 0 },
+        },
+      },
+    ],
+  };
+}
+
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 40; i++) await Promise.resolve();
 };
@@ -191,6 +225,64 @@ describe("the Reality map screen", () => {
     press({ type: "open-dz", reality: 1, dz: 4 });
     await flush();
     expect(model().dialog).toBeNull();
+  });
+
+  it("launches a repeat play with only the sets the player kept, and never with none", async () => {
+    h.loaded = deepFreeze(clearedRun(aRun(), 1, 3));
+    const { model, press } = open();
+    await flush();
+    press({ type: "open-dz", reality: 1, dz: 3 });
+    await flush();
+    press({ type: "pick-encounter", scenarioId: "ebony-maw" });
+    await flush();
+
+    let dialog = model().dialog!;
+    expect(dialog.repeat).toBe(true);
+    expect(dialog.modulars.filter((option) => option.rewardSet)).toHaveLength(2);
+
+    // One press takes one set out; a second press on the last one leaves it, because a repeat brings at least one.
+    const first = dialog.modulars.find((option) => option.rewardSet)!;
+    press({ type: "toggle-reward-set", setId: first.id });
+    await flush();
+    dialog = model().dialog!;
+    expect(dialog.modulars.filter((option) => option.rewardSet)).toHaveLength(1);
+    const kept = dialog.modulars.find((option) => option.rewardSet)!;
+    press({ type: "toggle-reward-set", setId: kept.id });
+    await flush();
+    expect(model().dialog!.modulars.filter((option) => option.rewardSet)).toHaveLength(1);
+
+    expect(h.saves).toEqual([]);
+    press({ type: "launch" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.activeAttempt).toMatchObject({
+      dz: 3,
+      scenarioId: "ebony-maw",
+      modularSetIds: [kept.id],
+      rewardModularSetIds: [kept.id],
+    });
+    expect(h.starts).toHaveLength(1);
+  });
+
+  it("still sends every printed set on a first play, choosing only which of them pay", async () => {
+    const { model, press } = open();
+    await flush();
+    press({ type: "open-dz", reality: 1, dz: 2 });
+    await flush();
+    press({ type: "pick-encounter", scenarioId: "crossbones" });
+    await flush();
+    const dialog = model().dialog!;
+    expect(dialog.repeat).toBe(false);
+    const unselected = dialog.modulars.find((option) => !option.rewardSet)!;
+    press({ type: "toggle-reward-set", setId: unselected.id });
+    await flush();
+    press({ type: "launch" });
+    await flush();
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.activeAttempt?.modularSetIds).toEqual(["hydra_assault", "weap_master", "legions_of_hydra"]);
+    expect(saved.activeAttempt?.rewardModularSetIds).toHaveLength(2);
+    expect(saved.activeAttempt?.rewardModularSetIds).toContain(unselected.id);
   });
 
   it("a conflicted save reloads the run and starts nothing", async () => {

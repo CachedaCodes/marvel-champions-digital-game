@@ -190,6 +190,20 @@ export const McEndeavorMapPageStyles = css`
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* A cleared DZ is marked, not hidden: the tile is playable and the next Attempt is a repeat play. */
+  .dz-cleared {
+    position: absolute;
+    left: 4px;
+    bottom: 4px;
+    padding: 1px 5px 2px;
+    font-weight: 800;
+    font-size: var(--mc-small-8);
+    letter-spacing: 0.7px;
+    line-height: 1.2;
+    text-transform: uppercase;
+    color: var(--mc-text-ink);
+    background: var(--mc-fill-caution);
+  }
   .dialog-facts {
     display: flex;
     flex-wrap: wrap;
@@ -216,6 +230,11 @@ export const McEndeavorMapPageStyles = css`
     background: var(--mc-fill-parchment);
     outline: 1.5px solid var(--mc-line-ink);
     outline-offset: -1.5px;
+  }
+  /* "Repeat play": the DZ was cleared, so this Attempt's modular list is the player's choice. */
+  .fact.repeat {
+    background: var(--mc-fill-caution);
+    color: var(--mc-text-ink);
   }
   .dialog-heading {
     margin: 10px 0 6px;

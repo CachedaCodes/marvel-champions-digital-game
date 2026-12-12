@@ -29,6 +29,10 @@ export interface EndeavorMapCellModel {
   readonly playable: boolean;
   /** Why it cannot be launched ("Not in this build"), or null when it can. */
   readonly lockedLabel: string | null;
+  /** The run already cleared this DZ: its next Attempt is a repeat play. */
+  readonly cleared: boolean;
+  /** "Cleared", or null while the DZ has not been won. */
+  readonly clearedLabel: string | null;
   /** The dialog is open on this cell. */
   readonly selected: boolean;
 }
@@ -76,6 +80,10 @@ export interface EndeavorModularOptionModel {
 /** The launch dialog's content. */
 export interface EndeavorLaunchDialogModel {
   readonly heading: string;
+  /** The DZ was cleared: this Attempt is a repeat play, so the modular list is the sets to bring. */
+  readonly repeat: boolean;
+  /** "Repeat play", or null on a first play. */
+  readonly repeatLabel: string | null;
   readonly difficulty: string;
   readonly reward: string;
   /** The selected Encounter's villain art; null when the box has none filed. */
