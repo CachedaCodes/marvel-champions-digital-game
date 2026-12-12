@@ -3415,6 +3415,7 @@ export const en = {
   "endeavor.hub.deck": "{count}-card deck",
   "endeavor.hub.agentDeck": "Open {agent}'s deck",
   "endeavor.hub.xp": "XP {xp}",
+  "endeavor.hub.assets": "Assets {count}",
   "endeavor.hub.learnHeading": "Learn an Aspect",
   "endeavor.hub.learnIntro":
     "Justice or Leadership, once each per Agent: 2,500 XP buys the Aspect and its 8 Tier-B, 5 Tier-A and 2 Tier-S pack from the Supply.",

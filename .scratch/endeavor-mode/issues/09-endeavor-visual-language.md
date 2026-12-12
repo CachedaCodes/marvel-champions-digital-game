@@ -8,17 +8,17 @@ starting with the hub.
 
 **Blocked by:** none (presentation only; no rule and no run schema changes).
 
-**Status:** resolved (points 1-3, then the owner's round 2: points 5 and 7a-e, with 4 and 6 still open)
+**Status:** resolved (points 1–3, then the owner's rounds 2–4: points 5 and 7a-e, point 4 with the Aftermath's art, and point 6 as ticket 17)
 
 - [x] The page carries the manual's band: the blue duotone with its halftone screen, the run's name on an amber ribbon, the agency seal drawn in the band's ink, and a `Reality 01 · Earth-616` stamp.
 - [x] Each Agent is a dossier plate: the hero's **large** artwork (not the roster tile) cropped toward the face, the Agent badge, the Aspect chip, the XP plate on amber and the deck plate on paper.
 - [x] Each shop space is a tier ribbon (the letter big, the word small, the price on ink) over the offered card, or over a stamped well that says the space's state; a space that rolled its 6 shows the die face.
 - [x] Section names are ribbons ("Agents", "Helicarrier shop", "Encounter to settle"), as the manual prints them.
 - [x] Every one of these is presentation: no rule, no roll, no run schema, and no new colour — the amber is `--mc-fill-caution`, the band is ink to `--mc-fill-cost`, the halftone is the paper token under opacity.
-- [ ] (_Open, point 4_) Encounter art on the settlement banner (`art/scenarios/<id>/villain.<ext>`) and the loss art on the debrief (`art/outcomes/defeat.avif`).
-- [ ] (_Open, point 5_) The paper grain and halftone as a shared Endeavor surface, so the other four screens inherit it.
-- [ ] (_Open, point 6_) XP, Assets and Clearance as a resource strip (`mc-stat-tile`) instead of one line of text.
-- [ ] (_Open, point 7_) The same treatment on the map, HERO, deck and Aftermath screens.
+- [x] Encounter art on the settlement banner (`art/scenarios/<id>/villain.<ext>`) and the loss art on the debrief (`art/outcomes/defeat.avif`). _(Round 4: `view/endeavor-art.ts`, in the hub banner and debrief, the Aftermath card and the map dialog.)_
+- [x] The paper grain and halftone as a shared Endeavor surface, so the other four screens inherit it. _(Round 2, M5: the halftone lives in `mc-campaign-page`.)_
+- [x] XP and Assets as a resource strip (`mc-stat-tile`) instead of one line of text. _(Ticket 17; its Clearance tile arrives with the clearance milestone, when the record holds a rank to show.)_
+- [x] The same treatment on the map, HERO, deck and Aftermath screens. _(Rounds 2–4.)_
 
 ## Plan
 
@@ -96,5 +96,5 @@ browser and committed on its own:
 | Give the Aftermath its visual pass (item 1 of the list) | The settled Encounter is a card: the box's own villain art beside an `ENCOUNTER` ribbon, the name at 34px and the facts as plates; section names are ribbons; each Agent's XP is an amber plate carrying the round's gain. On a phone the card stacks and the Agents go one under the other.                                                                  |
 | Encounter and outcome art where the plan asked (item 4) | `view/endeavor-art.ts` reads the game's own pictures deterministically (`() => 0`, never a roll): `encounterArtOf(scenarioId)` for the hub's settlement banner, the Aftermath's encounter card and the map's launch dialog; `outcomeArtOf(result)` for the hub's debrief (the shared defeat, where a box has no scene). No new asset, no art pipeline change. |
 
-Point 6 (the resource strip) is what is left of the original plan; the shared kit and the phone action bar are the two
+Point 6 (the resource strip) landed as ticket 17; its Clearance tile waits for the clearance milestone. The shared kit and the phone action bar are the two
 debts these rounds have been adding.

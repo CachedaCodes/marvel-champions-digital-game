@@ -35,8 +35,8 @@ interface AgentAction {
 
 /**
  * # Endeavor run home (page)
- * One run's home in the shared campaign frame: its automatic name, both Agents as cards (hero face, hero, Aspect, deck
- * size and XP), then the Helicarrier's three shop spaces (tier, cost, the offered card or the space's state, and the
+ * One run's home in the shared campaign frame: its automatic name, both Agents as cards (hero face, hero, Aspect and
+ * resource strip), then the Helicarrier's three shop spaces (tier, cost, the offered card or the space's state, and the
  * Aspect it rolled), with Restock behind a confirmation and "Your Choice" as a dialog over the page. The run's actions
  * live in the ink action bar: Restock, and Delete run (which asks first).
  *
@@ -130,7 +130,7 @@ export class McEndeavorHubPage extends LitElement {
               .size=${11}
             ></mc-aspect-chip>
           </div>
-          <p class="plate xp">${agent.xp}</p>
+          <mc-stat-tiles class="resources" .tiles=${agent.resources}></mc-stat-tiles>
         </div>
         <div class="portrait">
           <mc-picture-tile card-id=${agent.cardId} .picture=${agent.picture} .frame=${0} ground="ink"></mc-picture-tile>

@@ -27,6 +27,11 @@ export function xpLabelOf(xp: number): string {
   return t("endeavor.hub.xp", { xp });
 }
 
+/** "Assets 25": every Asset an Agent owns, in the deck and in General Assets together. */
+export function assetsLabelOf(count: number): string {
+  return t("endeavor.hub.assets", { count: formatCount(count) });
+}
+
 /** "Tier B": a shop space's Card Tier as the rulebook names it. */
 export function shopTierLabelOf(tier: ShopTier): string {
   return t("endeavor.helicarrier.tier", { tier });

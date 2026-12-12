@@ -114,6 +114,13 @@ describe("the Helicarrier page model", () => {
       { id: "aggression", label: "Aggression" },
       { id: "protection", label: "Protection" },
     ]);
+    // The resource strip (ticket 17): XP balance and every Asset owned, decked or General, as boxed counts.
+    expect(model.agents.map((agent) => agent.resources)).toEqual(
+      RUN.agents.map((agent) => [
+        { id: "xp", text: "XP 0" },
+        { id: "assets", text: `Assets ${agent.deckAssets.length + agent.generalAssets.length}` },
+      ]),
+    );
     for (const agent of model.agents) expect(agent.picture).not.toBeNull();
   });
 

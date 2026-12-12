@@ -52,7 +52,10 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       picture: null,
       aspect: { id: "aggression", label: "Aggression" },
       openDeck: "Open the deck",
-      xp: "XP 0",
+      resources: [
+        { id: "xp", text: "XP 0" },
+        { id: "assets", text: "Assets 25" },
+      ],
     },
     {
       agent: "A2",
@@ -62,7 +65,10 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       picture: null,
       aspect: { id: "protection", label: "Protection" },
       openDeck: "Open the deck",
-      xp: "XP 0",
+      resources: [
+        { id: "xp", text: "XP 0" },
+        { id: "assets", text: "Assets 30" },
+      ],
     },
   ],
   shop: {
@@ -212,7 +218,14 @@ describe("mc-endeavor-hub-page", () => {
       "aggression",
       "protection",
     ]);
-    expect(findAll(el, ".agent .plate").map((plate) => plate.textContent?.trim())).toEqual(["XP 0", "XP 0"]);
+    // The resource strip: each Agent's boxed counts, in order, over the shared stat-tile kit.
+    expect(findAll(el, "mc-stat-tiles")).toHaveLength(2);
+    expect(findAll(el, "mc-stat-tile").map((tile) => (tile as HTMLElement & { text: string }).text)).toEqual([
+      "XP 0",
+      "Assets 25",
+      "XP 0",
+      "Assets 30",
+    ]);
 
     const seen: EndeavorHubEvent[] = [];
     heard(el, seen);

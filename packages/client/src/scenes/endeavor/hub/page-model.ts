@@ -1,5 +1,5 @@
 /**
- * The run home's page model: the run's name, both Agents (hero, Aspect, deck size, XP), the Helicarrier shop and the run's
+ * The run home's page model: the run's name, both Agents (hero, Aspect, resource strip), the Helicarrier shop and the run's
  * actions. The run record is the authority; the card pool only names the heroes and the shop's offers, and
  * `view/endeavor-hub-model.ts` words the numbers. Opening the screen only reads: `shopViewOf` draws nothing and advances
  * no random stream, and the package is the only place a roll comes from.
@@ -34,6 +34,7 @@ import { encounterArtOf, outcomeArtOf } from "../../../view/endeavor-art.js";
 import { encounterNameOf } from "../../../view/endeavor-map-model.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
+  assetsLabelOf,
   currentAgentLabelOf,
   shopBuyLabelOf,
   shopBuyerLabelOf,
@@ -119,7 +120,12 @@ function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgent
     picture:
       hero.src === null ? null : { src: hero.src, cover: hero.cover, ...(hero.retry ? { retry: hero.retry } : {}) },
     aspect: { id: agent.startingAspect, label: startingAspectLabelOf(agent.startingAspect) },
-    xp: xpLabelOf(agent.xp),
+    // The resource strip ticket 09 asked for (ticket 17): spendable XP and every Asset owned, decked or General.
+    // Clearance has no rank in the record yet, so its tile arrives with the clearance milestone, not as a made-up zero.
+    resources: [
+      { id: "xp", text: xpLabelOf(agent.xp) },
+      { id: "assets", text: assetsLabelOf(agent.deckAssets.length + agent.generalAssets.length) },
+    ],
     openDeck: t("endeavor.hub.agentDeck", { agent: currentAgentLabelOf(agent.id) }),
   };
 }

@@ -2,7 +2,7 @@ import { css } from "lit";
 
 /**
  * The Helicarrier as the training manual lays it out: the blue band (the run's name on an amber ribbon, where the run is,
- * and the agency's seal), section ribbons, each Agent as a character plate (hero art, Aspect chip, XP and deck plates),
+ * and the agency's seal), section ribbons, each Agent as a character plate (hero art, Aspect chip, resource strip),
  * and the shop's three spaces (a ribbon with the tier letter and its price, the offer or a stamped well, the Aspect chip).
  * Restock's confirmation and "Your Choice" are dialogs over the page (`mc-confirm-prompt`, `mc-dialog`), so they take no
  * room in this column.
@@ -275,31 +275,12 @@ export const McEndeavorHubPageStyles = css`
   .aspect {
     display: flex;
   }
-  .plates {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  /* The Agent's resource strip (ticket 17): boxed counts at the facts column's foot, sized for a phone's half-plate. */
+  .resources {
+    --mc-stat-tile-min: 68px;
+    display: block;
+    width: 100%;
     margin-top: auto;
-  }
-  .plate {
-    margin: 0;
-    padding: 5px 9px;
-    font-weight: 800;
-    font-size: var(--mc-small-10);
-    letter-spacing: 0.9px;
-    line-height: 1.2;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-  .plate.xp {
-    align-self: flex-start;
-    margin-top: auto;
-    background: var(--mc-fill-caution);
-    color: var(--mc-text-ink);
-    font-family: var(--mc-font-display);
-    font-weight: 400;
-    font-size: 19px;
-    letter-spacing: 0.3px;
   }
 
   .settlement {

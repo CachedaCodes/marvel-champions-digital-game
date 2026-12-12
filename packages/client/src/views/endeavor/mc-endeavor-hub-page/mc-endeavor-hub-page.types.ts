@@ -1,5 +1,5 @@
 import type { AgentId, PoolAspect, ShopSpace, ShopTier } from "@mc/endeavor";
-import type { HintGlyph, PictureSource } from "@mc/ui";
+import type { HintGlyph, PictureSource, StatTile } from "@mc/ui";
 
 /** The ink bar across the top. */
 export interface EndeavorHubTopBarModel {
@@ -23,8 +23,8 @@ export interface EndeavorAgentCardModel {
   readonly picture: PictureSource | null;
   /** The Agent's starting Aspect: its id (the chip's own colour) and its word. */
   readonly aspect: { readonly id: PoolAspect; readonly label: string };
-  /** "XP 0". */
-  readonly xp: string;
+  /** The Agent's resources as boxed counts: XP balance and Assets owned. Clearance joins this strip with its milestone (ticket 17). */
+  readonly resources: readonly StatTile[];
   /** "Open Agent 1's deck": what a press on the plate says, and its accessible name. */
   readonly openDeck: string;
 }
