@@ -3,6 +3,7 @@ import {
   DROP_ZONES,
   ENCOUNTER_GROUPS,
   ENCOUNTER_MODULAR_SETS,
+  IMPLEMENTED_DZS,
   IMPLEMENTED_REALITIES,
   INFLUENCE_LOOT_TIER,
   INFLUENCE_SLOTS,
@@ -10,7 +11,9 @@ import {
   dropZoneOf,
   encounterGroupOf,
   influenceTierOf,
+  isHeroicDifficulty,
   isImplementedDropZone,
+  isImplementedTier,
   nextInfluenceCellOf,
   nextInfluenceTierOf,
   slotsMatchingDz,
@@ -75,15 +78,29 @@ describe("the 60 Reality × DZ rows", () => {
     expect(labels(6).slice(5)).toEqual(Array<string>(5).fill("heroic-iii"));
   });
 
-  it("implements Realities 01 and 02, all ten rows each", () => {
-    const implemented = DROP_ZONES.filter((row) => row.implemented).map((row) => `${row.reality}/${row.dz}`);
-    expect(IMPLEMENTED_REALITIES).toEqual([1, 2]);
-    expect(implemented).toHaveLength(20);
-    for (const reality of IMPLEMENTED_REALITIES) {
-      for (let dz = 1; dz <= 10; dz++) expect(dropZoneOf(reality, dz)!.implemented).toBe(true);
+  it("implements every Standard and Expert row of the campaign, and no Heroic row", () => {
+    const implemented = DROP_ZONES.filter((row) => row.implemented);
+    expect(IMPLEMENTED_REALITIES).toEqual([1, 2, 3, 4]);
+    expect(implemented).toHaveLength(35);
+    // The build stops at the end of the Expert II rows: every row it leaves out prints a Heroic variant.
+    expect(implemented.filter((row) => isHeroicDifficulty(row.difficulty))).toEqual([]);
+    for (const reality of [1, 2, 3] as const) {
+      for (let dz = 1; dz <= 10; dz++) expect(dropZoneOf(reality, dz)!.implemented, `${reality}/${dz}`).toBe(true);
     }
-    expect(isImplementedDropZone(3, 1)).toBe(false);
-    expect(isImplementedDropZone(2, 10)).toBe(true);
+    for (let dz = 1; dz <= 5; dz++) expect(dropZoneOf(4, dz)!.implemented, `4/${dz}`).toBe(true);
+    for (let dz = 6; dz <= 10; dz++) expect(dropZoneOf(4, dz)!.implemented, `4/${dz}`).toBe(false);
+    expect(IMPLEMENTED_DZS[4]).toEqual([1, 2, 3, 4, 5]);
+    expect(isImplementedDropZone(3, 10)).toBe(true);
+    expect(isImplementedDropZone(4, 5)).toBe(true);
+    expect(isImplementedDropZone(4, 6)).toBe(false);
+    expect(isImplementedDropZone(5, 1)).toBe(false);
+    // A tier is playable only when all three of its printed slots can be filled by an implemented row.
+    expect(isImplementedTier(4, "C")).toBe(true);
+    expect(isImplementedTier(4, "B")).toBe(true);
+    expect(isImplementedTier(4, "A")).toBe(false);
+    expect(isImplementedTier(4, "S")).toBe(false);
+    expect(isImplementedTier(6, "C")).toBe(false);
+    expect(isImplementedTier(3, "S")).toBe(true);
   });
 
   it("repeats each Reality's DZ-6..10 row as the next Reality's DZ-1..5, as the chart prints it", () => {

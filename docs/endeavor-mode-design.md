@@ -374,6 +374,10 @@ Tech card; a concession is a void.
 **Landed by ticket 15 (2026-12-12):** Reality 01 is playable whole (DZ-1..10), and Reality 02 opens once both Agents have
 recruited a hero there, which follows finishing Reality 01. A row is `implemented` by the build; whether a run may play it
 is `realityOpenFor`. Realities 03–06 stay in the data as unimplemented.
+**Landed by ticket 16 (2026-12-12):** the build now covers every Standard, Standard II, Expert and Expert II row: Reality
+03 whole and Reality 04 DZ-1..5. The rows are a per-DZ table (`IMPLEMENTED_DZS`), because Reality 04's other five rows are
+Heroic I; a H.E.R.O. tier counts as playable only when all three of its printed slots can be filled by an implemented row,
+so the campaign's next step stops at Reality 04 Tier B instead of asking for a Heroic cell.
 
 **M5 — Recruit.**
 Influence slots marked on DZ completion, seeded influence draw, candidate pool, recruit at tier completion,
@@ -386,9 +390,9 @@ the next cell of the same Reality, the unchosen return once both Agents have rec
 shows both documents and the Candidate Pool. Seating a recruited hero's deck and the Influence Deck Reset stay
 out of this slice.
 
-**After the slice**, in this order: sell; R&D; learn an Aspect; opening Realities 01–02; clearance tracks (with Life
-Model Decoy); achievements; Mastery units and loadout; Trade. (Selling, learning and Realities 01–02 have landed;
-clearance and the rest are still ahead. Heroic mode is out of scope.)
+**After the slice**, in this order: sell; R&D; learn an Aspect; opening the rest of the campaign; clearance tracks (with
+Life Model Decoy); achievements; Mastery units and loadout; Trade. (Selling, learning and every non-Heroic row of the
+campaign have landed; clearance and the rest are still ahead. Heroic mode is out of scope.)
 
 ---
 

@@ -99,13 +99,16 @@ function withRecruit(
   };
 }
 
-/** A run whose two Agents have both recruited a hero into Reality 02's Tier C, which opens that Reality. */
-function withRealityTwo(run: EndeavorRun): EndeavorRun {
+/** A run whose two Agents have both recruited a hero into `reality`'s Tier C, which opens that Reality. */
+function withHeroIn(run: EndeavorRun, reality: number): EndeavorRun {
   const taken = new Set(run.agents.map((agent) => String(agent.identityCardId)));
   const heroes = ROSTER.filter((hero) => !taken.has(String(hero.id))).slice(0, 2);
   const write = (agent: EndeavorRun["agents"][number], hero: EndeavorRun["agents"][number]["identityCardId"]) => ({
     ...agent,
-    heroDocument: { ...agent.heroDocument, 2: { ...agent.heroDocument[2], C: { recruit: hero } } },
+    heroDocument: {
+      ...agent.heroDocument,
+      [reality]: { ...agent.heroDocument[reality as 1], C: { recruit: hero } },
+    },
   });
   return {
     ...run,
@@ -256,8 +259,11 @@ describe("the Reality map screen", () => {
     press({ type: "open-dz", reality: 2, dz: 1 });
     await flush();
     expect(model().dialog).toBeNull();
-    // Not implemented at all.
     press({ type: "open-dz", reality: 3, dz: 1 });
+    await flush();
+    expect(model().dialog).toBeNull();
+    // Not implemented at all: Reality 05 prints only Heroic rows.
+    press({ type: "open-dz", reality: 5, dz: 1 });
     await flush();
     expect(model().dialog).toBeNull();
     // Reality 01 is open whole, not only DZ-1..3.
@@ -267,7 +273,7 @@ describe("the Reality map screen", () => {
   });
 
   it("opens Reality 02 once both Agents have a hero there, and launches its first encounter", async () => {
-    const run = withRealityTwo(aRun());
+    const run = withHeroIn(aRun(), 2);
     h.loaded = deepFreeze(run);
     const { model, press } = open();
     await flush();
@@ -288,6 +294,20 @@ describe("the Reality map screen", () => {
       },
     });
     expect(h.starts).toHaveLength(1);
+  });
+
+  it("refuses an unimplemented row inside an open Reality", async () => {
+    const run = withHeroIn(aRun(), 4);
+    h.loaded = deepFreeze(run);
+    const { model, press } = open();
+    await flush();
+    // Reality 04 is open, but its DZ-6..10 print Heroic I, which this build does not run.
+    press({ type: "open-dz", reality: 4, dz: 6 });
+    await flush();
+    expect(model().dialog).toBeNull();
+    press({ type: "open-dz", reality: 4, dz: 5 });
+    await flush();
+    expect(model().dialog?.heading).toBe("Reality 04 · DZ-5");
   });
 
   it("launches a repeat play with only the sets the player kept, and never with none", async () => {

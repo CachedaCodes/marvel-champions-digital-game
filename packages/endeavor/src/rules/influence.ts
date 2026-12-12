@@ -16,6 +16,7 @@ import {
   IMPLEMENTED_REALITIES,
   INFLUENCE_LOOT_TIER,
   influenceTierOf,
+  isImplementedTier,
   nextInfluenceCellOf,
   nextInfluenceTierOf,
   slotsMatchingDz,
@@ -432,7 +433,7 @@ export function playableHeroesOf(run: EndeavorRun, agent: AgentId, reality: Real
  * together", printed p. 7).
  */
 export function realityOpenFor(run: EndeavorRun, reality: RealityNumber): boolean {
-  if (!(IMPLEMENTED_REALITIES as readonly number[]).includes(reality)) return false;
+  if (!IMPLEMENTED_REALITIES.includes(reality)) return false;
   if (reality === 1) return true;
   return run.agents.every((agent) => playableHeroesOf(run, agent.id, reality).length > 0);
 }
@@ -457,25 +458,28 @@ export interface InfluenceProgress {
 
 /**
  * The first cell the Agent still owes: a tier whose boxes are not full ("play"), a completed tier whose next cell is
- * still empty ("recruit"), or `complete` once every cell this build implements is filled and recruited. Realities the
- * build does not implement are skipped, so a run that finishes Reality 02 is complete rather than pointed at a map with
- * nothing to play.
+ * still empty ("recruit"), or `complete` once every cell this build implements is filled and recruited. Tiers and
+ * Realities the build cannot play are skipped, so a run that finishes the last implemented row is complete rather than
+ * pointed at a map with nothing to play, and no recruit is asked into a cell the build never runs (Reality 04's Tier A).
  */
 export function progressOf(run: EndeavorRun, agent: AgentId): InfluenceProgress {
-  for (const reality of REALITY_NUMBERS) {
-    if (!(IMPLEMENTED_REALITIES as readonly number[]).includes(reality)) continue;
+  const seated = run.agents.find((candidate) => candidate.id === agent);
+  for (const reality of IMPLEMENTED_REALITIES) {
     for (const tier of INFLUENCE_TIERS) {
+      if (!isImplementedTier(reality, tier)) continue;
       if (!cellComplete(run, reality, tier)) return { reality, tier, step: "play" };
       const target = nextInfluenceCellOf(reality, tier);
       if (target === null) continue;
-      const seated = run.agents.find((candidate) => candidate.id === agent);
+      if (!isImplementedTier(target.reality, target.tier)) continue;
       if (seated && seated.heroDocument[target.reality][target.tier].recruit === null) {
         return { reality, tier, step: "recruit" };
       }
     }
   }
-  const last = (IMPLEMENTED_REALITIES as readonly RealityNumber[]).at(-1) ?? 1;
-  return { reality: last, tier: "S", step: "complete" };
+  // The build's last playable cell: the last implemented Reality's last implemented tier.
+  const lastReality = IMPLEMENTED_REALITIES.at(-1) ?? 1;
+  const lastTier = [...INFLUENCE_TIERS].reverse().find((tier) => isImplementedTier(lastReality, tier)) ?? "S";
+  return { reality: lastReality, tier: lastTier, step: "complete" };
 }
 
 /** A candidate's provenance, worded for a page: the Reality, tier and checkbox where it was revealed. */

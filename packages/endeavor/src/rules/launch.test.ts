@@ -1,7 +1,7 @@
 ﻿import { describe, expect, it } from "vitest";
 import { PLAYABLE_CARDS, cardId, type CardId } from "@mc/content";
 import { ASSET_POOL_ENTRIES } from "../data/assetPool.js";
-import { ENCOUNTER_MODULAR_SETS } from "../data/realities.js";
+import { ENCOUNTER_MODULAR_SETS, type RealityNumber } from "../data/realities.js";
 import { tierCHeroesOf } from "../data/heroTiers.js";
 import { suitUp } from "../run/suitUp.js";
 import type { EndeavorAgent, EndeavorRun } from "../run/types.js";
@@ -524,13 +524,13 @@ const currentHeroesOf = (run: EndeavorRun): readonly [CardId, CardId] => [
   run.agents[1].identityCardId,
 ];
 
-/** A run whose two Agents have both recruited a hero into Reality 02's Tier C, which opens that Reality. */
-function withRealityTwo(run: EndeavorRun): EndeavorRun {
+/** A run whose two Agents have both recruited a hero into `reality`'s Tier C, which opens that Reality. */
+function withHeroIn(run: EndeavorRun, reality: RealityNumber): EndeavorRun {
   const taken = new Set(run.agents.map((agent) => String(agent.identityCardId)));
   const heroes = ROSTER.filter((hero) => !taken.has(String(hero.id))).slice(0, 2);
   const write = (agent: EndeavorAgent, hero: CardId): EndeavorAgent => ({
     ...agent,
-    heroDocument: { ...agent.heroDocument, 2: { ...agent.heroDocument[2], C: { recruit: hero } } },
+    heroDocument: { ...agent.heroDocument, [reality]: { ...agent.heroDocument[reality], C: { recruit: hero } } },
   });
   return {
     ...run,
@@ -712,7 +712,7 @@ describe("Reality progression", () => {
   });
 
   it("launches Reality 02 once both Agents have recruited a hero there", () => {
-    const run = withRealityTwo(aRun());
+    const run = withHeroIn(aRun(), 2);
     expect(realityOpenFor(run, 2)).toBe(true);
     const launched = launchEncounter(
       run,
@@ -734,5 +734,54 @@ describe("Reality progression", () => {
         heroCardIds: [run.agents[0].heroDocument[2].C.recruit, run.agents[1].heroDocument[2].C.recruit],
       },
     });
+  });
+
+  it("launches Reality 03's Expert II rows through the existing difficulty mapping", () => {
+    const run = withHeroIn(aRun(), 3);
+    expect(realityOpenFor(run, 3)).toBe(true);
+    const launched = launchEncounter(
+      run,
+      {
+        reality: 3,
+        dz: 6,
+        scenarioId: "brotherhood-of-badoon",
+        modularSetIds: ["band_of_badoon"],
+        rewardModularSetIds: ["band_of_badoon"],
+      },
+      NOW,
+    );
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    expect(launched.plan.difficultySets).toEqual({ standard: "standard_ii", expert: "expert_ii" });
+    expect(launched.run.activeAttempt).toMatchObject({ reality: 3, dz: 6, difficulty: "expert-ii" });
+  });
+
+  it("opens Reality 04's five Expert II rows and leaves its five Heroic rows out of the build", () => {
+    const run = withHeroIn(aRun(), 4);
+    expect(realityOpenFor(run, 4)).toBe(true);
+    const launched = launchEncounter(
+      run,
+      {
+        reality: 4,
+        dz: 5,
+        scenarioId: "infiltrate-the-museum",
+        modularSetIds: ["menagerie_medley"],
+        rewardModularSetIds: ["menagerie_medley"],
+      },
+      NOW,
+    );
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    expect(launched.plan.difficultySets).toEqual({ standard: "standard_ii", expert: "expert_ii" });
+    // Reality 04 DZ-6..10 print Heroic I, which this build does not run.
+    expect(
+      launchCheck(run, {
+        reality: 4,
+        dz: 6,
+        scenarioId: "infiltrate-the-museum",
+        modularSetIds: ["menagerie_medley"],
+        rewardModularSetIds: ["menagerie_medley"],
+      }),
+    ).toMatchObject({ ok: false, problems: [{ code: "drop_zone_not_implemented" }] });
   });
 });

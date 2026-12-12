@@ -16,6 +16,7 @@ import {
   dropZoneOf,
   heroTierOf,
   influenceTierOf,
+  isHeroicDifficulty,
   isRepeatPlay,
   launchCheck,
   modularTierOf,
@@ -182,14 +183,15 @@ export function modularSetNameOf(setId: string): string {
   return POOL_ENCOUNTER_SETS.find((set) => (set.id as string) === setId)?.name ?? setId;
 }
 
-/** One DZ tile. A cleared DZ says so; a closed Reality says which one must be finished first. */
+/** One DZ tile. A cleared DZ says so; a row the build or the run cannot play says why. */
 function cellOf(
   row: DropZoneRecord,
   open: EndeavorMapScreenState["openDz"],
   run: EndeavorRun | null,
 ): EndeavorRealityMapModel["cells"][number] {
   const cleared = run !== null && isRepeatPlay(run, row.reality, row.dz);
-  const playable = run !== null && realityOpenFor(run, row.reality);
+  // An open Reality can still hold rows the build does not run (Reality 04's five Heroic DZs), so both gates apply.
+  const playable = run !== null && row.implemented && realityOpenFor(run, row.reality);
   return {
     reality: row.reality,
     dz: row.dz,
@@ -203,7 +205,9 @@ function cellOf(
     lockedLabel: playable
       ? null
       : !row.implemented
-        ? t("endeavor.map.notInBuild")
+        ? isHeroicDifficulty(row.difficulty)
+          ? t("endeavor.map.heroicOutOfScope")
+          : t("endeavor.map.notInBuild")
         : run === null
           ? null
           : t("endeavor.map.finishReality", { reality: String(row.reality - 1).padStart(2, "0") }),
@@ -268,7 +272,8 @@ function dialogOf(state: EndeavorMapScreenState): EndeavorLaunchDialogModel | nu
   const run = state.run;
   if (open === null || !run) return null;
   const row = dropZoneOf(open.reality, open.dz);
-  if (!row) return null;
+  // A row the build does not run has no dialog: the tile cannot be opened, and a stale `openDz` must not draw one.
+  if (!row || !row.implemented) return null;
 
   const scenarioId = state.encounterId;
   const printed = modularSetIdsOf(scenarioId);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardId } from "@mc/content";
 import {
+  INFLUENCE_TIERS,
   awardForWin,
   cellComplete,
   drawInfluence,
@@ -54,6 +55,14 @@ function withWin(run: EndeavorRun, reality: RealityNumber, dz: number, outcome: 
 
 const withWins = (run: EndeavorRun, wins: readonly (readonly [RealityNumber, number])[]): EndeavorRun =>
   wins.reduce((current, [reality, dz]) => withWin(current, reality, dz), run);
+
+/** The DZ numbers, in printed order, whose wins fill each tier's three boxes (the shared middle box repeats a DZ). */
+const SLOT_DZS: Readonly<Record<InfluenceTier, readonly number[]>> = {
+  C: [1, 2, 3],
+  B: [4, 5, 4],
+  A: [6, 7, 8],
+  S: [9, 10, 9],
+};
 
 const candidateOf = (identityCardId: string, tier: InfluenceTier = "B") => ({
   identityCardId: cardId(identityCardId),
@@ -300,6 +309,27 @@ describe("recruiting", () => {
       [1, 3],
     ]);
     expect(progressOf(complete, "A1")).toEqual({ reality: 1, tier: "C", step: "recruit" });
+  });
+
+  it("ends the build at Reality 04 Tier B, never asking for a tier it cannot play", () => {
+    // Everything before Reality 04 Tier B is complete and recruited; Reality 04's Heroic rows are not in the build.
+    const played: readonly (readonly [RealityNumber, InfluenceTier])[] = [
+      ...([1, 2, 3] as const).flatMap((reality) => INFLUENCE_TIERS.map((tier) => [reality, tier] as const)),
+      [4, "C"],
+    ];
+    let run = withWins(
+      baseRun(),
+      played.flatMap(([reality, tier]) => SLOT_DZS[tier].map((dz) => [reality, dz] as const)),
+    );
+    for (const [reality, tier] of played) run = withDocumentRecruit(run, "A1", reality, tier, "01001a");
+    expect(progressOf(run, "A1")).toEqual({ reality: 4, tier: "B", step: "play" });
+
+    run = withWins(
+      run,
+      SLOT_DZS.B.map((dz) => [4, dz] as const),
+    );
+    // Tier B completes into Tier A, which prints only Heroic rows: no recruit is asked and the run is complete.
+    expect(progressOf(run, "A1")).toEqual({ reality: 4, tier: "B", step: "complete" });
   });
 });
 

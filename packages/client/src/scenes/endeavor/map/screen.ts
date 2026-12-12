@@ -77,8 +77,9 @@ export function startEndeavorMapScreen(
   const openDz = (reality: number, dz: number): void => {
     if (state.launching) return;
     const row = dropZoneOf(reality, dz);
-    // Open to this run: implemented by the build, and Reality 01 from the start or a later one once the pair is there.
-    if (!row || state.run === null || !realityOpenFor(state.run, reality as RealityNumber)) return;
+    // A row is open when the build implements it and the run may play its Reality: Reality 01 from the start, a later
+    // one once the pair is there. An open Reality can still hold rows the build does not run (Reality 04's Heroic DZs).
+    if (!row || !row.implemented || state.run === null || !realityOpenFor(state.run, reality as RealityNumber)) return;
     const first = row.scenarioIds[0] ?? row.optionalScenarioIds[0] ?? null;
     state.openDz = { reality, dz };
     state.encounterId = first;

@@ -39,9 +39,9 @@ describe("the Reality × DZ data against the app's pools", () => {
     expect([...printed].filter((id) => modularTierOf(id) === null)).toEqual([]);
   });
 
-  it("names every encounter of the implemented Realities", () => {
+  it("names every encounter of the implemented rows", () => {
     const implemented = DROP_ZONES.filter((row) => row.implemented);
-    expect(implemented).toHaveLength(20);
+    expect(implemented).toHaveLength(35);
     for (const row of implemented) {
       for (const id of row.scenarioIds) {
         expect(scenarios.has(id), `${row.reality}/DZ-${row.dz}: ${id}`).toBe(true);

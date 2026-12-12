@@ -12,10 +12,10 @@
  * - The same document's middle influence column is printed `DZ 4/5` (Tier B) and `DZ 9/10` (Tier S): one checkbox
  *   either DZ may fill. `INFLUENCE_SLOTS` records those as two acceptable DZ numbers, never as an invented DZ id.
  *
- * Realities 01 and 02 are implemented in this build; every later row is present but marked `implemented: false`, so the
- * map can show the whole campaign without offering a game the build cannot run. Whether a run may play an implemented row
- * is a separate, per-run question (`realityOpenFor`): Reality 01 is where the campaign starts, and a later Reality opens
- * once both Agents have recruited a hero there (printed pp. 7–8).
+ * Realities 01–03 and Reality 04's first five rows are implemented in this build; every later row is present but marked
+ * `implemented: false`, so the map can show the whole campaign without offering a game the build cannot run. Whether a run
+ * may play an implemented row is a separate, per-run question (`realityOpenFor`): Reality 01 is where the campaign starts,
+ * and a later Reality opens once both Agents have recruited a hero there (printed pp. 7–8).
  */
 
 /** Which Reality a row belongs to. The rewards chart prints them 1–6, in this order. */
@@ -79,12 +79,29 @@ export interface DropZoneRecord extends RealityDropZone {
   readonly encounterGroup: 1 | 2 | 3 | 4 | 5;
   readonly scenarioIds: readonly string[];
   readonly optionalScenarioIds: readonly string[];
-  /** Whether this build implements the row (Realities 01 and 02, all ten DZs each). */
+  /** Whether this build implements the row (Realities 01–03 whole, Reality 04 DZ-1..5). */
   readonly implemented: boolean;
 }
 
-/** The Realities this build implements. Reality 01 is open from Suit-Up; a later one opens per run (`realityOpenFor`). */
-export const IMPLEMENTED_REALITIES: readonly RealityNumber[] = [1, 2];
+/**
+ * The Drop Zones this build implements, Reality by Reality. The build covers the campaign's Standard, Standard II, Expert
+ * and Expert II rows; the rest of the chart prints only the Heroic variants, which are out of scope (design §10, owner
+ * decision 2026-12-12). Reality 04 is the case that needs per-row support: its DZ-1..5 are Expert II and its DZ-6..10 are
+ * Heroic I.
+ */
+export const IMPLEMENTED_DZS: Readonly<Record<RealityNumber, readonly DropZoneNumber[]>> = {
+  1: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  2: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  3: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  4: [1, 2, 3, 4, 5],
+  5: [],
+  6: [],
+};
+
+/** The Realities this build implements at all (at least one Drop Zone). Reality 01 is open from Suit-Up. */
+export const IMPLEMENTED_REALITIES: readonly RealityNumber[] = ([1, 2, 3, 4, 5, 6] as const).filter(
+  (reality) => IMPLEMENTED_DZS[reality].length > 0,
+);
 
 /** The five printed encounter lists (H.E.R.O. document, printed pp. 9A–9B). Names are the document's; the ids are the
  * game's scenarios. Two of the document's lines are printed with their Collector shorthand:
@@ -169,6 +186,11 @@ export function influenceTierOf(dz: DropZoneNumber): InfluenceTier {
   if (dz <= 5) return "B";
   if (dz <= 8) return "A";
   return "S";
+}
+
+/** Whether a row prints one of the Heroic variants, which this build does not run (design §10, owner decision 2026-12-12). */
+export function isHeroicDifficulty(difficulty: EndeavorDifficulty): boolean {
+  return difficulty.startsWith("heroic-");
 }
 
 /**
@@ -362,11 +384,23 @@ export const REALITIES: readonly RealityRow[] = (
 
 /** Whether this build implements a Reality × DZ. A row in an implemented Reality may still be closed to a given run. */
 export function isImplementedDropZone(reality: number, dz: number): boolean {
-  return (IMPLEMENTED_REALITIES as readonly number[]).includes(reality) && dz >= 1 && dz <= 10;
+  const implemented: readonly DropZoneNumber[] | undefined = IMPLEMENTED_DZS[reality as RealityNumber];
+  return implemented !== undefined && implemented.some((candidate) => candidate === dz);
 }
 
 /**
- * Every one of the 60 rows, with its encounters resolved through `ENCOUNTER_GROUPS` and its slice availability. This is
+ * Whether this build implements every checkbox of a Reality × tier: each of the tier's three printed slots must be
+ * fillable by an implemented DZ (Tier B's middle slot accepts `DZ 4` or `DZ 5`, Tier S's `DZ 9` or `DZ 10`). A tier that
+ * fails this can never reach three boxes, so the campaign's next step never asks a run to play it.
+ */
+export function isImplementedTier(reality: RealityNumber, tier: InfluenceTier): boolean {
+  return INFLUENCE_SLOTS.filter((slot) => slot.tier === tier).every((slot) =>
+    slot.dzs.some((dz) => isImplementedDropZone(reality, dz)),
+  );
+}
+
+/**
+ * Every one of the 60 rows, with its encounters resolved through `ENCOUNTER_GROUPS` and its build availability. This is
  * the array the map draws and the launch rules read.
  */
 export const DROP_ZONES: readonly DropZoneRecord[] = REALITIES.flatMap((reality) =>

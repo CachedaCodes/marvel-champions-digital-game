@@ -78,15 +78,18 @@ function clearedRun(run: EndeavorRun, reality: number, dz: number): EndeavorRun 
   };
 }
 
-/** A run whose two Agents have both recruited a hero into Reality 02's Tier C, which opens that Reality. */
-function withRealityTwo(run: EndeavorRun): EndeavorRun {
+/** A run whose two Agents have both recruited a hero into `reality`'s Tier C, which opens that Reality. */
+function withHeroIn(run: EndeavorRun, reality: number): EndeavorRun {
   const taken = new Set(run.agents.map((agent) => String(agent.identityCardId)));
   const heroes = tierCHeroesOf()
     .filter((hero) => !taken.has(String(hero.id)))
     .slice(0, 2);
   const write = (agent: EndeavorRun["agents"][number], hero: string): EndeavorRun["agents"][number] => ({
     ...agent,
-    heroDocument: { ...agent.heroDocument, 2: { ...agent.heroDocument[2], C: { recruit: cardId(hero) } } },
+    heroDocument: {
+      ...agent.heroDocument,
+      [reality]: { ...agent.heroDocument[reality as 1], C: { recruit: cardId(hero) } },
+    },
   });
   return {
     ...run,
@@ -117,23 +120,27 @@ describe("the Reality map", () => {
       selected: false,
     });
     expect(model.realities[0]!.cells[3]!.lockedLabel).toBeNull();
-    // Implemented but not open says which Reality to finish; not implemented says so.
+    // Implemented but not open says which Reality to finish; a Heroic row is not in the build at all.
     expect(model.realities[1]!.cells[0]!.lockedLabel).toBe("Finish Reality 01");
-    expect(model.realities[2]!.cells[0]!.lockedLabel).toBe("Not in this build");
+    expect(model.realities[2]!.cells[0]!.lockedLabel).toBe("Finish Reality 02");
+    expect(model.realities[3]!.cells[0]!.lockedLabel).toBe("Finish Reality 03");
+    expect(model.realities[3]!.cells[6]!.lockedLabel).toBe("Heroic — not in this build");
+    expect(model.realities[4]!.cells[0]!.lockedLabel).toBe("Heroic — not in this build");
     expect(model.tiers.map((tier) => `${tier.tier}:${tier.span}`)).toEqual(["C:3", "B:2", "A:3", "S:2"]);
     // The columns each band holds, for the phone's own tab.
     expect(model.tiers.map((tier) => tier.dzs.join(","))).toEqual(["1,2,3", "4,5", "6,7,8", "9,10"]);
   });
 
   it("opens Reality 02 once both Agents have recruited a hero there, and seats them", () => {
-    const run = withRealityTwo(aRun());
+    const run = withHeroIn(aRun(), 2);
     const state = mapStateFor();
     state.run = run;
     state.loading = false;
     let model = mapPageModelOf({ frame, state, glyph: null });
     expect(model.realities[1]!.cells.every((cell) => cell.playable)).toBe(true);
-    // Reality 03 still waits for its own heroes.
+    // Reality 03 is implemented but still waits for its own heroes.
     expect(model.realities[2]!.cells.every((cell) => !cell.playable)).toBe(true);
+    expect(model.realities[2]!.cells[0]!.lockedLabel).toBe("Finish Reality 02");
 
     state.openDz = { reality: 2, dz: 1 };
     state.encounterId = "risky-business";
@@ -145,6 +152,38 @@ describe("the Reality map", () => {
     expect(dialog.agents.map((agent) => agent.options.map((option) => option.cardId))).toEqual(
       run.agents.map((agent) => [String(agent.heroDocument[2].C.recruit)]),
     );
+    expect(dialog.launch.enabled).toBe(true);
+  });
+
+  it("opens Reality 03 whole and Reality 04 only through its Expert II rows", () => {
+    const run = withHeroIn(withHeroIn(aRun(), 3), 4);
+    const state = mapStateFor();
+    state.run = run;
+    state.loading = false;
+    const model = mapPageModelOf({ frame, state, glyph: null });
+    expect(model.realities[2]!.cells.every((cell) => cell.playable)).toBe(true);
+    expect(model.realities[3]!.cells.map((cell) => cell.playable)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(model.realities[3]!.cells[0]!.lockedLabel).toBeNull();
+    expect(model.realities[3]!.cells[5]!.lockedLabel).toBe("Heroic — not in this build");
+
+    state.openDz = { reality: 3, dz: 6 };
+    state.encounterId = "brotherhood-of-badoon";
+    state.rewardSetIds = defaultRewardSetIdsOf("brotherhood-of-badoon");
+    state.heroIds = defaultHeroIdsOf(run, 3);
+    const dialog = mapPageModelOf({ frame, state, glyph: null }).dialog!;
+    expect(dialog.heading).toBe("Reality 03 · DZ-6");
+    expect(dialog.difficulty).toBe("Expert II");
     expect(dialog.launch.enabled).toBe(true);
   });
 

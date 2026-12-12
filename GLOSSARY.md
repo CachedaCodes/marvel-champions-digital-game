@@ -25,7 +25,8 @@ A numbered slot in a **Reality** naming its encounters, difficulty, XP award and
 _Avoid_: node, level
 
 **Implemented Reality**:
-A **Reality** this build can run. Realities 01 and 02 are implemented; later ones stay in the row data but are never open.
+A **Reality** this build can run, whole or in part. Realities 01–03 are implemented whole and Reality 04 through **Drop
+Zone** 5; the rows left out print the Heroic variants, which are out of scope, so they are never open.
 
 **Open Reality**:
 A **Reality** whose **Drop Zones** the **Run** may play. Reality 01 is open from **Suit-Up**; a later Reality opens once
