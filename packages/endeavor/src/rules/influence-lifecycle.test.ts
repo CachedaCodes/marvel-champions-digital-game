@@ -312,7 +312,8 @@ describe("H.E.R.O. lifecycle", () => {
     const beforeRolls = full.shared.rolls.length;
     const farmed = playWin(full, 1);
     expect(markedSlotsOf(farmed, 1, "C")).toEqual([true, true, true]);
-    expect(farmed.history.at(-1)?.kind).toBe("settle");
+    // The farm win is the second DZ-1 win: it completes Any 2 DZ-1, paid right behind its settle event (ticket 21).
+    expect(farmed.history.at(-1)).toMatchObject({ kind: "achievement", detail: { lineId: "standard-any-2-dz-1" } });
     const farmSettle = farmed.history.filter((event) => event.kind === "settle").at(-1);
     if (!farmSettle || !("influence" in farmSettle.detail)) throw new Error("no farming settlement");
     expect(farmSettle.detail.influence).toEqual([]);

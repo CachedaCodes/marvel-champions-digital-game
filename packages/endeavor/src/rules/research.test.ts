@@ -71,8 +71,8 @@ function drain(run: EndeavorRun, aspect: PoolAspect, tiers: readonly CardTier[])
 }
 
 const detailOf = (run: EndeavorRun): ResearchDetail => {
-  const event = run.history[run.history.length - 1]!;
-  expect(event.kind).toBe("research-and-development");
+  // The bundle's own event: a first purchase trails its achievement payment behind it (ticket 21).
+  const event = [...run.history].reverse().find((candidate) => candidate.kind === "research-and-development")!;
   return event.detail as ResearchDetail;
 };
 
@@ -132,7 +132,7 @@ describe("the printed bundle", () => {
 
   test("records the roll, the Aspect and the cards taken in one run event", () => {
     const next = bought(rich(runWithSeed(7)));
-    const event = next.history[next.history.length - 1]!;
+    const event = [...next.history].reverse().find((candidate) => candidate.kind === "research-and-development")!;
     expect(event.agent).toBe("A1");
     expect(event.result).toBe(
       "Agent 1 bought an R&D bundle of Aggression for 750 XP (rolled 5) and took 1 asset from the Supply.",
@@ -151,7 +151,12 @@ describe("the printed bundle", () => {
   test("has no per-visit or per-Agent limit: a second bundle can be bought at once", () => {
     const once = bought(rich(runWithSeed(7)));
     const twice = bought(once);
-    expect(twice.history.map((event) => event.kind)).toEqual(["research-and-development", "research-and-development"]);
+    // The first bundle trails its first-R&D achievement payment (ticket 21); the second bundle completes nothing new.
+    expect(twice.history.map((event) => event.kind)).toEqual([
+      "research-and-development",
+      "achievement",
+      "research-and-development",
+    ]);
     const detail = detailOf(twice);
     expect(agentOf(twice).xp).toBe(5000 - 2 * RESEARCH_COST + detail.compensation);
     expect(agentOf(twice).generalAssets).toHaveLength(1 + detail.cards.length);
@@ -286,7 +291,7 @@ describe("an exhausted Supply", () => {
     expect(agentOf(next).xp).toBe(5000 - RESEARCH_COST + 300);
     // No card could be drawn, so no draw consumed the stream or entered the log.
     expect(next.shared.rolls.map((roll) => roll.purpose)).toEqual(["research-and-development:bundle"]);
-    expect(next.history[next.history.length - 1]?.result).toBe(
+    expect([...next.history].reverse().find((candidate) => candidate.kind === "research-and-development")?.result).toBe(
       "Agent 1 bought an R&D bundle of Basic for 750 XP (rolled 1) and took 0 assets from the Supply. " +
         "The Supply could not pay 3 of the 3 draws, so Agent 1 was paid 300 XP compensation instead.",
     );

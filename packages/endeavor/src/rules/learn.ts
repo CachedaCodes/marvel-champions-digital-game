@@ -10,6 +10,7 @@
 import type { CardTier, PoolAspect } from "../data/assetPool.js";
 import type { RngState } from "@mc/engine";
 import type { AgentId, EndeavorAgent, EndeavorRun, LearnAspectDetail, OwnedAsset, Roll } from "../run/types.js";
+import { withAchievementPayments } from "./achievements.js";
 import { drawDownChain, type WeightedDraw } from "./draw.js";
 import { withEvent } from "./events.js";
 import { takeFromBucket, type AssetPool } from "./pool.js";
@@ -149,8 +150,7 @@ export function learnAspect(run: EndeavorRun, agentId: AgentId, aspect: PoolAspe
     detail: { aspect, cost, cards: gained, shortfall } satisfies LearnAspectDetail,
   });
   const agents = run.agents.map((current, seat) => (seat === index ? next : current)) as [EndeavorAgent, EndeavorAgent];
-  return {
-    ok: true,
-    run: { ...run, agents, shared: { ...run.shared, assetPool: pool, rng, rolls }, history },
-  };
+  const learnedRun: EndeavorRun = { ...run, agents, shared: { ...run.shared, assetPool: pool, rng, rolls }, history };
+  // Learning pays its Solo Operations Drop at this cause (ticket 21); the pack's cards may complete a collection.
+  return { ok: true, run: withAchievementPayments(learnedRun, at) };
 }

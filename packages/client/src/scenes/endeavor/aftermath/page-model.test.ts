@@ -236,6 +236,52 @@ describe("a win's influence award", () => {
   });
 });
 
+describe("an achievement in the Aftermath", () => {
+  it("words achievement XP lines with their printed line, and a queued achievement Drop with its source", () => {
+    const run = launchedRun();
+    const attempt = run.activeAttempt!;
+    const draft: EndeavorSettlement = {
+      nodeId: attempt.nodeId,
+      attempt,
+      outcome: "win",
+      reason: "villainDefeated",
+      settledAt: NOW,
+      xp: [
+        { agent: "A1", source: "dz", amount: 200 },
+        { agent: "A1", source: "achievement", amount: 150, achievementLineId: "standard-any-2-dz-1" },
+        { agent: "A2", source: "dz", amount: 200 },
+        { agent: "A2", source: "achievement", amount: 150, achievementLineId: "standard-any-2-dz-1" },
+      ],
+      drops: [
+        drop(1, "A1", "L-3", "tier-c-basic", {
+          source: "achievement",
+          state: "resolved",
+          aspect: "basic",
+          rewardTier: "C",
+          achievementPayment: 2,
+          achievementLineId: "first-purchase",
+          pick: { cardId: ENTRY.cardId, cardTier: "C", source: "loot" },
+        }),
+      ],
+      tech: [],
+      unbandedMinions: [],
+      influence: [],
+      achievements: [{ lineId: "standard-any-2-dz-1", agents: ["A1", "A2"], xp: 150, lootTier: null }],
+      rolls: null,
+    };
+    const model = modelOf(state({ ...run, pendingSettlement: draft }));
+    const achievementLines = model.lines.filter((line) => line.source === "achievement");
+    expect(achievementLines.map((line) => [line.agent, line.label, line.description, line.amount])).toEqual([
+      ["Agent 1", "Achievement", "Complete Any 2 DZ-1 Encounters", "+150 XP"],
+      ["Agent 2", "Achievement", "Complete Any 2 DZ-1 Encounters", "+150 XP"],
+    ]);
+    expect(model.drops[0]!.sourceLabel).toBe("Achievement");
+    expect(model.drops[0]!.outcome).toContain(ENTRY.printedName);
+    expect(model.lines.find((line) => line.source === "loot")?.description).toContain("· Achievement");
+    expect(model.agents[0]!.xp).toBe("0 XP → 350 XP (+350)");
+  });
+});
+
 describe("a loss's Aftermath", () => {
   it("words the loss, the side schemes, the minions and the Tech chooser", () => {
     const run = launchedRun();

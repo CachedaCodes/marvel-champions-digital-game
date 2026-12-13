@@ -12,6 +12,7 @@
  */
 import type { CardTier, PoolAspect } from "../data/assetPool.js";
 import type { AgentId, EndeavorAgent, EndeavorRun, OwnedAsset, ResearchDetail } from "../run/types.js";
+import { withAchievementPayments } from "./achievements.js";
 import { drawDownChain } from "./draw.js";
 import { withEvent } from "./events.js";
 import { COMPENSATION_XP } from "./loot.js";
@@ -173,8 +174,8 @@ export function buyResearchBundle(run: EndeavorRun, agentId: AgentId, aspect: Po
     detail: { aspect, cost, roll: face, cards: gained, compensation } satisfies ResearchDetail,
   });
   const agents = run.agents.map((current, seat) => (seat === index ? next : current)) as [EndeavorAgent, EndeavorAgent];
-  return {
-    ok: true,
-    run: { ...run, agents, shared: { ...run.shared, assetPool: pool, rng, rolls }, history },
-  };
+  const bought: EndeavorRun = { ...run, agents, shared: { ...run.shared, assetPool: pool, rng, rolls }, history };
+  // A first R&D package pays its Solo Operations Drop at this cause (ticket 21); the bundle's cards may also
+  // complete an Aspect collection, whose XP lands here too.
+  return { ok: true, run: withAchievementPayments(bought, at) };
 }

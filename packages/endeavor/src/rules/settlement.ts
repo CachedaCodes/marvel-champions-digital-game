@@ -43,6 +43,8 @@ import type {
   OwnedAsset,
   Roll,
   RewardType,
+  RunEvent,
+  SettlementAchievementAward,
   SettlementDrop,
   SettlementXpLine,
 } from "../run/types.js";
@@ -54,6 +56,12 @@ import { latestSettlement, withEvent, withUndoEvent } from "./events.js";
 import { drawDie, withRoll } from "./rolls.js";
 import { ASPECT_OF_ROLL } from "./shop.js";
 import { deckOf } from "./deck.js";
+import {
+  achievementAwardsForWin,
+  achievementPaymentResultOf,
+  achievementPaymentsForSettlement,
+  queuedAchievementDropsOf,
+} from "./achievements.js";
 import { lootTierOfMinionHealth, minionHealthOf, SIDE_SCHEME_XP } from "./minions.js";
 import { settledTechOf, techOfferFor } from "./tech.js";
 import {
@@ -193,6 +201,8 @@ interface DrawnDrop {
   readonly lootTier: LootTier;
   readonly minion?: { readonly cardId: CardId; readonly hp: number };
   readonly modularSet?: { readonly setId: string; readonly tier: ModularTier };
+  readonly achievementPayment?: number;
+  readonly achievementLineId?: string;
 }
 
 /**
@@ -286,6 +296,8 @@ function rollOneDrop(input: {
     reward,
     ...(planned.minion ? { minion: planned.minion } : {}),
     ...(planned.modularSet ? { modularSet: planned.modularSet } : {}),
+    ...(planned.achievementPayment !== undefined ? { achievementPayment: planned.achievementPayment } : {}),
+    ...(planned.achievementLineId !== undefined ? { achievementLineId: planned.achievementLineId } : {}),
   };
   if (reward === "nothing") {
     return { drop: { ...base, state: "resolved" }, state: { rng, rolls, shawarmaLeft } };
@@ -324,8 +336,16 @@ function rollOneDrop(input: {
   };
 }
 
-/** The XP lines a draft owes, per Agent, in payout order: the row first, then the modular sum, then the side schemes. */
-function xpLinesToPay(run: EndeavorRun, outcome: "win" | "loss", request: SettleRequest): readonly SettlementXpLine[] {
+/**
+ * The XP lines a draft owes, per Agent, in payout order: the row first, then the modular sum, the side schemes,
+ * then the achievement lines this victory completes (ticket 21), each naming its printed line.
+ */
+function xpLinesToPay(
+  run: EndeavorRun,
+  outcome: "win" | "loss",
+  request: SettleRequest,
+  achievementAwards: readonly SettlementAchievementAward[] = [],
+): readonly SettlementXpLine[] {
   const attempt = run.activeAttempt;
   if (!attempt) throw new Error("unreachable: a draft is worked out over a launched attempt");
   const lines: SettlementXpLine[] = [];
@@ -363,6 +383,11 @@ function xpLinesToPay(run: EndeavorRun, outcome: "win" | "loss", request: Settle
         amount: request.sideSchemesDefeated * SIDE_SCHEME_XP,
         sideSchemes: request.sideSchemesDefeated,
       });
+    }
+    for (const award of achievementAwards) {
+      if (award.xp > 0 && award.agents.includes(agent.id)) {
+        lines.push({ agent: agent.id, source: "achievement", amount: award.xp, achievementLineId: award.lineId });
+      }
     }
   }
   return lines;
@@ -417,7 +442,18 @@ export function settleEncounter(
     if (error instanceof InvalidGameFacts) return refuseSettle("invalid_game_facts", error.message);
     throw error;
   }
-  const xp = xpLinesToPay(run, outcome, request);
+  // The achievement lines this victory completes, worked out against the shipped record (ticket 21): their XP
+  // rides this draft, and a Reality completion's Drop is drawn with this Aftermath's own drops below.
+  const achievementAwards =
+    outcome === "win"
+      ? achievementAwardsForWin(run, {
+          reality: attempt.reality,
+          dz: attempt.dz,
+          scenarioId: attempt.scenarioId,
+          modularSetIds: attempt.modularSetIds,
+        })
+      : [];
+  const xp = xpLinesToPay(run, outcome, request, achievementAwards);
 
   // The influence checkboxes a victory filled. The award is worked out before the drops but a reveal is drawn after
   // them, so the DZ's own rewards keep their printed order and the draft's roll range covers the reveals too.
@@ -447,6 +483,25 @@ export function settleEncounter(
     ...influence.flatMap((award) =>
       award.resolution?.kind === "loot"
         ? [{ agent: award.agent, source: "influence" as const, lootTier: award.resolution.lootTier }]
+        : [],
+    ),
+    // The achievement Drops earlier causes queued (ticket 21), FIFO, resolve in this Aftermath; after them, this
+    // victory's own Reality completions draw their Drops here too (ticket 22 answers On Leave instead, in draft).
+    ...queuedAchievementDropsOf(run).map((queued) => ({
+      agent: queued.agent,
+      source: "achievement" as const,
+      lootTier: queued.lootTier,
+      achievementPayment: queued.payment,
+      achievementLineId: queued.lineId,
+    })),
+    ...achievementAwards.flatMap((award) =>
+      award.lootTier !== null
+        ? award.agents.map((agent) => ({
+            agent,
+            source: "achievement" as const,
+            lootTier: award.lootTier as LootTier,
+            achievementLineId: award.lineId,
+          }))
         : [],
     ),
   ];
@@ -505,6 +560,7 @@ export function settleEncounter(
     tech: outcome === "loss" ? [techOfferFor(run, "A1"), techOfferFor(run, "A2")] : [],
     unbandedMinions: drawn.unbanded,
     influence: awards,
+    ...(achievementAwards.length > 0 ? { achievements: achievementAwards } : {}),
     ...(resetReturns.length > 0 ? { influenceResetReturns: resetReturns } : {}),
     rolls: to >= from ? { from, to } : null,
   };
@@ -685,6 +741,7 @@ function voidRun(run: EndeavorRun, request: SettleRequest, at: string): Endeavor
     techBefore: { A1: run.agents[0].shieldTech, A2: run.agents[1].shieldTech },
     techAfter: { A1: run.agents[0].shieldTech, A2: run.agents[1].shieldTech },
     lossStreakBefore: { A1: run.agents[0].lossesInARow, A2: run.agents[1].lossesInARow },
+    modularSetIds: attempt.modularSetIds,
   };
   return {
     ...run,
@@ -863,21 +920,9 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
   const techAfter: Record<AgentId, HeldTech | null> =
     draft.outcome === "win" ? { A1: null, A2: null } : { A1: settled.held.A1, A2: settled.held.A2 };
 
-  const updated = run.agents.map((agent) => {
-    const next: EndeavorAgent = {
-      ...agent,
-      xp: agent.xp + xp[agent.id],
-      generalAssets: [...agent.generalAssets, ...cards[agent.id]],
-      shieldTech: techAfter[agent.id],
-      lossesInARow: draft.outcome === "win" ? 0 : agent.lossesInARow + 1,
-    };
-    // `deckOf` is the one place the Tech card joins or leaves the deck, so the stored deck and the held card agree.
-    return { ...next, deck: deckOf(next) };
-  });
-  const [firstUpdated, secondUpdated] = updated;
-  if (!firstUpdated || !secondUpdated) throw new Error("unreachable: a run always seats two Agents");
-  const agents: [EndeavorAgent, EndeavorAgent] = [firstUpdated, secondUpdated];
-
+  const achievementDropsResolved = [
+    ...new Set(draft.drops.flatMap((drop) => (drop.achievementPayment !== undefined ? [drop.achievementPayment] : []))),
+  ];
   const detail = {
     nodeId: draft.nodeId,
     reality: draft.attempt.reality,
@@ -897,7 +942,45 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     influence: draft.influence,
     // What a reset returned from the pool during this draft, for undo; absent (as on older records) when none did.
     ...(draft.influenceResetReturns?.length ? { influenceResetReturns: draft.influenceResetReturns } : {}),
+    modularSetIds: draft.attempt.modularSetIds,
+    ...(achievementDropsResolved.length > 0 ? { achievementDropsResolved } : {}),
   };
+
+  // The payments this commit records (ticket 21): the draft's awards — credited through the draft's own lines
+  // and drops above — plus any line the committed picks complete beyond them, whose XP joins these totals. The
+  // preliminary settle event lets the replay see this settlement standing; the event finally recorded carries
+  // the final totals, which is also what undo subtracts.
+  const settlementN = run.history.length + 1;
+  const prelimHistory = withEvent(run.history, {
+    at,
+    kind: "settle",
+    agent: "shared",
+    result: "",
+    detail,
+  });
+  const achievementSettlement = achievementPaymentsForSettlement({
+    runBefore: run,
+    runAfterSettle: { ...run, history: prelimHistory },
+    awards: draft.achievements ?? [],
+    settlement: settlementN,
+  });
+  xp.A1 += achievementSettlement.additionalXpByAgent.A1;
+  xp.A2 += achievementSettlement.additionalXpByAgent.A2;
+
+  const updated = run.agents.map((agent) => {
+    const next: EndeavorAgent = {
+      ...agent,
+      xp: agent.xp + xp[agent.id],
+      generalAssets: [...agent.generalAssets, ...cards[agent.id]],
+      shieldTech: techAfter[agent.id],
+      lossesInARow: draft.outcome === "win" ? 0 : agent.lossesInARow + 1,
+    };
+    // `deckOf` is the one place the Tech card joins or leaves the deck, so the stored deck and the held card agree.
+    return { ...next, deck: deckOf(next) };
+  });
+  const [firstUpdated, secondUpdated] = updated;
+  if (!firstUpdated || !secondUpdated) throw new Error("unreachable: a run always seats two Agents");
+  const agents: [EndeavorAgent, EndeavorAgent] = [firstUpdated, secondUpdated];
 
   const candidatePool = [
     ...run.shared.candidates,
@@ -916,13 +999,30 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     ),
   ];
 
-  const history = withEvent(run.history, {
-    at,
-    kind: "settle",
-    agent: "shared",
-    result: `${draft.outcome === "win" ? "Won" : "Lost"} ${draft.attempt.scenarioId} (Reality ${draft.attempt.reality} DZ-${draft.attempt.dz}): +${xp.A1} XP to Agent 1, +${xp.A2} XP to Agent 2.`,
-    detail,
-  });
+  const finalDetail = {
+    ...detail,
+    xp: { ...xp },
+    ...(achievementSettlement.payments.length > 0
+      ? { achievementLines: achievementSettlement.payments.map((payment) => payment.lineId) }
+      : {}),
+  };
+  let history: readonly RunEvent[] = [
+    ...run.history,
+    {
+      ...prelimHistory.at(-1)!,
+      result: `${draft.outcome === "win" ? "Won" : "Lost"} ${draft.attempt.scenarioId} (Reality ${draft.attempt.reality} DZ-${draft.attempt.dz}): +${xp.A1} XP to Agent 1, +${xp.A2} XP to Agent 2.`,
+      detail: finalDetail,
+    },
+  ];
+  for (const payment of achievementSettlement.payments) {
+    history = withEvent(history, {
+      at,
+      kind: "achievement",
+      agent: payment.agents.length === 1 ? (payment.agents[0] as AgentId) : "shared",
+      result: achievementPaymentResultOf(payment),
+      detail: payment,
+    });
+  }
 
   return {
     ok: true,
@@ -1071,6 +1171,7 @@ export type AftermathLineSource =
   | "loot"
   | "shawarma"
   | "nothing"
+  | "achievement"
   | "compensation";
 
 /** One structured Aftermath line. The page model turns it into copy and card names. */
@@ -1098,6 +1199,10 @@ export interface AftermathLine {
   readonly sideSchemes?: number;
   /** A loss line: the difficulty whose row paid it. */
   readonly difficulty?: EndeavorSettlement["attempt"]["difficulty"];
+  /** An achievement line or drop: the printed line that paid it. */
+  readonly achievementLineId?: string;
+  /** A queued achievement drop's line: the payment event that owes it. */
+  readonly achievementPayment?: number;
 }
 
 /** One Agent's XP around the settlement: what the draft grants, shown before it is committed. */
@@ -1125,6 +1230,8 @@ export interface EndeavorAftermath {
   readonly tech: EndeavorSettlement["tech"];
   /** The influence checkboxes this victory filled and what each has chosen so far (ticket 08). */
   readonly influence: readonly InfluenceAward[];
+  /** The achievement lines this victory completes, as worked out for the draft (ticket 21). */
+  readonly achievements: readonly SettlementAchievementAward[];
   readonly resolved: number;
   readonly total: number;
   /** The drop the Agent must answer next, or null when every drop is resolved. */
@@ -1165,6 +1272,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
         ...(line.sideSchemes ? { sideSchemes: line.sideSchemes } : {}),
         ...(line.difficulty ? { difficulty: line.difficulty } : {}),
         ...(line.modularSets ? { modularSets: line.modularSets } : {}),
+        ...(line.achievementLineId ? { achievementLineId: line.achievementLineId } : {}),
       });
     }
   }
@@ -1177,6 +1285,10 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
     });
   }
   for (const drop of draft.drops) {
+    const achievementFields = {
+      ...(drop.achievementLineId !== undefined ? { achievementLineId: drop.achievementLineId } : {}),
+      ...(drop.achievementPayment !== undefined ? { achievementPayment: drop.achievementPayment } : {}),
+    };
     switch (drop.state) {
       case "aspect":
       case "card":
@@ -1185,6 +1297,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
       case "resolved":
         if (drop.pick) {
           lines.push({
+            ...achievementFields,
             source: "loot",
             agent: drop.agent,
             amount: 0,
@@ -1202,6 +1315,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
           });
         } else if (drop.shawarma) {
           lines.push({
+            ...achievementFields,
             source: "shawarma",
             agent: drop.agent,
             amount: 0,
@@ -1216,6 +1330,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
           });
         } else if (drop.compensation !== undefined) {
           lines.push({
+            ...achievementFields,
             source: "compensation",
             agent: drop.agent,
             amount: drop.compensation,
@@ -1230,6 +1345,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
           });
         } else {
           lines.push({
+            ...achievementFields,
             source: "nothing",
             agent: drop.agent,
             amount: 0,
@@ -1261,6 +1377,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
     drops: draft.drops,
     tech: draft.tech,
     influence: draft.influence,
+    achievements: draft.achievements ?? [],
     resolved: draft.drops.filter((drop) => drop.state === "resolved").length,
     total: draft.drops.length,
     nextDrop: next?.n ?? null,

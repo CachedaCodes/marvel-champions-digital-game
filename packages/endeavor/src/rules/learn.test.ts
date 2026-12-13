@@ -192,7 +192,10 @@ describe("learning", () => {
     const taken = agentOf(next).generalAssets.slice(1);
     expect(taken).toHaveLength(15);
     expect(taken.every((asset) => asset.cardTier === "B")).toBe(true);
-    expect(next.history[next.history.length - 1]?.result).not.toContain("could not fill");
+    // The learn event itself (its first-learn achievement payment trails it, ticket 21).
+    expect([...next.history].reverse().find((candidate) => candidate.kind === "learn-aspect")?.result).not.toContain(
+      "could not fill",
+    );
   });
 
   test("charges even when the Supply cannot fill the pack, and records the shortfall", () => {
@@ -201,8 +204,7 @@ describe("learning", () => {
     const next = learned(empty);
     expect(agentOf(next).xp).toBe(5000 - LEARN_ASPECT_COST);
     expect(agentOf(next).generalAssets).toHaveLength(1); // only the fixture's own Justice Asset
-    const event = next.history[next.history.length - 1]!;
-    expect(event.kind).toBe("learn-aspect");
+    const event = [...next.history].reverse().find((candidate) => candidate.kind === "learn-aspect")!;
     expect(event.detail).toMatchObject({ aspect: "justice", cost: LEARN_ASPECT_COST, shortfall: 15 });
     expect(event.result).toContain("could not fill 15");
     expect(next.shared.rolls).toHaveLength(empty.shared.rolls.length);
@@ -210,7 +212,7 @@ describe("learning", () => {
 
   test("records the price, the Aspect and the cards taken", () => {
     const next = learned(rich());
-    const event = next.history[next.history.length - 1]!;
+    const event = [...next.history].reverse().find((candidate) => candidate.kind === "learn-aspect")!;
     expect(event.kind).toBe("learn-aspect");
     expect(event.agent).toBe("A1");
     expect(event.result).toContain(`learned Justice for ${LEARN_ASPECT_COST} XP`);

@@ -107,6 +107,20 @@ describe("the log page model", () => {
     expect(line).toMatchObject({ kindLabel: "R&D bundle", agent: "Agent 1", prominent: false });
   });
 
+  it("names an achievement payment and marks it prominent", () => {
+    const run = withLog([
+      event(
+        1,
+        "2026-12-10T10:00:00.000Z",
+        "achievement",
+        "A1",
+        "Agent 1 completed an achievement: Purchase your first asset from the Helicarrier vendor. L-3 Drop queued for the next Aftermath.",
+      ),
+    ]);
+    const line = modelOf(state(run)).events[0]!;
+    expect(line).toMatchObject({ kindLabel: "Achievement", agent: "Agent 1", prominent: true });
+  });
+
   it("marks settlements and undos so they stand out without opening the Aftermath", () => {
     const run = withLog([
       event(1, "2026-12-10T10:00:00.000Z", "settle", "shared", "Settled."),

@@ -37,6 +37,7 @@ import type {
   OwnedAsset,
   RunEvent,
 } from "../run/types.js";
+import { withAchievementPayments } from "./achievements.js";
 import { withEvent } from "./events.js";
 import type { ClearanceProblemCode, EndeavorProblem } from "./problems.js";
 
@@ -365,7 +366,9 @@ export function claimClearanceRank(
     } satisfies ClearanceClaimDetail,
   });
   const agents = run.agents.map((current, seat) => (seat === index ? next : current)) as [EndeavorAgent, EndeavorAgent];
-  return { ok: true, run: { ...run, agents, history } };
+  // A claimed card counts toward its Aspect's collection like any post-Suit-Up grant (ticket 21): claiming the
+  // last missing card of an Aspect pays that line here, at the claim.
+  return { ok: true, run: withAchievementPayments({ ...run, agents, history }, at) };
 }
 
 export type ChooseSpecializationCheck =

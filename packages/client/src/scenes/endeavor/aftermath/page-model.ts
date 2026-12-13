@@ -10,6 +10,7 @@ import type { AnyCard } from "@mc/content";
 import {
   ASSET_POOL_ENTRIES,
   POOL_ASPECTS,
+  achievementLineOf,
   aftermathOf,
   canCommitByCompensation,
   compensationOf,
@@ -102,6 +103,7 @@ const heroTierLabelOf = (tier: "C" | "B" | "A" | "S"): string => {
 
 /** The settlement source behind a drop's line, appended so a minion's or a set's card says where it came from. */
 function sourceSuffixOf(line: AftermathLine): string {
+  if (line.achievementLineId) return ` · ${t("endeavor.aftermath.dropSource.achievement")}`;
   if (line.minion) return ` · ${t("endeavor.aftermath.dropSource.minion")}`;
   if (line.modularSet) return ` · ${t("endeavor.aftermath.dropSource.modular")}`;
   return "";
@@ -189,6 +191,16 @@ function lineModelOf(line: AftermathLine): EndeavorAftermathLineModel {
         description: t("endeavor.aftermath.lineLoss", {
           difficulty: t(`endeavor.difficulty.${line.difficulty ?? "standard"}`),
         }),
+        amount: t("endeavor.aftermath.amount", { xp: line.amount }),
+        cardId: null,
+      };
+    case "achievement":
+      return {
+        source: line.source,
+        label: aftermathSourceLabelOf(line.source),
+        agent,
+        description:
+          achievementLineOf(line.achievementLineId ?? "")?.printedLine ?? aftermathSourceLabelOf(line.source),
         amount: t("endeavor.aftermath.amount", { xp: line.amount }),
         cardId: null,
       };

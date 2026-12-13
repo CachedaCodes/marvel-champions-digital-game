@@ -168,7 +168,8 @@ describe("the Endeavor service lifecycle", () => {
     expect(countedCardsOf(agent.deck)).toBe(41);
     expect(agent.deck.cards.find((line) => String(line.cardId) === String(bought.cardId))?.quantity).toBe(1);
     expect(bucketSupply(reloaded!.shared.assetPool, key)).toBe(copies - 1);
-    expect(reloaded!.history.map((event) => event.kind)).toEqual(["purchase", "equip"]);
+    // The first purchase trails its Solo Operations achievement payment (ticket 21).
+    expect(reloaded!.history.map((event) => event.kind)).toEqual(["purchase", "achievement", "equip"]);
     expect(reloaded!.history[0]).toMatchObject({
       n: 1,
       at: service.timestamp(),

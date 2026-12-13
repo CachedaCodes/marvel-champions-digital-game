@@ -108,8 +108,48 @@ export {
   takeFromBucketKey,
   type AssetPool,
 } from "./rules/pool.js";
+export {
+  ACHIEVEMENT_BLOCKS,
+  ACHIEVEMENT_LINES,
+  achievementBlockOf,
+  achievementLineOf,
+  achievementLinesOfBlock,
+  type AchievementBlock,
+  type AchievementBlockId,
+  type AchievementGoal,
+  type AchievementLine,
+  type AchievementReward,
+  type EncounterAchievementBand,
+} from "./data/achievements.js";
 export { drawDie, drawPosition, withRoll } from "./rules/rolls.js";
-export { latestSettlement, settledEvents, withEvent, withUndoEvent } from "./rules/events.js";
+export {
+  latestSettlement,
+  settledEvents,
+  undoneSettlementNumbersOf,
+  withEvent,
+  withUndoEvent,
+} from "./rules/events.js";
+export {
+  achievementAwardsForWin,
+  achievementPaymentResultOf,
+  achievementPaymentsForSettlement,
+  achievementPaymentsOf,
+  achievementProgressOf,
+  completedAchievementsOf,
+  decorationsOf,
+  lastPlayableTierOf,
+  masteryUnitsFromAchievementsOf,
+  queuedAchievementDropsOf,
+  withAchievementPayments,
+  type AchievementFirsts,
+  type AchievementPayment,
+  type AchievementProgress,
+  type AchievementWinFact,
+  type CompletedAchievement,
+  type EncounterWinProgress,
+  type QueuedAchievementDrop,
+  type SettlementAchievementPayments,
+} from "./rules/achievements.js";
 export { SIDE_SCHEME_XP, lootTierOfMinionHealth, minionHealthOf } from "./rules/minions.js";
 export {
   applyTech,
@@ -311,6 +351,7 @@ export { runNameOf, suitUp, type SuitUpChoice, type SuitUpRequest, type SuitUpRe
 export {
   ENDEAVOR_MODE_VERSION,
   ENDEAVOR_RECORD_SCHEMA,
+  type AchievementPaymentDetail,
   type AgentId,
   type AssetSource,
   type Candidate,
@@ -340,6 +381,7 @@ export {
   type RewardType,
   type Roll,
   type RunEvent,
+  type SettlementAchievementAward,
   type SettlementDetail,
   type SettlementDrop,
   type SettlementXpLine,

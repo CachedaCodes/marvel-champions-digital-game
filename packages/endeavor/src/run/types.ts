@@ -27,6 +27,8 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * event and ticket 20's `clearance-claim`/`clearance-specialization` events join at the same schema: no stored field
  * changes shape, Clearance state is derived from its events and stored nowhere else, and a record written before them
  * simply holds no such events (record validation reads only the schema and mode versions, so an older record stays readable).
+ * Ticket 21's `achievement` payment events and the settlement's additive achievement fields join the same way: progress
+ * is derived from the record and stored nowhere else, Loot Drop queue included, so an older record stays readable.
  */
 export const ENDEAVOR_RECORD_SCHEMA = 8;
 
@@ -258,18 +260,24 @@ export interface SettlementDrop {
   readonly minion?: { readonly cardId: CardId; readonly hp: number };
   /** A modular drop's set and tier. */
   readonly modularSet?: { readonly setId: string; readonly tier: ModularTier };
+  /** A queued achievement drop: the `n` of the `achievement` payment event that owes it, resolved by this draft. */
+  readonly achievementPayment?: number;
+  /** An achievement drop of this draft: the printed line it pays (a queued drop, or a Reality completion's Drop). */
+  readonly achievementLineId?: string;
 }
 
 /** Where a drop came from. The DZ row and the loss row each pay a flat set of tiers; a minion and a modular set name
  * the card or set that produced theirs. */
-export type DropSource = "dz" | "modular" | "minion" | "loss" | "influence";
+export type DropSource = "dz" | "modular" | "minion" | "loss" | "influence" | "achievement";
 
 /** One awarded XP line of a settlement draft. The DZ row used to be a bare `dzXp`; every source is a line now, so the
  * Aftermath reads one list and the history keeps the provenance of each number. */
 export interface SettlementXpLine {
   readonly agent: AgentId;
-  readonly source: "dz" | "modular" | "sideScheme" | "loss" | "compensation";
+  readonly source: "dz" | "modular" | "sideScheme" | "loss" | "compensation" | "achievement";
   readonly amount: number;
+  /** An achievement line: the printed line that completing it pays. */
+  readonly achievementLineId?: string;
   /** A compensation line: the drop that paid it. */
   readonly drop?: number;
   /** A side-scheme line: how many completed schemes the count covered (the house-rule line states it). */
@@ -343,6 +351,27 @@ export interface InfluenceDetail {
   readonly lootTier?: LootTier;
 }
 
+/**
+ * One achievement line this victory is completing, worked out when the draft is drawn (ticket 21). Its XP rides
+ * `xp` as `achievement` lines; a Reality completion's Drop rides `drops` in this same draft (ticket 22 replaces
+ * that Drop with the On Leave choice). The payment itself is recorded at the commit as an `achievement` event.
+ */
+export interface SettlementAchievementAward {
+  readonly lineId: string;
+  /** Who is paid: both Agents for every shared line (no Solo Operations line completes from a victory yet). */
+  readonly agents: readonly AgentId[];
+  /** XP paid to each receiving Agent; 0 for a Drop line. */
+  readonly xp: number;
+  /** The Loot Tier of the Drop this award carries in this draft, or null for an XP line. */
+  readonly lootTier: LootTier | null;
+  /** The Decoration the block earns with this line, where this line completes the block. */
+  readonly decoration?: string;
+  /** Mastery Units granted to each receiving Agent with this line (a completed Reality, a Decoration, or both). */
+  readonly masteryUnits?: number;
+  /** The Reality this line completed, where it is a Realities line (ticket 22's choice reads it). */
+  readonly reality?: RealityNumber;
+}
+
 /** What a recruit wrote: the hero, the completed cell and the cell it went into. */
 export interface RecruitDetail {
   readonly reality: RealityNumber;
@@ -382,6 +411,8 @@ export interface EndeavorSettlement {
   readonly unbandedMinions: readonly UnbandedMinion[];
   /** The influence checkboxes a victory filled, Agent 1 then Agent 2; a loss and a void have none. */
   readonly influence: readonly InfluenceAward[];
+  /** The achievement lines this victory completes (wins only; absent on drafts written before ticket 21). */
+  readonly achievements?: readonly SettlementAchievementAward[];
   /** Pooled Candidates an Influence Deck Reset returned to its tier's deck while this draft was drawn, in pool
    * order, so the commit can record them on its settle event for undo. Absent when no reset returned any. */
   readonly influenceResetReturns?: readonly Candidate[];
@@ -461,6 +492,40 @@ export interface SettlementDetail {
    * their provenance survives), so undo can put exactly those Candidates back in the pool. Absent on settlements
    * written before the reset existed, and on settlements whose draws never reset a deck; those undo as before. */
   readonly influenceResetReturns?: readonly Candidate[];
+  /** The modular sets in play for this Encounter, so the win log alone derives Modular Sets progress (ticket 21). */
+  readonly modularSetIds?: readonly string[];
+  /** The achievement lines this settlement paid, in payment order (ticket 21). Absent when it paid none. */
+  readonly achievementLines?: readonly string[];
+  /** Queued achievement payments this settlement's draft resolved, by payment event `n` (ticket 21). */
+  readonly achievementDropsResolved?: readonly number[];
+}
+
+/**
+ * What paying an achievement recorded (ticket 21): the printed line, who was paid, and what they received — XP
+ * at once, a queued Loot Drop (resolved in a later Aftermath, FIFO), and any Mastery Unit the completion carried
+ * (a Decoration's, a completed Reality's, or both). One event per line completion; the two Agents a shared line
+ * pays ride the same event. A payment a settlement caused names that settlement, so undoing it unpays the line.
+ */
+export interface AchievementPaymentDetail {
+  readonly lineId: string;
+  readonly block: string;
+  readonly agents: readonly AgentId[];
+  /** XP paid to each receiving Agent; 0 for a Drop line. */
+  readonly xp: number;
+  /** The queued Drop's Loot Tier, or null when the line pays XP (or, for a Reality, its Drop resolved in-draft). */
+  readonly lootTier: LootTier | null;
+  /** The event `n` whose cause completed the line (a purchase, a recruit, the settlement itself…). */
+  readonly cause: number;
+  /** The `n` of the `settle` event that paid it, where a settlement's commit paid it. */
+  readonly settlement?: number;
+  /** This payment's Drop already resolved inside its own settlement's draft (a Reality completion). */
+  readonly lootResolvedInSettlement?: boolean;
+  /** The Decoration gained with this payment, where this line completed its block. */
+  readonly decoration?: string;
+  /** Mastery Units granted to each receiving Agent with this payment. */
+  readonly masteryUnits?: number;
+  /** The Reality completed, where the line is a Realities line. */
+  readonly reality?: RealityNumber;
 }
 
 /** Undoing a settlement: the event it reverses. */
@@ -490,6 +555,7 @@ export interface RunEvent {
     | "settle"
     | "undo"
     | "recruit"
+    | "achievement"
     | "influence-return";
   /** Which Agent the event belongs to; `"shared"` for a decision about the run itself (a launch or a settlement). */
   readonly agent: AgentId | "shared";
@@ -510,6 +576,7 @@ export interface RunEvent {
     | InfluenceDetail
     | RecruitDetail
     | InfluenceReturnDetail
+    | AchievementPaymentDetail
     | UndoDetail;
 }
 

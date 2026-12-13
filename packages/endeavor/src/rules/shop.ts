@@ -29,6 +29,7 @@ import {
 import type { AgentId, EndeavorAgent, EndeavorRun, Roll, Shop, ShopSpace, ShopTier } from "../run/types.js";
 import { bucketKeyOf, bucketSupply, takeFromBucketKey, type AssetPool } from "./pool.js";
 import type { BuyProblemCode, EndeavorProblem } from "./problems.js";
+import { withAchievementPayments } from "./achievements.js";
 import { drawDownChain } from "./draw.js";
 import { withEvent } from "./events.js";
 import { drawDie, withRoll } from "./rolls.js";
@@ -353,17 +354,16 @@ export function buyOffer(run: EndeavorRun, request: BuyRequest): BuyOutcome {
     result: `${agentLabelOf(agent)} bought ${entry.printedName} (${ASPECT_LABEL[space.aspect]} ${space.cardTier}) for ${cost} XP.`,
     detail: { bucket, cost },
   });
-  return {
-    ok: true,
-    run: {
-      ...run,
-      agents,
-      shared: {
-        ...run.shared,
-        assetPool: takeFromBucketKey(run.shared.assetPool, bucket),
-        shop: { spaces: { ...run.shared.shop.spaces, [tier]: { tier, state: "sold" } } },
-      },
-      history,
+  const bought: EndeavorRun = {
+    ...run,
+    agents,
+    shared: {
+      ...run.shared,
+      assetPool: takeFromBucketKey(run.shared.assetPool, bucket),
+      shop: { spaces: { ...run.shared.shop.spaces, [tier]: { tier, state: "sold" } } },
     },
+    history,
   };
+  // A first purchase (or the last card of an Aspect) completes its achievement at this cause (ticket 21).
+  return { ok: true, run: withAchievementPayments(bought, at) };
 }
