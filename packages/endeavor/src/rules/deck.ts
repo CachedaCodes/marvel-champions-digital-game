@@ -9,8 +9,10 @@
  *
  * Three invariants hold after every write, and each is pinned by a test:
  *
- * 1. `deckOf(agent)` equals `agent.deck`. The deck is stored, not derived at play time, so a game reads one
- *    `DeckContents`; every move rewrites it from `deckAssets`.
+ * 1. `deckOf(agent, pool, loadout)` equals `agent.deck` for the loadout its stored deck was built with. The deck is
+ *    stored, not derived at play time, so a game reads one `DeckContents`; every move rewrites it from `deckAssets`
+ *    plus the Agent's Mastery loadout (ticket 23), which lives in the history events, never in `deckAssets` — the
+ *    stored deck is its cache, rebuilt from those two sources so a rebuild can never count a card twice.
  * 2. Every owned Asset is in exactly one of `deckAssets` and `generalAssets`. Nothing is owned by being in the deck alone.
  * 3. No move touches the run's RNG: purchases and deck edits are decisions, and Restock stays the only draw.
  */
@@ -34,6 +36,7 @@ import {
   uniqueLabel,
   type CardPool,
 } from "@mc/engine";
+import { masteryCardOf } from "../data/mastery.js";
 import type { AgentId, EndeavorAgent, EndeavorRun, OwnedAsset } from "../run/types.js";
 import type { DeckMoveProblemCode, EndeavorProblem, RunDeckProblemCode } from "./problems.js";
 import { signatureCardsOf } from "./startingDeck.js";
@@ -67,7 +70,11 @@ const choosableUnlocks = (agent: EndeavorAgent): readonly CoreAspect[] =>
  * deck, aggregated by card id in first-appearance order. Suit-Up and every move go through this, so the stored deck and the
  * Assets cannot disagree.
  */
-export function deckOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): DeckContents {
+export function deckOf(
+  agent: EndeavorAgent,
+  pool: CardPool = PLAYABLE_CARDS,
+  masteryCardIds: readonly CardId[] = [],
+): DeckContents {
   const lines = new Map<string, DeckCardEntry>();
   const add = (cardId: CardId, quantity: number): void => {
     const key = String(cardId);
@@ -76,6 +83,9 @@ export function deckOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): D
   };
   for (const entry of signatureCardsOf(agent.identityCardId, pool)) add(entry.cardId, entry.quantity);
   for (const asset of agent.deckAssets) add(asset.cardId, 1);
+  // The equipped Mastery Cards (ticket 23): derived from the run's history by the caller, never owned Assets, so
+  // they join the deck here and only here — a rebuild from these sources counts each exactly once.
+  for (const cardId of masteryCardIds) add(cardId, 1);
   // The held SHIELD Tech card is campaign state, not an Asset: it joins the deck here and leaves it the same way, so no
   // owned-Asset list ever holds it and no sell or return-to-pool path can reach it (ticket 07).
   if (agent.shieldTech) add(agent.shieldTech.cardId, 1);
@@ -124,7 +134,11 @@ function copyLimitOf(cards: readonly AnyCard[]): number | null {
  * printed quantities, 40–50 counted cards, and at most three copies of any title. Every problem is reported, not just the
  * first, so a screen can say everything that is wrong at once.
  */
-export function validateRunDeck(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): RunDeckValidation {
+export function validateRunDeck(
+  agent: EndeavorAgent,
+  pool: CardPool = PLAYABLE_CARDS,
+  masteryCardIds: readonly CardId[] = [],
+): RunDeckValidation {
   const cards = poolIndex(pool);
   const identity = cards.get(String(agent.identityCardId));
   if (!identity || identity.type !== "hero_identity") {
@@ -138,7 +152,7 @@ export function validateRunDeck(agent: EndeavorAgent, pool: CardPool = PLAYABLE_
       ],
     };
   }
-  return validateAgainst(agent, identity, cards, pool);
+  return validateAgainst(agent, identity, cards, pool, masteryCardIds);
 }
 
 function validateAgainst(
@@ -146,6 +160,7 @@ function validateAgainst(
   identity: HeroIdentityCard,
   cards: ReadonlyMap<string, AnyCard>,
   pool: CardPool,
+  masteryCardIds: readonly CardId[],
 ): RunDeckValidation {
   const problems: EndeavorProblem<RunDeckProblemCode>[] = [];
   const signature = signatureCardsOf(agent.identityCardId, pool);
@@ -155,7 +170,11 @@ function validateAgainst(
     ...agent.generalAssets.map((asset) => String(asset.cardId)),
     // The held Tech card is owned by being held: it is in the deck without being an Asset (ticket 07).
     ...(agent.shieldTech ? [String(agent.shieldTech.cardId)] : []),
+    // The equipped Mastery Cards are held the same way (ticket 23): derived from the history, in the deck
+    // without being Assets, so the caller names the Agent's loadout here.
+    ...masteryCardIds.map((cardId) => String(cardId)),
   ]);
+  const masteryIds = new Set(masteryCardIds.map((cardId) => String(cardId)));
 
   // 1. Ownership: a deck line is one the Agent may have, never a card conjured into the list.
   const unowned = agent.deck.cards
@@ -177,6 +196,9 @@ function validateAgainst(
       // The held SHIELD Tech card is a campaign grant: `specificTo` an encounter set, so the ordinary offer rule
       // refuses it, while the campaign is exactly what makes it legal (RRG v1.8 p. 11; ticket 07).
       if (agent.shieldTech && String(line.cardId) === String(agent.shieldTech.cardId)) return false;
+      // An equipped Mastery Card likewise joins by the campaign's own rule (ticket 23), whatever its Aspect or
+      // campaign set: the loadout, not the deckbuilding offer, is what admits it.
+      if (masteryIds.has(String(line.cardId))) return false;
       const card = cards.get(String(line.cardId));
       return card !== undefined && !cardOfferedToDeck(card, identity, chosen).offered;
     })
@@ -258,6 +280,17 @@ export const indexOfOwnedAsset = (assets: readonly OwnedAsset[], asset: OwnedAss
 const without = (assets: readonly OwnedAsset[], index: number): readonly OwnedAsset[] =>
   assets.filter((_asset, at) => at !== index);
 
+/**
+ * The Mastery Cards the Agent's stored deck already caches (ticket 23): the loadout lines in it, recognized by
+ * the pool. An ordinary move rebuilds the deck from `deckAssets`, so it carries these over — the loadout itself
+ * is derived from the history by `rules/mastery.ts`; this only keeps the cache coherent across the move.
+ */
+function cachedMasteryCardIds(agent: EndeavorAgent, pool: CardPool): readonly CardId[] {
+  return agent.deck.cards.flatMap((line) =>
+    masteryCardOf(line.cardId, pool) !== undefined ? Array.from({ length: line.quantity }, () => line.cardId) : [],
+  );
+}
+
 /** The run with one Agent replaced (and, when given, a new event log). */
 function withAgent(
   run: EndeavorRun,
@@ -311,8 +344,9 @@ export function equipAsset(
     deckAssets: [...agent.deckAssets, agent.generalAssets[placed]!],
     generalAssets: without(agent.generalAssets, placed),
   };
-  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, pool) };
-  const verdict = validateRunDeck(candidate, pool);
+  const masteryCardIds = cachedMasteryCardIds(agent, pool);
+  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, pool, masteryCardIds) };
+  const verdict = validateRunDeck(candidate, pool, masteryCardIds);
   if (!verdict.ok) return { ok: false, problems: verdict.problems };
 
   const history = withEvent(run.history, {
@@ -356,8 +390,9 @@ export function unequipAsset(
     deckAssets: without(agent.deckAssets, placed),
     generalAssets: [...agent.generalAssets, agent.deckAssets[placed]!],
   };
-  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, pool) };
-  const verdict = validateRunDeck(candidate, pool);
+  const masteryCardIds = cachedMasteryCardIds(agent, pool);
+  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, pool, masteryCardIds) };
+  const verdict = validateRunDeck(candidate, pool, masteryCardIds);
   if (!verdict.ok) return { ok: false, problems: verdict.problems };
 
   const history = withEvent(run.history, {

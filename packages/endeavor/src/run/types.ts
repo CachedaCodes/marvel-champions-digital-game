@@ -29,6 +29,9 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * simply holds no such events (record validation reads only the schema and mode versions, so an older record stays readable).
  * Ticket 21's `achievement` payment events and the settlement's additive achievement fields join the same way: progress
  * is derived from the record and stored nowhere else, Loot Drop queue included, so an older record stays readable.
+ * Ticket 23's `mastery-take`/`mastery-equip`/`mastery-unequip` events join at the same schema for the same reason:
+ * possession and each Agent's loadout are derived from the history, and the stored deck is only their cache, so a
+ * record written before them holds no such events and reads as an untouched Mastery deck.
  */
 export const ENDEAVOR_RECORD_SCHEMA = 8;
 
@@ -549,6 +552,11 @@ export interface AchievementPaymentDetail {
   readonly reality?: RealityNumber;
 }
 
+/** What taking or (un)equipping a Mastery Card changed (ticket 23): the card, from the shared Mastery deck. */
+export interface MasteryDetail {
+  readonly cardId: CardId;
+}
+
 /** Undoing a settlement: the event it reverses. */
 export interface UndoDetail {
   /** The `n` of the `settle` event being reversed. */
@@ -573,6 +581,9 @@ export interface RunEvent {
     | "trade-asset"
     | "trade-xp"
     | "swap-aspects"
+    | "mastery-take"
+    | "mastery-equip"
+    | "mastery-unequip"
     | "equip"
     | "unequip"
     | "launch"
@@ -604,6 +615,7 @@ export interface RunEvent {
     | RecruitDetail
     | InfluenceReturnDetail
     | AchievementPaymentDetail
+    | MasteryDetail
     | UndoDetail;
 }
 

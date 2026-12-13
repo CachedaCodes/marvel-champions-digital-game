@@ -12,7 +12,8 @@
  * `CampaignGrant` with `deckSize: "counted"`: the engine waives the Aspect restriction for those copies while still
  * counting them toward 40–50 (ticket 02's recorded seam). Identity-set cards need no grant — the engine already exempts
  * the chosen identity's own cards — and a permanent later added to the deck (SHIELD Tech, ticket 07) will be granted
- * without a size rule.
+ * without a size rule. An equipped Mastery Card (ticket 23) is a campaign grant the same way, counted: campaign
+ * -specific to the GMW Market set, it is legal in the seat only granted, and it counts toward 40–50 by its grant.
  *
  * Everything here is pure: the seed draw happens in `launchEncounter`, which returns the run with its stream advanced
  * and the draw logged, and the caller persists it. `launchCheck` draws nothing, so a screen may ask "could this launch?"
@@ -44,7 +45,9 @@ import {
   type EndeavorAttempt,
   type EndeavorRun,
 } from "../run/types.js";
+import { masteryCardOf } from "../data/mastery.js";
 import { settledEvents, withEvent } from "./events.js";
+import { loadoutOf } from "./mastery.js";
 import type { EndeavorProblem, LaunchProblemCode } from "./problems.js";
 import { withRoll } from "./rolls.js";
 import { deckOf, validateRunDeck } from "./deck.js";
@@ -79,15 +82,19 @@ export interface EndeavorLaunchChoice {
 
 /**
  * One Agent as it would be deployed with a chosen hero: the same owned Assets, that hero's identity set. The deck is
- * rebuilt because the identity set is derived, never stored; nothing else about the Agent moves (ticket 14).
+ * rebuilt because the identity set is derived, never stored; nothing else about the Agent moves (ticket 14). The
+ * Agent's Mastery loadout rides along whatever the hero or Reality (ticket 23): the caller derives it from the
+ * run's history and names it here, and the rebuild — signature plus Assets plus loadout, never the stored deck —
+ * counts each equipped card exactly once however the stored cache already reads.
  */
 export function deployedAgentOf(
   agent: EndeavorAgent,
   heroCardId: CardId,
   pool: CardPool = PLAYABLE_CARDS,
+  masteryCardIds: readonly CardId[] = [],
 ): EndeavorAgent {
   const deployed: EndeavorAgent = { ...agent, identityCardId: heroCardId };
-  return { ...deployed, deck: deckOf(deployed, pool) };
+  return { ...deployed, deck: deckOf(deployed, pool, masteryCardIds) };
 }
 
 /** One Agent as a campaign seat: identity, expanded deck, and the off-Aspect copies the engine must grant. */
@@ -249,7 +256,12 @@ export function seatOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): E
   const tech = agent.shieldTech;
   const techCard = tech ? cards.get(String(tech.cardId)) : undefined;
   const aspectGrants = grantedCopiesOf(agent, cards);
-  const granted = [...aspectGrants, ...(tech ? [tech.cardId] : [])];
+  // The equipped Mastery Cards are campaign grants too (ticket 23): campaign-specific to the GMW Market set, so the
+  // engine admits a copy only where the campaign granted it — and counted toward 40–50 where its grant says so,
+  // which is how the mode means them (owner, 2026-12-13). Recognized in the deck by the pool's own identification.
+  const masteryCopies = expandedDeckOf(agent).filter((cardId) => masteryCardOf(cardId, pool) !== undefined);
+  const countedGrants = [...aspectGrants, ...masteryCopies];
+  const granted = [...countedGrants, ...(tech ? [tech.cardId] : [])];
   const grantFaces =
     tech?.enhanced && techCard && "flipSide" in techCard && techCard.flipSide
       ? [{ cardId: tech.cardId, face: techCard.flipSide.name }]
@@ -262,8 +274,8 @@ export function seatOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): E
     // unlocked Aspect's cards arrive as grants above.
     aspects: [agent.startingAspect as CoreAspect],
     grantedCardIds: granted,
-    ...(aspectGrants.length > 0
-      ? { grantDeckSizes: aspectGrants.map((cardId) => ({ cardId, deckSize: "counted" as const })) }
+    ...(countedGrants.length > 0
+      ? { grantDeckSizes: countedGrants.map((cardId) => ({ cardId, deckSize: "counted" as const })) }
       : {}),
     ...(grantFaces.length > 0 ? { grantFaces } : {}),
   };
@@ -418,8 +430,10 @@ export function launchCheck(
       );
     }
     // The seat is judged with the chosen hero's identity set, because that is the deck the game will be deployed with.
-    const deployed = deployedAgentOf(agent, hero, pool);
-    const atRunLevel = validateRunDeck(deployed, pool);
+    // The Agent's Mastery loadout joins it counted (ticket 23), so the 40–50 range judges the deck as launched.
+    const loadout = loadoutOf(run, agent.id);
+    const deployed = deployedAgentOf(agent, hero, pool, loadout);
+    const atRunLevel = validateRunDeck(deployed, pool, loadout);
     if (!atRunLevel.ok) {
       return {
         ok: false,
@@ -508,8 +522,8 @@ export function launchEncounter(
   }
   const heroes = [firstHero, secondHero] as const;
   const deployedAgents = [
-    deployedAgentOf(run.agents[0], heroes[0], pool),
-    deployedAgentOf(run.agents[1], heroes[1], pool),
+    deployedAgentOf(run.agents[0], heroes[0], pool, loadoutOf(run, "A1")),
+    deployedAgentOf(run.agents[1], heroes[1], pool, loadoutOf(run, "A2")),
   ] as const;
   const [seed, rng] = nextUint32(run.shared.rng);
   const seats = [seatOf(deployedAgents[0], pool), seatOf(deployedAgents[1], pool)] as const;

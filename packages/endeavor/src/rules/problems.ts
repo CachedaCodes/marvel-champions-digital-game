@@ -117,6 +117,25 @@ export type TradeProblemCode =
   /** A swap would leave an Agent's current deck illegal under the Aspect rules (the launch's own deck checks). */
   | "deck_illegal";
 
+/** Why taking or (un)equipping a Mastery Card was refused (ticket 23): the shared deck, possession and Units. */
+export type MasteryProblemCode =
+  /** An Encounter is in progress, or its Settlement still pending: the loadout changes only between Encounters. */
+  | "attempt_in_progress"
+  /** The named card is not one of the Mastery deck (a Milano mod, or no Market card at all). */
+  | "not_a_mastery_card"
+  /** This Agent already possesses the one shared copy. */
+  | "already_possessed"
+  /** The other Agent possesses the one shared copy: taking removed it from the deck for both Agents. */
+  | "possessed_by_other_agent"
+  /** This Agent does not possess the card, so it cannot equip it. */
+  | "not_possessed"
+  /** The card is already in this Agent's loadout. */
+  | "already_equipped"
+  /** The card is not in this Agent's loadout, so there is nothing to unequip. */
+  | "not_equipped"
+  /** Equipping it would take the loadout's total Unit Cost over this Agent's Mastery Units. */
+  | "mastery_capacity_exceeded";
+
 /** Why launching an Encounter was refused. */
 export type LaunchProblemCode =
   /** The Reality × DZ pair is not on the rewards chart. */

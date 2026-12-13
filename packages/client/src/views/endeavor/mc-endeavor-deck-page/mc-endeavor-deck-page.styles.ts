@@ -2,7 +2,8 @@ import { css } from "lit";
 
 /**
  * The decks page: the shared ink bar, the run's name, the two Agent tabs, the size and legality lines, then one section per
- * place a card can be (in the deck, General Assets). A row is a face, its name and note, its count, a move and a sale.
+ * place a card can be (in the deck, General Assets, the Mastery loadout). A row is a face, its name and note, its count,
+ * a move and a sale; a Mastery row trades the sale for its printed Unit Cost.
  * Rows stack their buttons under the facts on a phone, where the row is too narrow for four columns.
  */
 export const McEndeavorDeckPageStyles = css`
@@ -80,6 +81,13 @@ export const McEndeavorDeckPageStyles = css`
   .legality.bad {
     color: var(--mc-text-red);
   }
+  .mastery-capacity {
+    margin: 0;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.4;
+    opacity: 0.75;
+  }
   .section {
     display: flex;
     flex-direction: column;
@@ -145,6 +153,19 @@ export const McEndeavorDeckPageStyles = css`
     min-width: 0;
     height: 34px;
     --mc-button-size: 11px;
+  }
+  .mastery-note {
+    margin: 0;
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1.4;
+    letter-spacing: 0.4px;
+    opacity: 0.75;
+    white-space: nowrap;
+  }
+  /* A Mastery row's move, under its Unit Cost: the one thing its section may do with the card. */
+  .mastery-action {
+    width: 100%;
   }
   /* The sale, under the move: the same card, the second thing a player may do with it. */
   .sell {

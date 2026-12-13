@@ -26,6 +26,7 @@ import type {
 } from "../run/types.js";
 import { indexOfOwnedAsset, validateRunDeck } from "./deck.js";
 import { withEvent } from "./events.js";
+import { loadoutOf } from "./mastery.js";
 import { REALITY_NUMBERS, playableHeroesOf } from "./influence.js";
 import { deployedAgentOf, engineDeckProblems, seatOf } from "./launch.js";
 import type { EndeavorProblem, TradeProblemCode } from "./problems.js";
@@ -305,8 +306,11 @@ export function swapAspectsCheck(run: EndeavorRun, pool: CardPool = PLAYABLE_CAR
     ].filter((heroId, at, all) => all.findIndex((candidate) => String(candidate) === String(heroId)) === at);
     const said = new Set<string>();
     for (const heroId of heroIds) {
-      const deployed = deployedAgentOf(agent, heroId, pool);
-      const atRunLevel = validateRunDeck(deployed, pool);
+      // The Agent's Mastery loadout deploys with every hero (ticket 23), so each judged seat carries it counted —
+      // a swap that is legal bare can still strand the 51-card seat under a 16-card identity set.
+      const loadout = loadoutOf(run, agent.id);
+      const deployed = deployedAgentOf(agent, heroId, pool, loadout);
+      const atRunLevel = validateRunDeck(deployed, pool, loadout);
       const messages = atRunLevel.ok
         ? engineDeckProblems(deployed, seatOf(deployed, pool), pool)
         : atRunLevel.problems.map((problem) => problem.message);

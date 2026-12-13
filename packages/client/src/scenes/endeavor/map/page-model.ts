@@ -20,6 +20,7 @@ import {
   isHeroicDifficulty,
   isRepeatPlay,
   launchCheck,
+  loadoutOf,
   modularTierOf,
   playableHeroesOf,
   rewardModularSetsOf,
@@ -248,8 +249,11 @@ function deployRowOf(run: EndeavorRun, agent: AgentId, reality: number, heroId: 
   const current = run.agents.find((candidate) => candidate.id === agent);
   const roster = playableHeroesOf(run, agent, reality as RealityNumber);
   const chosen = heroId !== null && roster.some((hero) => String(hero) === heroId) ? heroId : null;
+  // The Agent's Mastery loadout deploys with every hero, counted (ticket 23): the preview size is the launched size.
   const deck =
-    current === undefined || chosen === null ? current?.deck : deployedAgentOf(current, chosen as CardId).deck;
+    current === undefined || chosen === null
+      ? current?.deck
+      : deployedAgentOf(current, chosen as CardId, undefined, loadoutOf(run, agent)).deck;
   return {
     agent,
     label: currentAgentLabelOf(agent),

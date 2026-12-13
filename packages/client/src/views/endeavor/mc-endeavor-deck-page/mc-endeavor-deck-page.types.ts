@@ -54,6 +54,31 @@ export interface EndeavorDeckRowModel {
   readonly sell: EndeavorDeckSellModel | null;
 }
 
+/** One Mastery row's single action: Take from the shared deck, Equip from possession, or Unequip from the loadout. */
+export interface EndeavorDeckMasteryActionModel {
+  /** "Take", "Equip" or "Unequip". */
+  readonly label: string;
+  readonly move: "take-mastery" | "equip-mastery" | "unequip-mastery";
+  /** The refusal in words, or null. A dimmed button keeps the reason as its tooltip. */
+  readonly disabled: string | null;
+}
+
+/** One Mastery deck card: its face, its printed Unit Cost, and where it stands for the selected Agent. */
+export interface EndeavorDeckMasteryRowModel {
+  readonly key: string;
+  /** The card the face stands for: the hover popover opens it, on desktop. */
+  readonly cardId: string;
+  readonly name: string;
+  /** The printed Unit Cost equipping this card spends of the Agent's Mastery Units. */
+  readonly unitCost: number;
+  readonly picture: PictureSource | null;
+  /** "Unit Cost 2". */
+  readonly note: string;
+  /** Equipped by this Agent, possessed by this Agent, still in the shared deck, or possessed by the other Agent. */
+  readonly state: "equipped" | "possessed" | "available" | "other-agent";
+  readonly action: EndeavorDeckMasteryActionModel;
+}
+
 /** One Agent's tab. */
 export interface EndeavorDeckTabModel {
   readonly agent: AgentId;
@@ -82,6 +107,11 @@ export interface EndeavorDeckAgentModel {
   /** The words in a section with no rows, or null. */
   readonly deckEmpty: string | null;
   readonly generalEmpty: string | null;
+  readonly masteryHeading: string;
+  /** "Mastery loadout: 1 of 3 Units": the equipped cost against this Agent's derived Units. */
+  readonly masteryCapacity: string;
+  /** Every card of the Mastery deck, for taking, equipping and unequipping between Encounters. */
+  readonly mastery: readonly EndeavorDeckMasteryRowModel[];
 }
 
 /** Everything the deck screen shows. */
@@ -114,6 +144,10 @@ export type EndeavorDeckEvent =
       readonly source: AssetSource;
     }
   | { readonly type: "sell"; readonly cardId: string; readonly cardTier: CardTier | null; readonly source: AssetSource }
+  | {
+      readonly type: "take-mastery" | "equip-mastery" | "unequip-mastery";
+      readonly cardId: string;
+    }
   | { readonly type: "confirm-sell" }
   | { readonly type: "keep-sell" };
 

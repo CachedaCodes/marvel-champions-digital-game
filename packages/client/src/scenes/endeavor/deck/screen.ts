@@ -1,11 +1,22 @@
 /**
- * One Agent's deck screen: the read of the run (by id), the tab, and every equip or remove as its own conditional write.
+ * One Agent's deck screen: the read of the run (by id), the tab, and every equip or remove — of an owned Asset or, in
+ * the Mastery section, of a card of the shared Mastery deck — as its own conditional write.
  *
- * The package decides both halves — what the deck may hold (`validateRunDeck` through `equipAsset`/`unequipAsset`) and
- * what a refusal says — so this module only finds the Asset a pressed row names, asks for the move, and saves the run the
- * package hands back. A refused move is the package's own words and writes nothing.
+ * The package decides both halves — what the deck may hold (`validateRunDeck` through `equipAsset`/`unequipAsset`, the
+ * loadout through its own take/equip/unequip) and what a refusal says — so this module only finds what a pressed row
+ * names, asks for the move, and saves the run the package hands back. A refused move is the package's words, writing nothing.
  */
-import { equipAsset, sellAsset, unequipAsset, type EndeavorRun, type OwnedAsset } from "@mc/endeavor";
+import { cardId } from "@mc/content";
+import {
+  equipAsset,
+  equipMasteryCard,
+  sellAsset,
+  takeMasteryCard,
+  unequipAsset,
+  unequipMasteryCard,
+  type EndeavorRun,
+  type OwnedAsset,
+} from "@mc/endeavor";
 import { endeavorService } from "../../../endeavor/endeavor-service.js";
 import { t } from "../../../i18n/translate.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
@@ -118,6 +129,34 @@ export function startEndeavorDeckScreen(
     void commit(outcome.run);
   };
 
+  /**
+   * One pressed Mastery row: take, equip or unequip the named card of the shared deck, asking the package — the
+   * loadout lives in the history, so the card is named by id alone and no Asset is looked up.
+   */
+  const masteryMove = (
+    detail: Extract<EndeavorDeckEvent, { type: "take-mastery" | "equip-mastery" | "unequip-mastery" }>,
+  ): void => {
+    state.pendingSell = null;
+    const run = state.run;
+    if (!run) return;
+    const agent = run.agents.find((candidate) => candidate.id === state.agent);
+    if (!agent) return;
+    const at = endeavorService().timestamp();
+    const id = cardId(detail.cardId);
+    const outcome =
+      detail.type === "take-mastery"
+        ? takeMasteryCard(run, agent.id, id, at)
+        : detail.type === "equip-mastery"
+          ? equipMasteryCard(run, agent.id, id, at)
+          : unequipMasteryCard(run, agent.id, id, at);
+    if (!outcome.ok) {
+      state.error = outcome.problems.map((problem) => problem.message).join(" ");
+      host.draw();
+      return;
+    }
+    void commit(outcome.run);
+  };
+
   const cancel = (): void => {
     void go(SCENES.endeavorHub, { runId: data.runId });
   };
@@ -171,6 +210,10 @@ export function startEndeavorDeckScreen(
       case "equip":
       case "unequip":
         return move(detail);
+      case "take-mastery":
+      case "equip-mastery":
+      case "unequip-mastery":
+        return masteryMove(detail);
       case "sell":
         return askSell(detail);
       case "confirm-sell":

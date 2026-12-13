@@ -52,6 +52,9 @@ const KIND_LABEL: Readonly<Record<RunEvent["kind"], MessageKey>> = {
   recruit: "endeavor.log.kind.recruit",
   achievement: "endeavor.log.kind.achievement",
   "influence-return": "endeavor.log.kind.influenceReturn",
+  "mastery-take": "endeavor.log.kind.masteryTake",
+  "mastery-equip": "endeavor.log.kind.masteryEquip",
+  "mastery-unequip": "endeavor.log.kind.masteryUnequip",
 };
 
 /** The two decisions a player looks for at a glance when asking why the state is what it is. */
