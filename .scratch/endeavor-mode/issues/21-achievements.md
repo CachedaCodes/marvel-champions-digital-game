@@ -4,16 +4,16 @@
 
 **Blocked by:** 19 (R&D grants), 20 (Clearance grants), whose cards the collection checklist replays.
 
-**Status:** ready-for-agent
+**Status:** resolved (2026-12-13)
 
-- [ ] Transcribe p. 13 exactly: Solo Operations; Assets ("Tools of the Trade", all-of-an-Aspect at 1,000 XP); Encounters Standard/Expert (Agent #1/#2 checklists); Modular Sets; Realities. Each block's Decoration name is transcribed with it.
-- [ ] Progress is derived from the record, never stored: wins by difficulty band and Drop Zone group from standing settlement events; a modular set complete when an Encounter is won with it in play; firsts (first bought Asset, first Tier-S vendor Asset, first R&D package, first recruit, learning an Aspect) from the history.
-- [ ] The collection checklist counts distinct card ids **granted after Suit-Up** (buy, loot, R&D, Learn pack, Clearance claim) to either Agent, against the pool entries of that Aspect; starter packages do not count, and selling never uncrosses.
-- [ ] Most achievements pay **both** Agents simultaneously on completion; Solo Operations pay each Agent on their own completion (two checkboxes per line).
-- [ ] Rewards land at the completing cause: XP at once, one Mastery Unit per Decoration, Loot Drops queued as unpaid derived drops (FIFO) and resolved in the next Aftermath. Payments are recorded as events, so nothing pays twice.
-- [ ] Undoing a settlement reverts the achievement rewards that settlement paid; a reward paid by a later hub action stands (its payment event is the record).
-- [ ] Reality completion (for the Realities block and its Mastery Unit) fires when the last **playable** tier's boxes complete — Tier S in Realities 01–03, Tier B in Reality 04 — at that settlement's commit; completing it records the Unit (and, from ticket 22, the leave-or-Drop choice).
-- [ ] "Use a Life Model Decoy" goals complete only once ticket 26 exists; until then those lines simply cannot complete.
+- [x] Transcribe p. 13 exactly: Solo Operations; Assets ("Tools of the Trade", all-of-an-Aspect at 1,000 XP); Encounters Standard/Expert (Agent #1/#2 checklists); Modular Sets; Realities. Each block's Decoration name is transcribed with it.
+- [x] Progress is derived from the record, never stored: wins by difficulty band and Drop Zone group from standing settlement events; a modular set complete when an Encounter is won with it in play; firsts (first bought Asset, first Tier-S vendor Asset, first R&D package, first recruit, learning an Aspect) from the history.
+- [x] The collection checklist counts distinct card ids **granted after Suit-Up** (buy, loot, R&D, Learn pack, Clearance claim) to either Agent, against the pool entries of that Aspect; starter packages do not count, and selling never uncrosses.
+- [x] Most achievements pay **both** Agents simultaneously on completion; Solo Operations pay each Agent on their own completion (two checkboxes per line).
+- [x] Rewards land at the completing cause: XP at once, one Mastery Unit per Decoration, Loot Drops queued as unpaid derived drops (FIFO) and resolved in the next Aftermath. Payments are recorded as events, so nothing pays twice.
+- [x] Undoing a settlement reverts the achievement rewards that settlement paid; a reward paid by a later hub action stands (its payment event is the record).
+- [x] Reality completion (for the Realities block and its Mastery Unit) fires when the last **playable** tier's boxes complete — Tier S in Realities 01–03, Tier B in Reality 04 — at that settlement's commit; completing it records the Unit (and, from ticket 22, the leave-or-Drop choice).
+- [x] "Use a Life Model Decoy" goals complete only once ticket 26 exists; until then those lines simply cannot complete.
 
 ## Settled decisions
 
