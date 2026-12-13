@@ -502,13 +502,20 @@ interface PaymentSkeleton {
 /**
  * Builds the payments for freshly completed lines, in printed order, flagging the payment that completes a block
  * with its Decoration and counting each completion's Mastery Units: one for a completed Reality, one for the
- * Decoration, both where a Reality line is the block's last. `completedBefore` is what the record already had.
+ * Decoration, both where a Reality line is the block's last.
+ *
+ * The cumulative state is seeded from the **standing paid** recipient keys, never from derived completions: a
+ * record written before this feature derives its blocks complete but holds no payments, and seeding from
+ * completions would read its Decoration as already earned — suppressing the Decoration and its Unit forever at
+ * the first evaluation that back-pays the lines. Seeded from payments, that first evaluation's fresh lines
+ * complete the block in the cumulative as they are paid, so the Decoration lands exactly once, on whichever
+ * cause (hub tail, draft, or settle catch-all) evaluates it.
  */
 function buildPayments(
   fresh: readonly CompletedAchievement[],
-  completedBefore: readonly CompletedAchievement[],
+  paidKeys: ReadonlySet<string>,
 ): readonly PaymentSkeleton[] {
-  const cumulative = new Set(recipientKeysOf(completedBefore));
+  const cumulative = new Set(paidKeys);
   const freshByLine = new Map<string, CompletedAchievement[]>();
   for (const entry of fresh) freshByLine.set(entry.lineId, [...(freshByLine.get(entry.lineId) ?? []), entry]);
 
@@ -611,14 +618,12 @@ function paymentDetailOf(
 export function withAchievementPayments(run: EndeavorRun, at: string): EndeavorRun {
   const cause = run.history.at(-1);
   if (!cause || cause.kind === "achievement") return run;
-  const beforeRun: EndeavorRun = { ...run, history: run.history.slice(0, -1) };
-  const completedBefore = completedAchievementsOf(beforeRun);
   const paid = paidRecipientKeysOf(run);
   const fresh = completedAchievementsOf(run).filter((entry) =>
     entry.agents.some((agent) => !paid.has(`${entry.lineId}:${agent}`)),
   );
   if (fresh.length === 0) return run;
-  const skeletons = buildPayments(fresh, completedBefore);
+  const skeletons = buildPayments(fresh, paid);
 
   const xpByAgent: Record<AgentId, number> = { A1: 0, A2: 0 };
   for (const skeleton of skeletons) for (const agent of skeleton.agents) xpByAgent[agent] += skeleton.xp;
@@ -653,7 +658,7 @@ export function achievementAwardsForWin(
       entry.agents.some((agent) => !beforeKeys.has(`${entry.lineId}:${agent}`)) &&
       entry.agents.some((agent) => !paid.has(`${entry.lineId}:${agent}`)),
   );
-  return buildPayments(fresh, before).map((skeleton) => ({
+  return buildPayments(fresh, paid).map((skeleton) => ({
     lineId: skeleton.line.id,
     agents: skeleton.agents,
     xp: skeleton.xp,
@@ -683,24 +688,22 @@ export function achievementPaymentsForSettlement(input: {
   readonly awards: readonly SettlementAchievementAward[];
   readonly settlement: number;
 }): SettlementAchievementPayments {
-  const before = completedAchievementsOf(input.runBefore);
-  const beforeKeys = recipientKeysOf(before);
   const paid = paidRecipientKeysOf(input.runBefore);
   const awardLineIds = new Set(input.awards.map((award) => award.lineId));
-  // Only lines this settlement itself completes: a line already complete before it (and somehow unpaid) was
-  // completed by an earlier cause, not this commit, and is not paid twice over here.
+  // Every line complete after this settlement that no standing payment covers, beyond the draft's own awards:
+  // lines this settlement's picks completed, and — on a record written before achievements existed, whose
+  // completions were never paid — the whole unpaid backlog, back-paid here exactly as the hub tail back-pays
+  // it. On a post-feature record the backlog is empty by invariant (every completion was paid at its cause),
+  // so this is precisely the lines this settlement itself completes.
   const catchAll = completedAchievementsOf(input.runAfterSettle).filter(
-    (entry) =>
-      !awardLineIds.has(entry.lineId) &&
-      entry.agents.some((agent) => !beforeKeys.has(`${entry.lineId}:${agent}`)) &&
-      entry.agents.some((agent) => !paid.has(`${entry.lineId}:${agent}`)),
+    (entry) => !awardLineIds.has(entry.lineId) && entry.agents.some((agent) => !paid.has(`${entry.lineId}:${agent}`)),
   );
   const awardEntries: CompletedAchievement[] = input.awards.map((award) => ({
     lineId: award.lineId,
     block: achievementLineOf(award.lineId)?.block ?? ("assets" as AchievementBlockId),
     agents: award.agents,
   }));
-  const skeletons = buildPayments([...awardEntries, ...catchAll], before);
+  const skeletons = buildPayments([...awardEntries, ...catchAll], paid);
 
   const payments: AchievementPaymentDetail[] = [];
   const additionalXpByAgent: Record<AgentId, number> = { A1: 0, A2: 0 };

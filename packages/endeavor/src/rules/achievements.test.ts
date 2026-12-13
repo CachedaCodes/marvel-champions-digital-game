@@ -647,6 +647,72 @@ describe("collections, Decorations and Mastery Units", () => {
     expect(decorationsOf(paid, "A2")).toEqual(["Combat Distinguished"]);
   });
 
+  it("back-pays a pre-feature completion with its Decoration at the first hub cause that evaluates it", () => {
+    // A record written before achievements existed: fabricated wins complete Combat Distinguished in full,
+    // and there are no payment events at all — the way the existing fixtures fabricate history.
+    let run = baseRun();
+    const groupScenario = (group: 1 | 2 | 3 | 4 | 5, index = 0): string =>
+      [...ENCOUNTER_GROUPS[group].scenarioIds, ...ENCOUNTER_GROUPS[group].optionalScenarioIds][index]!;
+    for (const [dz, count] of [
+      [1, 2],
+      [2, 3],
+      [3, 3],
+      [4, 3],
+      [5, 3],
+    ] as const) {
+      for (let won = 0; won < count; won++) run = fabricatedWin(run, 1, dz, groupScenario(dz as 1, won % 3));
+    }
+    for (const group of [1, 2, 3, 4, 5] as const) {
+      const offered = [...ENCOUNTER_GROUPS[group].scenarioIds, ...ENCOUNTER_GROUPS[group].optionalScenarioIds];
+      for (const scenarioId of offered) run = fabricatedWin(run, 2, group, scenarioId);
+    }
+    const standardLines = [
+      "standard-any-2-dz-1",
+      "standard-any-3-dz-2",
+      "standard-any-3-dz-3",
+      "standard-any-3-dz-4",
+      "standard-any-3-dz-5",
+      "standard-ii-all-dz-6-1",
+      "standard-ii-all-dz-7-2",
+      "standard-ii-all-dz-8-3",
+      "standard-ii-all-dz-9-4",
+      "standard-ii-all-dz-10-5",
+    ];
+    // Derived complete — but nothing paid, decorated or unit-granted yet.
+    expect(completedAchievementsOf(run).map((entry) => entry.lineId)).toEqual(standardLines);
+    expect(achievementPaymentsOf(run)).toEqual([]);
+    expect(decorationsOf(run, "A1")).toEqual([]);
+    expect(masteryUnitsFromAchievementsOf(run, "A1")).toBe(0);
+
+    // One real purchase evaluates the backlog: every line back-pays, and the Decoration with its Unit lands
+    // on the block's last line in printed order (4950 XP in all: the ten printed awards summed).
+    const bought = buyEntry(withXp(run, "A1", 100000), "A1", BASIC_FIRST);
+    const payments = achievementPaymentsOf(bought);
+    expect(payments.map((payment) => payment.detail.lineId)).toEqual(["first-purchase", ...standardLines]);
+    expect(payments.at(-1)?.detail).toMatchObject({
+      lineId: "standard-ii-all-dz-10-5",
+      xp: 1000,
+      decoration: "Combat Distinguished",
+      masteryUnits: 1,
+    });
+    expect(payments.at(-1)?.detail.cause).toBe(payments[0]?.detail.cause);
+    expect(bought.history.find((event) => event.n === payments.at(-1)?.detail.cause)?.kind).toBe("purchase");
+    expect(bought.agents[0]?.xp).toBe(100000 - 250 + 4950);
+    expect(bought.agents[1]?.xp).toBe(4950);
+    expect(decorationsOf(bought, "A1")).toEqual(["Combat Distinguished"]);
+    expect(decorationsOf(bought, "A2")).toEqual(["Combat Distinguished"]);
+    expect(masteryUnitsFromAchievementsOf(bought, "A1")).toBe(1);
+    expect(masteryUnitsFromAchievementsOf(bought, "A2")).toBe(1);
+
+    // Exactly once: the next purchase pays none of the block again.
+    const again = buyEntry(withXp(bought, "A1", 100000), "A1", BASIC_S);
+    expect(
+      achievementPaymentsOf(again).filter((payment) => payment.detail.block === "encounters-standard"),
+    ).toHaveLength(10);
+    expect(decorationsOf(again, "A1")).toEqual(["Combat Distinguished"]);
+    expect(masteryUnitsFromAchievementsOf(again, "A1")).toBe(1);
+  });
+
   it("records Keeper of the Peace on the last Modular line", () => {
     const tiers: Readonly<Record<string, readonly string[]>> = {
       "M-1": [

@@ -3,6 +3,7 @@ import { cardId } from "@mc/content";
 import { createRng } from "@mc/engine";
 import {
   ASSET_POOL_ENTRIES,
+  ENCOUNTER_GROUPS,
   SHAWARMA_CARD_ID,
   TECH_DISPLAY,
   achievementPaymentsOf,
@@ -16,6 +17,7 @@ import {
   chooseTech,
   commitSettlement,
   completedAchievementsOf,
+  decorationsOf,
   eligibleEntries,
   emptyAssetPool,
   entriesOfBucket,
@@ -971,13 +973,13 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     history: [...run.history, { n: run.history.length + 1, ...event }],
   });
   /** A fabricated standing win carrying what the achievement replay reads. */
-  const fabricatedWin = (run: EndeavorRun, reality: number, dz: number): EndeavorRun => {
+  const fabricatedWin = (run: EndeavorRun, reality: number, dz: number, scenarioId = "rhino"): EndeavorRun => {
     const detail: SettlementDetail = {
       nodeId: `fabricated-${run.history.length + 1}`,
       reality,
       dz,
       attempt: 1,
-      scenarioId: "rhino",
+      scenarioId,
       difficulty: "standard",
       seed: 1,
       outcome: "win",
@@ -1312,5 +1314,84 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     expect(achievementPaymentsOf(recommitted.run)).toMatchObject([
       { detail: { lineId: "collect-all-basic-assets", xp: 1000, settlement: settleAgain.n } },
     ]);
+  });
+
+  it("back-pays a pre-feature completion with its Decoration at a settlement commit, exactly once", () => {
+    // A record written before achievements existed: fabricated wins complete Combat Distinguished in full,
+    // with no payment events at all.
+    let run = baseRun();
+    const groupScenario = (group: 1 | 2 | 3 | 4 | 5, index = 0): string =>
+      [...ENCOUNTER_GROUPS[group].scenarioIds, ...ENCOUNTER_GROUPS[group].optionalScenarioIds][index]!;
+    for (const [dz, count] of [
+      [1, 2],
+      [2, 3],
+      [3, 3],
+      [4, 3],
+      [5, 3],
+    ] as const) {
+      for (let won = 0; won < count; won++) run = fabricatedWin(run, 1, dz, groupScenario(dz as 1, won % 3));
+    }
+    for (const group of [1, 2, 3, 4, 5] as const) {
+      const offered = [...ENCOUNTER_GROUPS[group].scenarioIds, ...ENCOUNTER_GROUPS[group].optionalScenarioIds];
+      for (const scenarioId of offered) run = fabricatedWin(run, 2, group, scenarioId);
+    }
+    const standardLines = [
+      "standard-any-2-dz-1",
+      "standard-any-3-dz-2",
+      "standard-any-3-dz-3",
+      "standard-any-3-dz-4",
+      "standard-any-3-dz-5",
+      "standard-ii-all-dz-6-1",
+      "standard-ii-all-dz-7-2",
+      "standard-ii-all-dz-8-3",
+      "standard-ii-all-dz-9-4",
+      "standard-ii-all-dz-10-5",
+    ];
+    expect(completedAchievementsOf(run).map((entry) => entry.lineId)).toEqual(standardLines);
+    expect(achievementPaymentsOf(run)).toEqual([]);
+    expect(decorationsOf(run, "A1")).toEqual([]);
+    expect(masteryUnitsFromAchievementsOf(run, "A1")).toBe(0);
+
+    // The block was already complete before this win, so no draft award predicts it; the commit catch-all is
+    // responsible for the back-pay — every line, and the Decoration with its Unit on the block's last line.
+    const drafted = settle(relaunched(run, 1, 1, 1));
+    expect(drafted.draft.achievements).toBeUndefined();
+    const ready = resolveEveryDrop(drafted.run);
+    const compensation = (agent: "A1" | "A2"): number =>
+      ready
+        .pendingSettlement!.drops.filter((entry) => entry.agent === agent)
+        .reduce((sum, entry) => sum + (entry.compensation ?? 0), 0);
+    const committed = commitSettlement(ready, NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    const settleEvent = committed.run.history.filter((event) => event.kind === "settle").at(-1)!;
+    const detail = settleEvent.detail as SettlementDetail;
+    // DZ row 200 + the ten printed awards summed (4,950), plus any drop compensation.
+    expect(detail).toMatchObject({
+      xp: { A1: 5150 + compensation("A1"), A2: 5150 + compensation("A2") },
+      achievementLines: standardLines,
+    });
+    const payments = achievementPaymentsOf(committed.run);
+    expect(payments.map((payment) => payment.detail.lineId)).toEqual(standardLines);
+    expect(payments.at(-1)?.detail).toMatchObject({
+      lineId: "standard-ii-all-dz-10-5",
+      xp: 1000,
+      decoration: "Combat Distinguished",
+      masteryUnits: 1,
+      settlement: settleEvent.n,
+    });
+    expect(decorationsOf(committed.run, "A1")).toEqual(["Combat Distinguished"]);
+    expect(decorationsOf(committed.run, "A2")).toEqual(["Combat Distinguished"]);
+    expect(masteryUnitsFromAchievementsOf(committed.run, "A1")).toBe(1);
+    expect(masteryUnitsFromAchievementsOf(committed.run, "A2")).toBe(1);
+    expect(queuedAchievementDropsOf(committed.run)).toEqual([]);
+
+    // Exactly once: the next win pays none of it again.
+    const again = settle(relaunched(committed.run, 1, 1, 2));
+    expect(again.draft.achievements).toBeUndefined();
+    const recommitted = commitSettlement(resolveEveryDrop(again.run), NOW);
+    if (!recommitted.ok) throw new Error(recommitted.problems.map((problem) => problem.message).join(" "));
+    expect(achievementPaymentsOf(recommitted.run)).toHaveLength(10);
+    expect(decorationsOf(recommitted.run, "A1")).toEqual(["Combat Distinguished"]);
+    expect(masteryUnitsFromAchievementsOf(recommitted.run, "A1")).toBe(1);
   });
 });
