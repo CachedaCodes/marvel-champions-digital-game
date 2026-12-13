@@ -9,9 +9,18 @@
  * label/ref picker and captures every event `applyOk` returns, so the game-log assertions read the same
  * stream a settlement would.
  */
-import { campaignId, cardId, type CardId, type CoreAspect } from "@mc/content";
+import { campaignId, cardId, SM_STARTER_DECKS, type CardId, type CoreAspect, type DeckContents } from "@mc/content";
 import type { CampaignGameInput } from "@mc/engine";
-import { createGame, type EngineDeps, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
+import {
+  createGame,
+  validateDeck,
+  type CampaignDeckContext,
+  type DeckContext,
+  type EngineDeps,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+} from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import {
   applyOk,
@@ -26,6 +35,7 @@ import {
   use,
   type Picker,
 } from "../testing/harness.js";
+import { WAVE5_CARDS } from "../wave5/index.js";
 import { ghostSpiderScenarioWithExtras } from "../wave5/sm/ghost-spider/support.js";
 import { WAVE5_DEPS } from "../wave5/testing.js";
 import {
@@ -171,5 +181,55 @@ describe("spike: the Endeavor LMD activation in a real game", () => {
     expect(lmdWritesOf(used.state)).toEqual([
       expect.objectContaining({ seatNumber: 1, value: expect.objectContaining({ kind: "choice", option: "heal-7" }) }),
     ]);
+  });
+});
+
+/**
+ * The `specificTo: campaign` risk, proven the way `campaigns/sm-campaign-cards-availability.test.ts` proves it
+ * for the Tech cards: the deck validator never looks up an encounter-set record for `endeavor_lmd` — it checks
+ * the id string against the campaign's derived set ids (`packages/engine/src/deck.ts`, `campaign_card`), which
+ * setup derives from the granted cards themselves (`campaignDeckContextOf`). No set stub needed.
+ */
+describe("spike: the synthetic card's campaign-specific deck legality", () => {
+  const POOL = [...WAVE5_CARDS, ENDEAVOR_LMD_SPIKE_CARD];
+  const LMD = cardId(ENDEAVOR_LMD_SPIKE_CARD_ID);
+
+  const ghostSpiderDeckWithLmd = (quantity: number): DeckContents => {
+    const starter = SM_STARTER_DECKS.find((deck) => (deck.id as string) === "ghost-spider");
+    if (!starter) throw new Error("no sm starter deck ghost-spider");
+    return {
+      identityCardId: starter.identityCardId,
+      aspects: starter.aspects,
+      cards: [...starter.cards, { cardId: LMD, quantity }],
+    };
+  };
+
+  const inEndeavorCampaign = (over: Partial<CampaignDeckContext> = {}): DeckContext => ({
+    campaign: {
+      campaignId: campaignId("endeavor"),
+      campaignSetIds: ["endeavor_lmd"],
+      identityCardId: ghostSpiderDeckWithLmd(1).identityCardId,
+      grantedCardIds: [],
+      ...over,
+    },
+  });
+
+  const codesOf = (deck: DeckContents, context?: DeckContext): readonly string[] => {
+    const verdict = validateDeck(deck, POOL, context);
+    return verdict.ok ? [] : verdict.problems.map((p) => p.code);
+  };
+
+  it("illegal in a standalone deck (no campaign context)", () => {
+    expect(codesOf(ghostSpiderDeckWithLmd(1))).toEqual(["campaign_card"]);
+  });
+
+  it("illegal in an Endeavor deck the campaign has not granted it to", () => {
+    expect(codesOf(ghostSpiderDeckWithLmd(1), inEndeavorCampaign())).toEqual(["campaign_card_not_granted"]);
+  });
+
+  it("legal once Endeavor has granted exactly one copy, and no more", () => {
+    const granted = inEndeavorCampaign({ grantedCardIds: [LMD] });
+    expect(codesOf(ghostSpiderDeckWithLmd(1), granted)).toEqual([]);
+    expect(codesOf(ghostSpiderDeckWithLmd(2), granted)).toEqual(["campaign_card_not_granted"]);
   });
 });

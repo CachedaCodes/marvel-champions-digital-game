@@ -37,10 +37,19 @@ import {
   yourIdentity,
 } from "../dsl/index.js";
 
-/** The spike card's id, in the custom-pack convention (`close.hom.<n>`-style invented ids ride `PackRuntime.cards`). */
-export const ENDEAVOR_LMD_SPIKE_CARD_ID = "x.endeavor.lmd";
-export const ENDEAVOR_LMD_SPIKE_ACTION_ID = "x.endeavor.lmd.action";
-export const ENDEAVOR_LMD_SPIKE_ADVANCED_ACTION_ID = "x.endeavor.lmd.advanced-action";
+/**
+ * The spike card's code: `99701`, unused by every real card and every test fixture in the pool (`99001`/`99002`
+ * are the fixtures' codes). The shape is forced by the base DSL's own validator — `defineAbilities` accepts only
+ * `/^\d{5}[a-z]?\.[a-z0-9-]+$/` ability ids (`packages/cards/src/dsl/validate.ts`), so the card code is five digits
+ * with the Tech a/b face letters (`27183a` front, `27183b` back abilities). The pack-loader shape
+ * (`x.<pack>.<number>.<slug>`, `packages/mod-sdk/src/define.ts`) is for abilities authored through the mod SDK;
+ * this module lives in `@mc/cards`, which the mod SDK imports — not the other way round — so the base shape is
+ * the one available here. The card id itself is only constrained to be non-empty (`validateCard`) and unique in
+ * the merged pool (`cardPoolWithPacks`).
+ */
+export const ENDEAVOR_LMD_SPIKE_CARD_ID = "99701a";
+export const ENDEAVOR_LMD_SPIKE_ACTION_ID = "99701a.lmd-action";
+export const ENDEAVOR_LMD_SPIKE_ADVANCED_ACTION_ID = "99701b.lmd-advanced-action";
 /** The face name `CampaignSeatInput.grantFaces` names for an Advanced copy (`seatOf`'s Tech precedent). */
 export const ENDEAVOR_LMD_ADVANCED_FACE = "Advanced Life Model Decoy";
 
@@ -74,7 +83,7 @@ export const ENDEAVOR_LMD_SPIKE_CARD: UpgradeCard = {
   name: "Life Model Decoy",
   setCode: setCode("endeavor"),
   cycleId: cycleId("endeavor"),
-  collectorNumber: "LMD",
+  collectorNumber: "99701A",
   quantityInSet: 1,
   unique: false,
   cost: 0,
