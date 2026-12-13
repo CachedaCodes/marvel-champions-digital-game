@@ -1379,6 +1379,50 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     );
   });
 
+  it("does not let the exit resolve by compensation while a leave choice is unanswered", () => {
+    const drafted = settle(reality01CompletingRun());
+    const run = resolveEveryDrop(answerInfluence(drafted.run));
+    // Every drop is resolved, so compensation is all that could block the exit — yet the choices still stand.
+    expect(canCommitByCompensation(run)).toBe(false);
+    const leftA1 = chooseLeave(run, "A1", { kind: "leave", identityCardId: cardId("01001a") });
+    if (!leftA1.ok) throw new Error(leftA1.problems.map((problem) => problem.message).join(" "));
+    expect(canCommitByCompensation(leftA1.run)).toBe(false);
+    const leftA2 = chooseLeave(leftA1.run, "A2", { kind: "leave", identityCardId: cardId("18001a") });
+    if (!leftA2.ok) throw new Error(leftA2.problems.map((problem) => problem.message).join(" "));
+    expect(canCommitByCompensation(leftA2.run)).toBe(true);
+  });
+
+  it("refuses a crafted leave resolution that names the starting hero, writing nothing", () => {
+    const base = withDraft(waitingAt(1, 1), [
+      drop(1, "A1", "L-1", "nothing", { state: "resolved" }),
+      drop(2, "A2", "L-1", "nothing", { state: "resolved" }),
+    ]);
+    const draft = base.pendingSettlement!;
+    const run: EndeavorRun = {
+      ...base,
+      pendingSettlement: {
+        ...draft,
+        leaves: [
+          {
+            agent: "A1",
+            lineId: "reality-01-complete",
+            reality: 1,
+            lootTier: "L-6",
+            options: ["leave", "drop"],
+            resolution: { kind: "leave", identityCardId: cardId("08001a"), reality: 1, tier: "C" },
+          },
+        ],
+      },
+    };
+    const historyLength = run.history.length;
+    const refused = commitSettlement(run, NOW);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.problems[0]?.code).toBe("leave_choice_not_offered");
+    expect(run.history).toHaveLength(historyLength);
+    expect(run.agents[0]!.heroDocument[1].C.recruit).toBe(cardId("08001a"));
+    expect(run.pendingSettlement).not.toBeNull();
+  });
+
   it("undoing the settlement reverts its achievement XP and unresolves the queued Drops it resolved", () => {
     const once = commitWin(waitingAt(1, 1));
     const bought = buyFirstAsset(once);

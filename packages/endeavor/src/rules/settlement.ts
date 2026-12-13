@@ -949,15 +949,17 @@ export function takeDropCard(run: EndeavorRun, n: number, cardId: CardId): DropO
 }
 
 /**
- * Whether every drop still waiting can only pay compensation because its whole chain is empty. Such a draft has no
- * choice left, so its Aftermath may leave: the exit resolves those drops as it commits. A drop waiting for an Aspect or
- * for a card with copies left is actionable and keeps the run on the screen.
+ * Whether every drop still waiting can only pay compensation because its whole chain is empty, and every Reality
+ * completion choice is answered (ticket 22). Such a draft has no choice left, so its Aftermath may leave: the exit
+ * resolves those drops as it commits — but an unanswered On Leave-or-Drop choice still refuses the commit, so it
+ * keeps the run on the screen. A drop waiting for an Aspect or for a card with copies left is likewise actionable.
  */
 export function canCommitByCompensation(run: EndeavorRun): boolean {
   const draft = run.pendingSettlement;
   if (!draft) return false;
+  const leavesAnswered = (draft.leaves ?? []).every((award) => award.resolution !== null);
   const unresolved = draft.drops.filter((drop) => drop.state !== "resolved");
-  return unresolved.every((drop) => drop.state === "card" && openBucketOf(run, drop.n) === null);
+  return leavesAnswered && unresolved.every((drop) => drop.state === "card" && openBucketOf(run, drop.n) === null);
 }
 
 /** How much XP a drop paid, for the commit's per-Agent totals. */
@@ -994,15 +996,21 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
       `${unansweredLeaves.map((award) => agentLabelOf(award.agent)).join(" and ")} must choose On Leave or the ${unansweredLeaves[0]!.lootTier} Drop first.`,
     );
   }
+  // Re-validated exactly as `chooseLeave` derived it: the resolution must name a hero in `eligibleLeaveHeroesOf`
+  // for that Agent at that cell — so a crafted or persisted resolution cannot empty a starting hero's cell.
   for (const award of draft.leaves ?? []) {
     const resolution = award.resolution;
     if (resolution?.kind !== "leave") continue;
-    const seated = run.agents.find((candidate) => candidate.id === award.agent);
-    const held = seated?.heroDocument[resolution.reality]?.[resolution.tier].recruit;
-    if (held === undefined || held === null || String(held) !== String(resolution.identityCardId)) {
+    const eligible = eligibleLeaveHeroesOf(run, award.agent).some(
+      (hero) =>
+        String(hero.identityCardId) === String(resolution.identityCardId) &&
+        hero.reality === resolution.reality &&
+        hero.tier === resolution.tier,
+    );
+    if (!eligible) {
       return refuse(
         "leave_choice_not_offered",
-        `${agentLabelOf(award.agent)} no longer has that hero in Reality ${resolution.reality} Tier ${resolution.tier} to send On Leave.`,
+        `${agentLabelOf(award.agent)} has no recruited hero to send On Leave from Reality ${resolution.reality} Tier ${resolution.tier}.`,
       );
     }
   }
