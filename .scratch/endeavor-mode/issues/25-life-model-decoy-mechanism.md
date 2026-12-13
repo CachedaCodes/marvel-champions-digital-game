@@ -6,10 +6,10 @@
 
 **Status:** resolved (2026-12-13) — route proven by prototype on branch `t25-lmd-spike` (not merged; ticket 26 builds production on it).
 
-- [ ] Evaluate the candidate mechanisms against the fork's hard rule (no `packages/engine` or `packages/content` edits; design §11/D2): the SHIELD Tech precedent in the campaign-card machinery first, then Endeavor-registered campaign content, then anything else the codebase offers.
-- [ ] Prototype the best route far enough to prove an in-game, once-per-Encounter, per-Agent activation with a choice of effect (+HP to a hero, or −threat on a scheme) can fire in a real Encounter and be recorded in its log.
-- [ ] Record the decision in this ticket: the mechanism chosen and why, or the exact wall hit — which engine/content capability is missing — so the owner can reopen D2 knowingly if it comes to that.
-- [ ] No production behaviour ships from the spike; ticket 26 builds the real thing on the proven route.
+- [x] Evaluate the candidate mechanisms against the fork's hard rule (no `packages/engine` or `packages/content` edits; design §11/D2): the SHIELD Tech precedent in the campaign-card machinery first, then Endeavor-registered campaign content, then anything else the codebase offers.
+- [x] Prototype the best route far enough to prove an in-game, once-per-Encounter, per-Agent activation with a choice of effect (+HP to a hero, or −threat on a scheme) can fire in a real Encounter and be recorded in its log.
+- [x] Record the decision in this ticket: the mechanism chosen and why, or the exact wall hit — which engine/content capability is missing — so the owner can reopen D2 knowingly if it comes to that.
+- [x] No production behaviour ships from the spike; ticket 26 builds the real thing on the proven route.
 
 ## Settled decisions
 

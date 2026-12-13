@@ -454,12 +454,12 @@ Deck size, Aspect gating and SHIELD Tech were settled by ticket 02 (2026-12-08) 
    Heroic as a stand-in. A Reality therefore opens only its Standard, Standard II, Expert and Expert II rows; rows printed
    Heroic I–III (Reality 04 DZ-6..10, all of Reality 05 and Reality 06) stay unplayable. Reopen only if Heroic is wanted
    later.
-2. **Mastery loadout — resolved 2026-12-13 (owner; ticket 22).** Mastery Units are capacity, not currency, earned one
+2. **Mastery loadout — resolved 2026-12-13 (owner; ticket 23).** Mastery Units are capacity, not currency, earned one
    per completed Reality and per Decoration and at Clearance ranks 09/10. Mastery Cards are the GMW Market cards
    (Milano-specific excluded) with a `unitCost` — that printed cost is the cost the mode means (rulebook p. 8). Possession
    is free from the shared deck; equipping is capped by Units, swapped between Encounters, and equipped cards count in the
    launched deck.
-3. **Trading between two Agents on one device — resolved 2026-12-13 (owner; ticket 23).** The rulebook prints free trade
+3. **Trading between two Agents on one device — resolved 2026-12-13 (owner; ticket 24).** The rulebook prints free trade
    of assets and XP, uneven allowed (p. 10), and its Helicarrier display adds an undefined "Swap Aspects". Implemented as:
    one confirmed movement at a time at the Helicarrier, Inventory Assets and XP only (decked Assets move after unequip),
    and Swap Aspects exchanges learned Aspects only — never the starting Aspect — refused in advance if either current
