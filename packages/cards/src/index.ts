@@ -154,6 +154,13 @@ export type {
   VillainChoiceOffer,
 } from "./playable/scenario-options.js";
 export { PLAYABLE_ABILITIES, PLAYABLE_DEPS, playableScenario, playableStarterDeckSetup } from "./playable/index.js";
+// Endeavor's Life Model Decoy scripting (ticket 26): exported for the client to fold into a synthesized
+// pack beside the endeavor-owned card record, and deliberately absent from `PLAYABLE_ABILITIES`.
+export {
+  ENDEAVOR_LMD_ABILITIES,
+  ENDEAVOR_LMD_ACTION_ID,
+  ENDEAVOR_LMD_ADVANCED_ACTION_ID,
+} from "./endeavor/life-model-decoy.js";
 export { randomCivilWarScenario } from "./playable/random-civil-war.js";
 export type { RandomCivilWarOptions, RandomCivilWarScenario } from "./playable/random-civil-war.js";
 export type { PlayableScenarioOptions } from "./playable/index.js";

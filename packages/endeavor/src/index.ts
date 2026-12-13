@@ -75,6 +75,16 @@ export {
   rewardTypeOf,
 } from "./data/rewardTable.js";
 export { SHAWARMA_CARD_ID, SHAWARMA_SUPPLY } from "./data/shawarma.js";
+export {
+  ENDEAVOR_LMD_ACTION_ID,
+  ENDEAVOR_LMD_ADVANCED_ACTION_ID,
+  ENDEAVOR_LMD_ADVANCED_FACE,
+  ENDEAVOR_LMD_CALLS,
+  ENDEAVOR_LMD_CARD,
+  ENDEAVOR_LMD_CARD_ID,
+  isLmdCall,
+  type LmdCall,
+} from "./data/lmd.js";
 export { LOSS_ROWS, lossRowOf, type LossRow } from "./data/lossRewards.js";
 export { TECH_DISPLAY, isTechCard } from "./data/tech.js";
 export {
@@ -139,6 +149,7 @@ export {
   canCommitByCompensation,
   chooseInfluence,
   commitSettlement,
+  lmdCallsOfWrites,
   nameDropAspect,
   openDrop,
   settleEncounter,

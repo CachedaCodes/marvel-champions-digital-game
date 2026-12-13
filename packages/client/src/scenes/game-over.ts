@@ -50,7 +50,13 @@ import { rollSeed } from "../view/seed.js";
 import type { SessionConfig } from "../engine/host.js";
 import { appSession, campaignService } from "../session.js";
 import { endeavorService } from "../endeavor/endeavor-service.js";
-import { ENDEAVOR_CAMPAIGN_ID, settleEncounter, type EncounterOutcome, type SettleRequest } from "@mc/endeavor";
+import {
+  ENDEAVOR_CAMPAIGN_ID,
+  lmdCallsOfWrites,
+  settleEncounter,
+  type EncounterOutcome,
+  type SettleRequest,
+} from "@mc/endeavor";
 import { summarizeGame } from "../engine/game-summary.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
@@ -960,8 +966,11 @@ export class GameOverScene extends Phaser.Scene {
       // The settlement pays from the game's own facts: the minions each seat was credited with and the side schemes the
       // table defeated. They come from the finished game's summary (version 8); an older game cannot pay the minion
       // bands, so it refuses rather than guessing. Seats map by position: Endeavor's A1 is the game's first player.
+      // The Life Model Decoy calls are read the same way (ticket 26): the finished game's own campaign writes, per
+      // seat — never a UI flag — so a win settled as a loss for the caller replays from the game that was played.
       const state = appSession().store.state.game;
       const summary = state ? summarizeGame(state, appSession().store.state.record) : null;
+      const lmdCalls = lmdCallsOfWrites(state?.campaignWrites?.logWrites);
       const facts =
         summary && (summary.version ?? 0) >= 8
           ? {
@@ -973,9 +982,10 @@ export class GameOverScene extends Phaser.Scene {
                 (sum, count) => sum + count,
                 0,
               ),
+              lmdCalls,
             }
           : null;
-      const settled = await this.#settleEndeavor(run.id, campaign.nodeId, verdict, facts);
+      const settled = await this.#settleEndeavor(run.id, campaign.nodeId, verdict, facts, lmdCalls);
       this.#busy = false;
       if (settled === "void") {
         this.#status?.setText(t("gameOver.endeavorVoid"));
@@ -1008,15 +1018,18 @@ export class GameOverScene extends Phaser.Scene {
     runId: string,
     nodeId: string,
     outcome: EncounterOutcome,
-    facts: Pick<SettleRequest, "minionsDefeated" | "sideSchemesDefeated"> | null,
+    facts: Pick<SettleRequest, "minionsDefeated" | "sideSchemesDefeated" | "lmdCalls"> | null,
+    lmdCalls: NonNullable<SettleRequest["lmdCalls"]>,
   ): Promise<"draft" | "void" | "failed"> {
     // A concession needs no game facts: nothing is paid. A win or a loss does, and a game whose summary is too old to
-    // carry them refuses rather than settling an empty award.
+    // carry them refuses rather than settling an empty award. The LMD calls ride either way, so even a void
+    // records the call that was made (ticket 26).
     const voidOutcome = outcome.result === "conceded" || outcome.result === "teams";
     if (!facts && !voidOutcome) return "failed";
     const withFacts = {
       minionsDefeated: facts?.minionsDefeated ?? { A1: [], A2: [] },
       sideSchemesDefeated: facts?.sideSchemesDefeated ?? 0,
+      lmdCalls: facts?.lmdCalls ?? lmdCalls,
     };
     try {
       const run = await endeavorService().loadRun(runId);

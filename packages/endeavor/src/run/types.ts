@@ -11,6 +11,7 @@ import type { ClearanceRank, Specialization } from "../data/clearance.js";
 import type { EndeavorDifficulty, InfluenceTier, LootTier, RealityNumber } from "../data/realities.js";
 import type { ModularTier } from "../data/modularSets.js";
 import type { AssetPool } from "../rules/pool.js";
+import type { LmdCall } from "../data/lmd.js";
 import type { StartingAspect } from "../data/starterPackages.js";
 
 /**
@@ -406,6 +407,10 @@ export interface EndeavorSettlement {
   /** Pooled Candidates an Influence Deck Reset returned to its tier's deck while this draft was drawn, in pool
    * order, so the commit can record them on its settle event for undo. Absent when no reset returned any. */
   readonly influenceResetReturns?: readonly Candidate[];
+  /** The Life Model Decoy call each Agent made in this Encounter, or null: on a team win a calling Agent is
+   * settled as a loss (loss row and Tech lifecycle) while still earning the influence award. Ticket 21's
+   * achievements read this record and the draft's outcome. Absent on drafts written before the call existed. */
+  readonly lmdCalls?: Readonly<Record<AgentId, LmdCall | null>>;
   /** The roll-log range the draft drew, 1-based and inclusive; null when it drew nothing. */
   readonly rolls: { readonly from: number; readonly to: number } | null;
 }
@@ -482,6 +487,10 @@ export interface SettlementDetail {
    * their provenance survives), so undo can put exactly those Candidates back in the pool. Absent on settlements
    * written before the reset existed, and on settlements whose draws never reset a deck; those undo as before. */
   readonly influenceResetReturns?: readonly Candidate[];
+  /** The Life Model Decoy call each Agent made in this Encounter, or null — the per-Agent treatment settlement
+   * paid from, kept here so replay and undo (and ticket 21's achievements) read the same record. Absent on
+   * settlements written before the call existed; those undo as before. */
+  readonly lmdCalls?: Readonly<Record<AgentId, LmdCall | null>>;
 }
 
 /** Undoing a settlement: the event it reverses. */

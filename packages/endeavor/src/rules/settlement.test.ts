@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardId } from "@mc/content";
-import { createRng } from "@mc/engine";
+import { createRng, type LogWrite } from "@mc/engine";
 import {
   ASSET_POOL_ENTRIES,
   SHAWARMA_CARD_ID,
@@ -13,6 +13,7 @@ import {
   commitSettlement,
   emptyAssetPool,
   entriesOfBucket,
+  lmdCallsOfWrites,
   performDebrief,
   printedAssetPool,
   settledEvents,
@@ -909,5 +910,199 @@ describe("undoing the latest settlement", () => {
     const refused = undoLatestSettlement(later, NOW);
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.problems[0]?.code).toBe("settlement_not_latest");
+  });
+});
+
+describe("a Life Model Decoy call at settlement", () => {
+  /** DZ-1 with both counted modular rows in play, as the modular rewards test above builds it. */
+  function modularRun(): EndeavorRun {
+    const run = waitingAt(1, 1);
+    return {
+      ...run,
+      activeAttempt: {
+        ...run.activeAttempt!,
+        modularSetIds: ["hydra_assault", "bomb_scare"],
+        rewardModularSetIds: ["hydra_assault", "bomb_scare"],
+      },
+    };
+  }
+
+  const requestOf = (run: EndeavorRun, lmdCalls: { readonly A1?: "heal-5"; readonly A2?: "heal-5" } | undefined) => ({
+    nodeId: run.activeAttempt!.nodeId,
+    outcome: WIN,
+    minionsDefeated: { A1: [cardId("01120")], A2: [cardId("01162")] },
+    sideSchemesDefeated: 1,
+    ...(lmdCalls ? { lmdCalls } : {}),
+  });
+
+  it("pays a winning caller as a loss — loss row and Tech lifecycle, no DZ or modular rows — and still marks influence for both", () => {
+    const run = modularRun();
+    const settled = settleEncounter(run, requestOf(run, { A1: "heal-5" }), NOW);
+    if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
+    const { draft } = settled;
+    // The Encounter settles with its real outcome...
+    expect(draft.outcome).toBe("win");
+    expect(draft.lmdCalls).toEqual({ A1: "heal-5", A2: null });
+    expect(aftermathOf(settled.run)?.lmdCalls).toEqual({ A1: "heal-5", A2: null });
+    // ...but the caller takes the loss row (standard: 150 XP, L-2) and no win rows, while minion and
+    // side-scheme credit is paid either way; the other Agent takes the full win.
+    expect(draft.drops.map((entry) => entry.source)).toEqual([
+      "loss",
+      "minion",
+      "dz",
+      "dz",
+      "dz",
+      "modular",
+      "modular",
+      "minion",
+    ]);
+    expect(draft.drops[0]).toMatchObject({ agent: "A1", lootTier: "L-2" });
+    expect(draft.xp.filter((line) => line.agent === "A1")).toEqual([
+      { agent: "A1", source: "loss", amount: 150, difficulty: "standard" },
+      { agent: "A1", source: "sideScheme", amount: 50, sideSchemes: 1 },
+    ]);
+    expect(draft.xp.filter((line) => line.agent === "A2")).toEqual([
+      { agent: "A2", source: "dz", amount: 200 },
+      {
+        agent: "A2",
+        source: "modular",
+        amount: 75,
+        modularSets: [expect.objectContaining({ tier: "M-2" }), expect.objectContaining({ tier: "M-1" })],
+      },
+      { agent: "A2", source: "sideScheme", amount: 50, sideSchemes: 1 },
+    ]);
+    // The Drop Zone's influence slot still marks, and the caller still receives their award.
+    expect(draft.influence.map((award) => award.agent)).toEqual(["A1", "A2"]);
+    // Only the caller is offered the loss Tech lifecycle.
+    expect(draft.tech.map((offer) => [offer.agent, offer.kind])).toEqual([["A1", "take"]]);
+
+    const taken = chooseTech(settled.run, "A1", { kind: "take", cardId: TECH_DISPLAY[0]! });
+    if (!taken.ok) throw new Error(taken.problems.map((problem) => problem.message).join(" "));
+    const ready = resolveEveryDrop(taken.run);
+    const committed = commitSettlement(ready, NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    const { run: next } = committed;
+    expect(next.agents[0].shieldTech).toEqual({ cardId: TECH_DISPLAY[0], enhanced: false });
+    expect(next.agents[1].shieldTech).toBeNull();
+    expect(next.agents.map((agent) => agent.lossesInARow)).toEqual([1, 0]);
+    expect(next.debrief).toEqual({ outcome: "win", at: NOW });
+    const settleEvent = next.history.find((event) => event.kind === "settle");
+    if (!settleEvent) throw new Error("no settle event");
+    expect(settleEvent.detail).toMatchObject({
+      outcome: "win",
+      lmdCalls: { A1: "heal-5", A2: null },
+      techAfter: { A1: { cardId: String(TECH_DISPLAY[0]), enhanced: false }, A2: null },
+    });
+    const expectedXp = (agent: "A1" | "A2") =>
+      draft.xp.filter((line) => line.agent === agent).reduce((sum, line) => sum + line.amount, 0) +
+      draft.drops.filter((entry) => entry.agent === agent).reduce((sum, entry) => sum + (entry.compensation ?? 0), 0);
+    expect(next.agents.map((agent) => agent.xp)).toEqual([expectedXp("A1"), expectedXp("A2")]);
+
+    // Undoing the mixed settlement restores both Agents exactly, caller included.
+    const undone = undoLatestSettlement(next, NOW);
+    if (!undone.ok) throw new Error(undone.problems.map((problem) => problem.message).join(" "));
+    expect(undone.run.agents).toEqual(run.agents);
+    expect(undone.run.shared.assetPool).toEqual(run.shared.assetPool);
+    expect(undone.run.shared.shawarma).toBe(run.shared.shawarma);
+  });
+
+  it("settles both callers as losses on a win, influence for both Agents included", () => {
+    const run = waitingAt(1, 1);
+    const settled = settleEncounter(
+      run,
+      {
+        nodeId: run.activeAttempt!.nodeId,
+        outcome: WIN,
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+        lmdCalls: { A1: "threat-5", A2: "heal-7" },
+      },
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
+    expect(settled.draft.outcome).toBe("win");
+    expect(settled.draft.lmdCalls).toEqual({ A1: "threat-5", A2: "heal-7" });
+    expect(settled.draft.drops.map((entry) => entry.source)).toEqual(["loss", "loss"]);
+    expect(settled.draft.xp.filter((line) => line.source === "loss").map((line) => line.amount)).toEqual([150, 150]);
+    expect(settled.draft.tech.map((offer) => offer.agent)).toEqual(["A1", "A2"]);
+    expect(settled.draft.influence.map((award) => award.agent)).toEqual(["A1", "A2"]);
+
+    const committed = commitSettlement(resolveEveryDrop(settled.run), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    expect(committed.run.agents.map((agent) => agent.lossesInARow)).toEqual([1, 1]);
+    expect(committed.run.agents.map((agent) => agent.shieldTech)).toEqual([null, null]);
+  });
+
+  it("settles a team loss with a call as an ordinary loss for both: no influence, both Tech offers", () => {
+    const run = waitingAt(1, 1);
+    const settled = settleEncounter(
+      run,
+      {
+        nodeId: run.activeAttempt!.nodeId,
+        outcome: { result: "loss", reason: "mainSchemeCompleted" },
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+        lmdCalls: { A1: "heal-7" },
+      },
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
+    expect(settled.draft.outcome).toBe("loss");
+    expect(settled.draft.lmdCalls).toEqual({ A1: "heal-7", A2: null });
+    expect(settled.draft.drops.map((entry) => entry.source)).toEqual(["loss", "loss"]);
+    expect(settled.draft.xp.filter((line) => line.source === "loss").map((line) => line.amount)).toEqual([150, 150]);
+    expect(settled.draft.tech.map((offer) => offer.agent)).toEqual(["A1", "A2"]);
+    expect(settled.draft.influence).toEqual([]);
+
+    const committed = commitSettlement(resolveEveryDrop(settled.run), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    expect(committed.run.agents.map((agent) => agent.lossesInARow)).toEqual([1, 1]);
+    expect(committed.run.debrief).toEqual({ outcome: "loss", at: NOW });
+  });
+
+  it("records no call and pays the ordinary win when the request carries none; refuses a call no activation records; records a void's call", () => {
+    const run = waitingAt(1, 1);
+    const settled = settleEncounter(run, requestOf(run, undefined), NOW);
+    if (settled.kind !== "draft") throw new Error(`expected a draft, got ${settled.kind}`);
+    expect(settled.draft.lmdCalls).toEqual({ A1: null, A2: null });
+    expect(settled.draft.tech).toEqual([]);
+    expect(settled.draft.xp.filter((line) => line.source === "dz").map((line) => line.amount)).toEqual([200, 200]);
+
+    const bogus = settleEncounter(run, requestOf(run, { A1: "heal-9" as never }), NOW);
+    expect(bogus.kind).toBe("refused");
+    if (bogus.kind === "refused") expect(bogus.problems[0]?.code).toBe("invalid_game_facts");
+
+    const voided = settleEncounter(
+      run,
+      {
+        nodeId: run.activeAttempt!.nodeId,
+        outcome: { result: "conceded", reason: "playersLeft" },
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+        lmdCalls: { A2: "threat-5" },
+      },
+      NOW,
+    );
+    if (voided.kind !== "void") throw new Error(`expected a void, got ${voided.kind}`);
+    expect(voided.run.history.at(-1)?.detail).toMatchObject({
+      outcome: "void",
+      lmdCalls: { A1: null, A2: "threat-5" },
+    });
+    expect(voided.run.agents).toEqual(run.agents);
+  });
+
+  it("reads the calls a finished game recorded, per seat, first write per seat", () => {
+    const writes: readonly LogWrite[] = [
+      { field: "lmdCall", seatNumber: 2, mode: "set", value: { kind: "choice", option: "threat-5" } },
+      { field: "lmdCall", seatNumber: 1, mode: "set", value: { kind: "choice", option: "heal-7" } },
+      { field: "lmdCall", seatNumber: 1, mode: "set", value: { kind: "choice", option: "heal-5" } },
+      { field: "otherField", seatNumber: 1, mode: "set", value: { kind: "choice", option: "heal-5" } },
+      { field: "lmdCall", seatNumber: null, mode: "set", value: { kind: "choice", option: "heal-5" } },
+      { field: "lmdCall", seatNumber: 2, mode: "set", value: { kind: "text", value: "heal-5" } },
+    ];
+    expect(lmdCallsOfWrites(writes)).toEqual({ A1: "heal-7", A2: "threat-5" });
+    expect(lmdCallsOfWrites(undefined)).toEqual({ A1: null, A2: null });
+    expect(lmdCallsOfWrites(null)).toEqual({ A1: null, A2: null });
+    expect(lmdCallsOfWrites([])).toEqual({ A1: null, A2: null });
   });
 });

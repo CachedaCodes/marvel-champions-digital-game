@@ -118,17 +118,23 @@ function decisionProblem(
 }
 
 /**
- * Answers Agent `agentId`'s Tech offer on the run's loss draft. Refused when the draft is not a loss, when the offer is
- * missing, or when the decision names a card the Agent may not have.
+ * Answers Agent `agentId`'s Tech offer on the run's draft. The offer, not the Encounter's outcome, is the gate:
+ * a loss offers both Agents one, and a team win offers one only to an Agent who called the Life Model Decoy
+ * (settled as a loss for that Agent — ticket 26). Refused when the offer is missing, or when the decision names
+ * a card the Agent may not have.
  */
 export function chooseTech(run: EndeavorRun, agentId: AgentId, decision: TechDecision): TechOutcome {
   const draft = run.pendingSettlement;
   if (!draft) return refuse("no_active_attempt", "The run is not holding a settlement.");
-  if (draft.outcome !== "loss") {
-    return refuse("tech_not_offered", `Settling a win pays no SHIELD Tech card, so ${agentId} has nothing to answer.`);
-  }
   const offer = draft.tech.find((candidate) => candidate.agent === agentId);
-  if (!offer) return refuse("tech_not_offered", `The draft carries no Tech offer for ${agentId}.`);
+  if (!offer) {
+    return refuse(
+      "tech_not_offered",
+      draft.outcome === "win"
+        ? `A won Encounter pays ${agentId} no SHIELD Tech card, so there is nothing to answer.`
+        : `The draft carries no Tech offer for ${agentId}.`,
+    );
+  }
   const problem = decisionProblem(run, agentId, decision);
   if (problem) return { ok: false, problems: [problem] };
   return {
@@ -154,13 +160,16 @@ export function settledTechOf(run: EndeavorRun):
     }
   | { readonly ok: false; readonly problems: readonly EndeavorProblem<SettlementProblemCode>[] } {
   const draft = run.pendingSettlement;
-  if (!draft || draft.outcome !== "loss") {
+  if (!draft) {
     return { ok: true, held: { A1: run.agents[0].shieldTech, A2: run.agents[1].shieldTech } };
   }
+  // Per Agent, as the draft's offers say: an offered Agent's decision applies its Tech lifecycle (a whole
+  // loss, or the Life Model Decoy call on a team win); an unoffered Agent's held card is returned unchanged
+  // here, and the commit's win path is what returns it to the display.
   const held: Record<AgentId, HeldTech | null> = { A1: null, A2: null };
   for (const agent of run.agents) {
-    const decision = draft.tech.find((offer) => offer.agent === agent.id)?.decision ?? { kind: "none" };
-    held[agent.id] = applyTech(agent.shieldTech, decision);
+    const decision = draft.tech.find((offer) => offer.agent === agent.id)?.decision;
+    held[agent.id] = decision === undefined ? agent.shieldTech : applyTech(agent.shieldTech, decision);
   }
   const first = held.A1;
   const second = held.A2;
