@@ -411,6 +411,17 @@ export const McEndeavorAftermathPageStyles = css`
     height: 36px;
     --mc-button-size: 11px;
   }
+  /* The On Leave heroes: three faces to a row, each naming the cell it would empty. */
+  .leave-heroes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .leave-cell {
+    display: block;
+    margin-top: 2px;
+    font-weight: 700;
+    font-size: var(--mc-small-8);
+    opacity: 0.65;
+  }
   .error {
     position: relative;
     flex: none;

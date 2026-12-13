@@ -10,6 +10,7 @@
 import type { CardId } from "@mc/content";
 import {
   chooseInfluence,
+  chooseLeave,
   chooseTech,
   commitSettlement,
   nameDropAspect,
@@ -238,6 +239,29 @@ export function startEndeavorAftermathScreen(
     void save(settleEmptyChains(chosen.run));
   };
 
+  /**
+   * Answers one Agent's Reality-completion choice (ticket 22): send a recruited hero On Leave — recorded on the
+   * draft, applied at the commit — or append the printed Drop to the draft, which the empty-chain check may then
+   * pay as compensation.
+   */
+  const chooseLeaveFor = (
+    agent: AgentId,
+    choice: { readonly kind: "drop" } | { readonly kind: "leave"; readonly cardId: string },
+  ): void => {
+    if (acting || !state.run) return;
+    const chosen = chooseLeave(
+      state.run,
+      agent,
+      choice.kind === "drop" ? { kind: "drop" } : { kind: "leave", identityCardId: choice.cardId as CardId },
+    );
+    if (!chosen.ok) {
+      state.error = chosen.problems.map((problem) => problem.message).join(" ") || t("endeavor.aftermath.saveFailed");
+      host.draw();
+      return;
+    }
+    void save(settleEmptyChains(chosen.run));
+  };
+
   const heard = (detail: EndeavorAftermathEvent): void => {
     switch (detail.type) {
       case "back":
@@ -253,6 +277,8 @@ export function startEndeavorAftermathScreen(
         return chooseTechFor(detail.agent, { kind: detail.kind });
       case "influence-choice":
         return chooseInfluenceFor(detail.agent, detail.choice);
+      case "leave-choice":
+        return chooseLeaveFor(detail.agent, detail.choice);
     }
   };
 

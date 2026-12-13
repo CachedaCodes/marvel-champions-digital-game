@@ -48,6 +48,8 @@ import type {
   HeldTech,
   InfluenceAward,
   InfluenceChoice,
+  LeaveAward,
+  LeaveChoice,
   OwnedAsset,
   Roll,
   RewardType,
@@ -75,6 +77,7 @@ import { settledTechOf, techOfferFor } from "./tech.js";
 import {
   awardForWin,
   drawInfluence,
+  eligibleLeaveHeroesOf,
   influenceLootTierOf,
   resetExcludedHeroIdsOf,
   targetTierOf,
@@ -527,6 +530,25 @@ export function settleEncounter(
           modularSetIds: attempt.modularSetIds,
         })
       : [];
+  // A Reality completion's printed choice (ticket 22): per receiving Agent, On Leave or the Drop. An award with a
+  // Reality and a Loot Tier is a `loot-or-leave` line (#01–#05; #06 prints no Drop, so it carries none). An Agent
+  // with no recruited hero to send has the Drop forced, resolved here like an influence award that can only pay
+  // loot; an Agent who may choose rolls their Drop only when they answer it below, so no roll is spent unchosen.
+  const leaves: LeaveAward[] = [];
+  for (const award of achievementAwards) {
+    if (award.reality === undefined || award.lootTier === null) continue;
+    for (const agent of award.agents) {
+      const canLeave = eligibleLeaveHeroesOf(run, agent).length > 0;
+      leaves.push({
+        agent,
+        lineId: award.lineId,
+        reality: award.reality,
+        lootTier: award.lootTier,
+        options: canLeave ? ["leave", "drop"] : ["drop"],
+        resolution: canLeave ? null : { kind: "drop", lootTier: award.lootTier },
+      });
+    }
+  }
   const xp = xpLinesToPay(run, settledAsLoss, request, achievementAwards);
 
   // The influence checkboxes a victory filled. The award is worked out before the drops but a reveal is drawn after
@@ -560,7 +582,8 @@ export function settleEncounter(
         : [],
     ),
     // The achievement Drops earlier causes queued (ticket 21), FIFO, resolve in this Aftermath; after them, this
-    // victory's own Reality completions draw their Drops here too (ticket 22 answers On Leave instead, in draft).
+    // victory's own Reality completions draw their Drops here too — but only the forced ones (ticket 22): an Agent
+    // who may choose On Leave or the Drop rolls theirs when they answer, like an influence award's loot.
     ...queuedAchievementDropsOf(run).map((queued) => ({
       agent: queued.agent,
       source: "achievement" as const,
@@ -568,16 +591,25 @@ export function settleEncounter(
       achievementPayment: queued.payment,
       achievementLineId: queued.lineId,
     })),
-    ...achievementAwards.flatMap((award) =>
-      award.lootTier !== null
-        ? award.agents.map((agent) => ({
-            agent,
+    ...achievementAwards.flatMap((award) => {
+      if (award.lootTier === null) return [];
+      if (award.reality !== undefined) {
+        return leaves
+          .filter((leave) => leave.lineId === award.lineId && leave.resolution?.kind === "drop")
+          .map((leave) => ({
+            agent: leave.agent,
             source: "achievement" as const,
-            lootTier: award.lootTier as LootTier,
+            lootTier: leave.lootTier,
             achievementLineId: award.lineId,
-          }))
-        : [],
-    ),
+          }));
+      }
+      return award.agents.map((agent) => ({
+        agent,
+        source: "achievement" as const,
+        lootTier: award.lootTier as LootTier,
+        achievementLineId: award.lineId,
+      }));
+    }),
   ];
 
   let state: DropRollState = { rng: run.shared.rng, rolls: run.shared.rolls, shawarmaLeft: run.shared.shawarma };
@@ -638,6 +670,7 @@ export function settleEncounter(
     unbandedMinions: drawn.unbanded,
     influence: awards,
     ...(achievementAwards.length > 0 ? { achievements: achievementAwards } : {}),
+    ...(leaves.length > 0 ? { leaves } : {}),
     ...(resetReturns.length > 0 ? { influenceResetReturns: resetReturns } : {}),
     rolls: to >= from ? { from, to } : null,
   };
@@ -797,6 +830,79 @@ export function chooseInfluence(run: EndeavorRun, agent: AgentId, choice: Influe
   };
 }
 
+/** The run with one leave award of its draft answered. */
+function withLeaveAward(draft: EndeavorSettlement, index: number, award: LeaveAward): EndeavorSettlement {
+  return { ...draft, leaves: (draft.leaves ?? []).map((current, at) => (at === index ? award : current)) };
+}
+
+/**
+ * Answers one Agent's Reality-completion choice on the draft (ticket 22): take the printed Drop — rolled now and
+ * appended to the draft exactly like an influence award's loot — or send one of the Agent's own recruited heroes
+ * On Leave. A leave rolls nothing and applies nothing yet: the draft is unapplied by contract, and emptying the
+ * cell now would let this same draft's later reveal draws rebuild the sent hero back into a reset deck. The commit
+ * empties the cell and returns the hero to its tier's deck, recording both on the settle event for undo. No event
+ * is appended here, so undo can still reverse the choice until the draft is committed — as with influence.
+ */
+export function chooseLeave(run: EndeavorRun, agent: AgentId, choice: LeaveChoice): DropOutcome {
+  const draft = run.pendingSettlement;
+  if (!draft) return refuse("no_active_attempt", "The run is not holding a settlement.");
+  const index = (draft.leaves ?? []).findIndex((award) => award.agent === agent);
+  const award = index < 0 ? undefined : draft.leaves?.[index];
+  if (!award) {
+    return refuse("leave_choice_not_offered", `${agentLabelOf(agent)} has no On Leave choice to answer here.`);
+  }
+  if (award.resolution !== null) {
+    return refuse("leave_choice_not_offered", `${agentLabelOf(agent)}'s On Leave choice is already resolved.`);
+  }
+  if (!award.options.includes(choice.kind)) {
+    return refuse(
+      "leave_choice_not_offered",
+      `${agentLabelOf(agent)}'s Reality completion offers ${award.options.join(" or ")}; ${choice.kind} is not one of them.`,
+    );
+  }
+
+  if (choice.kind === "leave") {
+    const hero = eligibleLeaveHeroesOf(run, agent).find(
+      (candidate) => String(candidate.identityCardId) === String(choice.identityCardId),
+    );
+    if (!hero) {
+      return refuse(
+        "leave_choice_not_offered",
+        `${agentLabelOf(agent)} has no recruited hero ${String(choice.identityCardId)} to send On Leave.`,
+      );
+    }
+    const resolved: LeaveAward = {
+      ...award,
+      resolution: {
+        kind: "leave",
+        identityCardId: hero.identityCardId,
+        reality: hero.reality,
+        tier: hero.tier,
+      },
+    };
+    return { ok: true, run: { ...run, pendingSettlement: withLeaveAward(draft, index, resolved) } };
+  }
+
+  const rolled = rollOneDrop({
+    planned: { agent, source: "achievement", lootTier: award.lootTier, achievementLineId: award.lineId },
+    n: draft.drops.length + 1,
+    nodeId: draft.nodeId,
+    state: { rng: run.shared.rng, rolls: run.shared.rolls, shawarmaLeft: run.shared.shawarma },
+  });
+  const resolved: LeaveAward = { ...award, resolution: { kind: "drop", lootTier: award.lootTier } };
+  return {
+    ok: true,
+    run: {
+      ...run,
+      shared: { ...run.shared, rng: rolled.state.rng, rolls: rolled.state.rolls },
+      pendingSettlement: {
+        ...withLeaveAward(draft, index, resolved),
+        drops: [...draft.drops, rolled.drop],
+      },
+    },
+  };
+}
+
 /** The void: release the attempt with one recorded line and award nothing. It never draws, so it cannot move the run's
  * RNG or its economy. */
 function voidRun(
@@ -927,15 +1033,17 @@ export function takeDropCard(run: EndeavorRun, n: number, cardId: CardId): DropO
 }
 
 /**
- * Whether every drop still waiting can only pay compensation because its whole chain is empty. Such a draft has no
- * choice left, so its Aftermath may leave: the exit resolves those drops as it commits. A drop waiting for an Aspect or
- * for a card with copies left is actionable and keeps the run on the screen.
+ * Whether every drop still waiting can only pay compensation because its whole chain is empty, and every Reality
+ * completion choice is answered (ticket 22). Such a draft has no choice left, so its Aftermath may leave: the exit
+ * resolves those drops as it commits — but an unanswered On Leave-or-Drop choice still refuses the commit, so it
+ * keeps the run on the screen. A drop waiting for an Aspect or for a card with copies left is likewise actionable.
  */
 export function canCommitByCompensation(run: EndeavorRun): boolean {
   const draft = run.pendingSettlement;
   if (!draft) return false;
+  const leavesAnswered = (draft.leaves ?? []).every((award) => award.resolution !== null);
   const unresolved = draft.drops.filter((drop) => drop.state !== "resolved");
-  return unresolved.every((drop) => drop.state === "card" && openBucketOf(run, drop.n) === null);
+  return leavesAnswered && unresolved.every((drop) => drop.state === "card" && openBucketOf(run, drop.n) === null);
 }
 
 /** How much XP a drop paid, for the commit's per-Agent totals. */
@@ -962,6 +1070,33 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
       "influence_pending",
       `${unanswered.map((award) => agentLabelOf(award.agent)).join(" and ")} must choose a hero or the Loot Drop first.`,
     );
+  }
+  // A Reality completion's On Leave-or-Drop choice must likewise be answered at the Aftermath (ticket 22): there
+  // is no banked permission to spend later, and a leave already answered must still name a hero the Agent holds.
+  const unansweredLeaves = (draft.leaves ?? []).filter((award) => award.resolution === null);
+  if (unansweredLeaves.length > 0) {
+    return refuse(
+      "leave_pending",
+      `${unansweredLeaves.map((award) => agentLabelOf(award.agent)).join(" and ")} must choose On Leave or the ${unansweredLeaves[0]!.lootTier} Drop first.`,
+    );
+  }
+  // Re-validated exactly as `chooseLeave` derived it: the resolution must name a hero in `eligibleLeaveHeroesOf`
+  // for that Agent at that cell — so a crafted or persisted resolution cannot empty a starting hero's cell.
+  for (const award of draft.leaves ?? []) {
+    const resolution = award.resolution;
+    if (resolution?.kind !== "leave") continue;
+    const eligible = eligibleLeaveHeroesOf(run, award.agent).some(
+      (hero) =>
+        String(hero.identityCardId) === String(resolution.identityCardId) &&
+        hero.reality === resolution.reality &&
+        hero.tier === resolution.tier,
+    );
+    if (!eligible) {
+      return refuse(
+        "leave_choice_not_offered",
+        `${agentLabelOf(award.agent)} has no recruited hero to send On Leave from Reality ${resolution.reality} Tier ${resolution.tier}.`,
+      );
+    }
   }
 
   const xp: Record<AgentId, number> = { A1: 0, A2: 0 };
@@ -1038,6 +1173,8 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     ...(draft.influenceResetReturns?.length ? { influenceResetReturns: draft.influenceResetReturns } : {}),
     modularSetIds: draft.attempt.modularSetIds,
     ...(achievementDropsResolved.length > 0 ? { achievementDropsResolved } : {}),
+    // The answered Reality choices, for undo (ticket 22): what the commit below emptied and returned to a deck.
+    ...(draft.leaves?.length ? { leaves: draft.leaves } : {}),
   };
 
   // The payments this commit records (ticket 21): the draft's awards — credited through the draft's own lines
@@ -1057,6 +1194,7 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     runAfterSettle: { ...run, history: prelimHistory },
     awards: draft.achievements ?? [],
     settlement: settlementN,
+    leaves: draft.leaves ?? [],
   });
   xp.A1 += achievementSettlement.additionalXpByAgent.A1;
   xp.A2 += achievementSettlement.additionalXpByAgent.A2;
@@ -1075,6 +1213,36 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
   const [firstUpdated, secondUpdated] = updated;
   if (!firstUpdated || !secondUpdated) throw new Error("unreachable: a run always seats two Agents");
   const agents: [EndeavorAgent, EndeavorAgent] = [firstUpdated, secondUpdated];
+
+  // The answered leaves apply here (ticket 22): each sent hero's cell empties — the derived recruit flow asks it
+  // again in the normal way — and the hero card is appended to its tier's Influence Deck. Deck draws pick
+  // uniformly by position, so the append needs no shuffle; a later reset rebuilds it like any unrecruited hero.
+  let agentsAfterLeaves: [EndeavorAgent, EndeavorAgent] = agents;
+  let influenceDeckAfterLeaves = run.shared.influenceDeck;
+  for (const award of draft.leaves ?? []) {
+    const resolution = award.resolution;
+    if (resolution?.kind !== "leave") continue;
+    agentsAfterLeaves = agentsAfterLeaves.map((agent) =>
+      agent.id === award.agent
+        ? {
+            ...agent,
+            heroDocument: {
+              ...agent.heroDocument,
+              [resolution.reality]: {
+                ...agent.heroDocument[resolution.reality],
+                [resolution.tier]: { recruit: null },
+              },
+            },
+          }
+        : agent,
+    ) as [EndeavorAgent, EndeavorAgent];
+    influenceDeckAfterLeaves = {
+      byTier: {
+        ...influenceDeckAfterLeaves.byTier,
+        [resolution.tier]: [...influenceDeckAfterLeaves.byTier[resolution.tier], resolution.identityCardId],
+      },
+    };
+  }
 
   const candidatePool = [
     ...run.shared.candidates,
@@ -1123,10 +1291,11 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     committed: true,
     run: {
       ...run,
-      agents,
+      agents: agentsAfterLeaves,
       shared: {
         ...run.shared,
         assetPool,
+        influenceDeck: influenceDeckAfterLeaves,
         shawarma: Math.max(0, run.shared.shawarma - awardedShawarma),
         // The revealed heroes join the shared Candidate Pool; each reveal already left its tier's deck at draw
         // time, and a reset's pooled candidates already left this pool at that draw, so nothing leaves twice.
@@ -1235,11 +1404,40 @@ export function undoLatestSettlement(run: EndeavorRun, at: string): UndoOutcome 
   if (!first || !second) throw new Error("unreachable: a run always seats two Agents");
   const clean: [EndeavorAgent, EndeavorAgent] = [first, second];
 
+  // Undoing a leave (ticket 22) lifts the sent hero back out of its tier's deck — one copy, the one the commit
+  // appended — and writes it back into the exact cell the commit emptied. Settlements recorded before the choice
+  // existed carry no leaves and undo exactly as they did.
+  let agentsAfterUndoLeaves: [EndeavorAgent, EndeavorAgent] = clean;
+  for (const award of detail.leaves ?? []) {
+    const resolution = award.resolution;
+    if (resolution?.kind !== "leave") continue;
+    const deck = [...influenceDeck.byTier[resolution.tier]];
+    const at = deck.findIndex((hero) => String(hero) === String(resolution.identityCardId));
+    if (at >= 0) {
+      deck.splice(at, 1);
+      influenceDeck = { byTier: { ...influenceDeck.byTier, [resolution.tier]: deck } };
+    }
+    agentsAfterUndoLeaves = agentsAfterUndoLeaves.map((agent) =>
+      agent.id === award.agent
+        ? {
+            ...agent,
+            heroDocument: {
+              ...agent.heroDocument,
+              [resolution.reality]: {
+                ...agent.heroDocument[resolution.reality],
+                [resolution.tier]: { recruit: resolution.identityCardId },
+              },
+            },
+          }
+        : agent,
+    ) as [EndeavorAgent, EndeavorAgent];
+  }
+
   return {
     ok: true,
     run: {
       ...run,
-      agents: clean,
+      agents: agentsAfterUndoLeaves,
       shared: {
         ...run.shared,
         assetPool,
@@ -1328,6 +1526,8 @@ export interface EndeavorAftermath {
   readonly influence: readonly InfluenceAward[];
   /** The achievement lines this victory completes, as worked out for the draft (ticket 21). */
   readonly achievements: readonly SettlementAchievementAward[];
+  /** The Reality completion's On Leave-or-Drop choices, per Agent (ticket 22). */
+  readonly leaves: readonly LeaveAward[];
   readonly resolved: number;
   readonly total: number;
   /** The drop the Agent must answer next, or null when every drop is resolved. */
@@ -1475,6 +1675,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
     lmdCalls: lmdCallsOfRecord(draft.lmdCalls),
     influence: draft.influence,
     achievements: draft.achievements ?? [],
+    leaves: draft.leaves ?? [],
     resolved: draft.drops.filter((drop) => drop.state === "resolved").length,
     total: draft.drops.length,
     nextDrop: next?.n ?? null,

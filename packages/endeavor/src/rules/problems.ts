@@ -194,6 +194,11 @@ export type SettlementProblemCode =
   | "tech_not_offered"
   /** The Tech decision names a card the Agent may not have, or a move its held card does not allow. */
   | "tech_choice_invalid"
+  /** A Reality completion's On Leave-or-Drop choice is still unanswered on the draft (ticket 22). */
+  | "leave_pending"
+  /** The Agent has no On Leave choice on this draft, it is already answered, or the named hero is not one of the
+   * Agent's own recruited heroes (a starting hero never is). */
+  | "leave_choice_not_offered"
   /** A settlement draft still exists: it must be resolved before an undo. */
   | "draft_pending"
   /** The run's history holds no settlement to undo. */

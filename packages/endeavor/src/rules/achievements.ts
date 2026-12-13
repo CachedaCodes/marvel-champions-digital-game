@@ -13,8 +13,8 @@
  *
  * The one stored echo of a completion is the settlement draft's own awards: at draft creation a victory's
  * predictable lines (Encounters, Modular Sets, Realities) are worked out like the influence awards, their XP rides
- * the draft's lines, and a Reality completion's Drop rides the same draft (ticket 22 turns that Drop into the
- * On Leave choice). A line the picks themselves complete — collecting the last Asset of an Aspect out of this
+ * the draft's lines, and a Reality completion's printed choice — On Leave or the Drop, per Agent (ticket 22) — rides
+ * the same draft, its answer recorded on the payment. A line the picks themselves complete — collecting the last Asset of an Aspect out of this
  * settlement's loot — is caught at the commit, when the picks are known.
  *
  * Grant replay is a whitelist, on purpose: shop purchases (the bucket its copy left), settlement loot cards,
@@ -51,6 +51,7 @@ import type {
   EndeavorRun,
   LaunchDetail,
   LearnAspectDetail,
+  LeaveAward,
   OwnedAsset,
   PurchaseDetail,
   ResearchDetail,
@@ -580,7 +581,20 @@ export function achievementPaymentResultOf(detail: AchievementPaymentDetail): st
   const who = both ? "Both Agents" : agentLabelOf(detail.agents[0] ?? "A1");
   let reward = "";
   if (detail.reality !== undefined) {
-    reward = detail.lootTier !== null ? ` ${detail.lootTier} Drop earned.` : " The multiverse is saved.";
+    // A Realities line whose draft choices sent a hero On Leave says so per Agent (ticket 22); a line taken as
+    // Drops throughout (forced, or written before the choice existed) keeps the Drop's own sentence.
+    const leaves = detail.leaves ?? [];
+    reward = leaves.some((leave) => leave.resolution?.kind === "leave")
+      ? ` ${leaves
+          .map((leave) =>
+            leave.resolution?.kind === "leave"
+              ? `${agentLabelOf(leave.agent)} chose On Leave`
+              : `${agentLabelOf(leave.agent)} took the ${leave.lootTier} Drop`,
+          )
+          .join("; ")}.`
+      : detail.lootTier !== null
+        ? ` ${detail.lootTier} Drop earned.`
+        : " The multiverse is saved.";
   } else if (detail.xp > 0) {
     reward = both ? ` +${xpLabelOf(detail.xp)} XP to both Agents.` : ` +${xpLabelOf(detail.xp)} XP to ${who}.`;
   } else if (detail.lootTier !== null) {
@@ -617,6 +631,7 @@ function paymentDetailOf(
   cause: number,
   settlement: number | undefined,
   lootResolvedInSettlement: boolean,
+  leaves?: readonly LeaveAward[],
 ): AchievementPaymentDetail {
   return {
     lineId: skeleton.line.id,
@@ -630,6 +645,7 @@ function paymentDetailOf(
     ...(skeleton.decoration !== undefined ? { decoration: skeleton.decoration } : {}),
     ...(skeleton.masteryUnits !== undefined ? { masteryUnits: skeleton.masteryUnits } : {}),
     ...(skeleton.reality !== undefined ? { reality: skeleton.reality } : {}),
+    ...(leaves !== undefined && leaves.length > 0 ? { leaves } : {}),
   };
 }
 
@@ -706,6 +722,8 @@ export function achievementPaymentsForSettlement(input: {
   readonly runAfterSettle: EndeavorRun;
   readonly awards: readonly SettlementAchievementAward[];
   readonly settlement: number;
+  /** The draft's answered Realities choices (ticket 22), recorded on their line's payment. */
+  readonly leaves?: readonly LeaveAward[];
 }): SettlementAchievementPayments {
   const paid = paidRecipientKeysOf(input.runBefore);
   const awardLineIds = new Set(input.awards.map((award) => award.lineId));
@@ -729,8 +747,17 @@ export function achievementPaymentsForSettlement(input: {
   for (const skeleton of skeletons) {
     const fromAward = awardLineIds.has(skeleton.line.id);
     // A draft award's Drop resolved in this draft; a catch-all line's Drop (none printed today) would queue.
+    // A Realities award's payment records each Agent's answered On Leave-or-Drop choice with it (ticket 22); a
+    // catch-all Realities line back-paid on a pre-choice record queues its Drop instead, as before.
+    const leavesForLine = (input.leaves ?? []).filter((leave) => leave.lineId === skeleton.line.id);
     payments.push(
-      paymentDetailOf(skeleton, input.settlement, input.settlement, fromAward && skeleton.lootTier !== null),
+      paymentDetailOf(
+        skeleton,
+        input.settlement,
+        input.settlement,
+        fromAward && skeleton.lootTier !== null,
+        leavesForLine.length > 0 ? leavesForLine : undefined,
+      ),
     );
     if (!fromAward) for (const agent of skeleton.agents) additionalXpByAgent[agent] += skeleton.xp;
   }

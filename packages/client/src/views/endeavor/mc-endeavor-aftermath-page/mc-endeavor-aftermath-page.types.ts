@@ -114,6 +114,30 @@ export interface EndeavorAftermathInfluenceModel {
   readonly chosen: string | null;
 }
 
+/** One recruited hero an Agent may send On Leave instead of the Drop. */
+export interface EndeavorAftermathLeaveHeroModel {
+  readonly cardId: string;
+  readonly name: string;
+  /** "Reality 01 · Tier B": the document cell the hero was recruited into. */
+  readonly cell: string;
+  readonly picture: PictureSource | null;
+}
+
+/** One Agent's Reality-completion choice: send a recruited hero On Leave, or take the printed Drop. */
+export interface EndeavorAftermathLeaveModel {
+  readonly agent: AgentId;
+  /** "Agent 1". */
+  readonly title: string;
+  /** "Reality 01 complete". */
+  readonly heading: string;
+  /** "Take the L-6 Drop". */
+  readonly dropLabel: string;
+  /** The Agent's own recruited heroes (never a starting hero); empty when the Drop was forced. */
+  readonly heroes: readonly EndeavorAftermathLeaveHeroModel[];
+  /** The choice as it stands: the hero sent On Leave, the Loot Tier, or null while it waits. */
+  readonly chosen: string | null;
+}
+
 /** One Agent's SHIELD Tech choice on a lost Encounter. */
 export interface EndeavorAftermathTechModel {
   readonly agent: AgentId;
@@ -149,6 +173,8 @@ export interface EndeavorAftermathPageModel {
   readonly tech: readonly EndeavorAftermathTechModel[];
   readonly influenceHeading: string;
   readonly influence: readonly EndeavorAftermathInfluenceModel[];
+  readonly leavesHeading: string;
+  readonly leaves: readonly EndeavorAftermathLeaveModel[];
   readonly progress: string;
   /** The screen's one exit: it settles the run. */
   readonly leave: {
@@ -172,6 +198,11 @@ export type EndeavorAftermathEvent =
   | { readonly type: "tech-card"; readonly agent: AgentId; readonly cardId: string }
   | { readonly type: "tech-decision"; readonly agent: AgentId; readonly kind: "none" | "keep" | "enhance" }
   | { readonly type: "influence-choice"; readonly agent: AgentId; readonly choice: "reveal" | "loot" }
+  | {
+      readonly type: "leave-choice";
+      readonly agent: AgentId;
+      readonly choice: { readonly kind: "drop" } | { readonly kind: "leave"; readonly cardId: string };
+    }
   | { readonly type: "leave" };
 
 export const ENDEAVOR_AFTERMATH_EVENT = "mc-endeavor-aftermath";

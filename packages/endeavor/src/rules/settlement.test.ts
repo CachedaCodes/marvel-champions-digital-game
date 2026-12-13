@@ -14,19 +14,23 @@ import {
   buyResearchBundle,
   canCommitByCompensation,
   chooseInfluence,
+  chooseLeave,
   chooseTech,
   commitSettlement,
   completedAchievementsOf,
   decorationsOf,
   eligibleEntries,
   emptyAssetPool,
+  eligibleLeaveHeroesOf,
   entriesOfBucket,
   latestSettlement,
   lmdCallsOfWrites,
   masteryUnitsFromAchievementsOf,
   performDebrief,
   printedAssetPool,
+  progressOf,
   queuedAchievementDropsOf,
+  rebuildableHeroesOf,
   settledEvents,
   suitUp,
   takeDropCard,
@@ -36,6 +40,7 @@ import {
   settleEncounter,
   tierCHeroesOf,
   undoLatestSettlement,
+  type AgentId,
   type EndeavorRun,
   type EndeavorSettlement,
   type RunEvent,
@@ -43,7 +48,7 @@ import {
   type SettlementDrop,
 } from "../index.js";
 import type { PoolAspect, PoolEntry } from "../data/assetPool.js";
-import type { LootTier } from "../data/realities.js";
+import type { InfluenceTier, LootTier, RealityNumber } from "../data/realities.js";
 
 const ROSTER = tierCHeroesOf();
 const NOW = "2026-12-09T10:00:00.000Z";
@@ -996,6 +1001,54 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     return pushEvent(run, { at: NOW, kind: "settle", agent: "shared", result: "fabricated", detail });
   };
   /**
+   * Writes a recruited hero into one Agent's document cell, as a Recruit leaves it: the hero has already left its
+   * tier's Influence Deck (it was revealed out of it), so the deck loses it here too (ticket 22 fixtures).
+   */
+  const withDocumentRecruit = (
+    run: EndeavorRun,
+    agent: AgentId,
+    reality: RealityNumber,
+    tier: InfluenceTier,
+    hero: string,
+  ): EndeavorRun => ({
+    ...run,
+    agents: run.agents.map((seated) =>
+      seated.id === agent
+        ? {
+            ...seated,
+            heroDocument: {
+              ...seated.heroDocument,
+              [reality]: { ...seated.heroDocument[reality], [tier]: { recruit: cardId(hero) } },
+            },
+          }
+        : seated,
+    ) as unknown as EndeavorRun["agents"],
+    shared: {
+      ...run.shared,
+      influenceDeck: {
+        byTier: {
+          ...run.shared.influenceDeck.byTier,
+          [tier]: run.shared.influenceDeck.byTier[tier].filter((heroId) => String(heroId) !== hero),
+        },
+      },
+    },
+  });
+  /**
+   * A run one Reality 01 victory from completing the Reality — the same fabricated wins ticket 21's Reality test
+   * settles over, whose repeat DZ-10 win is the completing one — with recruited heroes to send On Leave: Agent 1
+   * holds Spider-Man (Peter) in Reality 01 Tier B and Iron Man in Reality 02 Tier A; Agent 2 holds Gamora in
+   * Reality 01 Tier A. Their starting heroes (Black Widow `08001a`, Groot `16001a`, in Reality 01 Tier C) are
+   * never eligible.
+   */
+  const reality01CompletingRun = (): EndeavorRun => {
+    let run = baseRun();
+    for (const dz of [1, 2, 3, 4, 5, 4, 6, 7, 8, 9, 10]) run = fabricatedWin(run, 1, dz);
+    run = withDocumentRecruit(run, "A1", 1, "B", "01001a");
+    run = withDocumentRecruit(run, "A1", 2, "A", "01029a");
+    run = withDocumentRecruit(run, "A2", 1, "A", "18001a");
+    return relaunched(run, 1, 10, 2, "thanos");
+  };
+  /**
    * Buys Agent 1's first asset through a hand-set Tier-B space, queueing its Solo Operations Drop. The card is
    * the first Basic Tier-C entry this run's pool still holds: a settled Encounter's picks may already have
    * taken bucket[0]'s only printed copy (Athletic Conditioning prints one), and a blind offer would refuse.
@@ -1105,6 +1158,28 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     expect(drafted.draft.achievements).toEqual([
       { lineId: "reality-01-complete", agents: ["A1", "A2"], xp: 0, lootTier: "L-6", masteryUnits: 1, reality: 1 },
     ]);
+    // Neither Agent has recruited a hero (starting heroes never count), so the Drop is forced in the draft itself.
+    expect(drafted.draft.leaves).toEqual([
+      {
+        agent: "A1",
+        lineId: "reality-01-complete",
+        reality: 1,
+        lootTier: "L-6",
+        options: ["drop"],
+        resolution: { kind: "drop", lootTier: "L-6" },
+      },
+      {
+        agent: "A2",
+        lineId: "reality-01-complete",
+        reality: 1,
+        lootTier: "L-6",
+        options: ["drop"],
+        resolution: { kind: "drop", lootTier: "L-6" },
+      },
+    ]);
+    const refusedLeave = chooseLeave(drafted.run, "A1", { kind: "leave", identityCardId: cardId("08001a") });
+    expect(refusedLeave.ok).toBe(false);
+    if (!refusedLeave.ok) expect(refusedLeave.problems[0]?.code).toBe("leave_choice_not_offered");
     expect(
       drafted.draft.drops
         .filter((entry) => entry.achievementLineId === "reality-01-complete")
@@ -1129,6 +1204,24 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
       reality: 1,
       xp: 0,
     });
+    expect(payment.detail.leaves).toEqual([
+      {
+        agent: "A1",
+        lineId: "reality-01-complete",
+        reality: 1,
+        lootTier: "L-6",
+        options: ["drop"],
+        resolution: { kind: "drop", lootTier: "L-6" },
+      },
+      {
+        agent: "A2",
+        lineId: "reality-01-complete",
+        reality: 1,
+        lootTier: "L-6",
+        options: ["drop"],
+        resolution: { kind: "drop", lootTier: "L-6" },
+      },
+    ]);
     expect(committed.run.history.find((event) => event.kind === "achievement")?.result).toBe(
       "Reality 01 complete. L-6 Drop earned. (+1 Mastery Unit).",
     );
@@ -1136,6 +1229,199 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     expect(masteryUnitsFromAchievementsOf(committed.run, "A2")).toBe(1);
     // The Reality Drop resolved in its own draft: it never enters the queue for a later Aftermath.
     expect(queuedAchievementDropsOf(committed.run)).toEqual([]);
+  });
+
+  it("offers On Leave or the L-6 Drop per Agent in the completing draft, applies the leave at the commit, and undo restores cell and deck", () => {
+    const drafted = settle(reality01CompletingRun());
+    expect(drafted.draft.leaves).toEqual([
+      {
+        agent: "A1",
+        lineId: "reality-01-complete",
+        reality: 1,
+        lootTier: "L-6",
+        options: ["leave", "drop"],
+        resolution: null,
+      },
+      {
+        agent: "A2",
+        lineId: "reality-01-complete",
+        reality: 1,
+        lootTier: "L-6",
+        options: ["leave", "drop"],
+        resolution: null,
+      },
+    ]);
+    // No Reality Drop is rolled before the choice: an unanswered choice rolls nothing.
+    expect(drafted.draft.drops.filter((entry) => entry.achievementLineId === "reality-01-complete")).toEqual([]);
+    // Eligible heroes are the Agent's own recruited heroes from any Reality or tier; the starting hero is not one.
+    expect(eligibleLeaveHeroesOf(drafted.run, "A1")).toEqual([
+      { identityCardId: cardId("01001a"), reality: 1, tier: "B" },
+      { identityCardId: cardId("01029a"), reality: 2, tier: "A" },
+    ]);
+    expect(eligibleLeaveHeroesOf(drafted.run, "A2")).toEqual([
+      { identityCardId: cardId("18001a"), reality: 1, tier: "A" },
+    ]);
+    // The commit refuses while the choice is unanswered, like an influence award.
+    const blocked = commitSettlement(resolveEveryDrop(answerInfluence(drafted.run)), NOW);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.problems[0]?.code).toBe("leave_pending");
+    // A starting hero, and another Agent's recruited hero, cannot be sent.
+    const startingHero = chooseLeave(drafted.run, "A1", { kind: "leave", identityCardId: cardId("08001a") });
+    expect(startingHero.ok).toBe(false);
+    if (!startingHero.ok) expect(startingHero.problems[0]?.code).toBe("leave_choice_not_offered");
+    const otherAgentsHero = chooseLeave(drafted.run, "A2", {
+      kind: "leave",
+      identityCardId: cardId("01029a"),
+    });
+    expect(otherAgentsHero.ok).toBe(false);
+    if (!otherAgentsHero.ok) expect(otherAgentsHero.problems[0]?.code).toBe("leave_choice_not_offered");
+
+    const deckBBefore = drafted.run.shared.influenceDeck.byTier.B;
+    const left = chooseLeave(drafted.run, "A1", { kind: "leave", identityCardId: cardId("01001a") });
+    if (!left.ok) throw new Error(left.problems.map((problem) => problem.message).join(" "));
+    expect(left.run.pendingSettlement?.leaves?.[0]?.resolution).toEqual({
+      kind: "leave",
+      identityCardId: cardId("01001a"),
+      reality: 1,
+      tier: "B",
+    });
+    // The draft applies nothing yet: the cell still holds the hero until the commit (the draft contract).
+    expect(left.run.agents[0]!.heroDocument[1].B.recruit).toBe(cardId("01001a"));
+    expect(left.run.shared.influenceDeck.byTier.B).toEqual(deckBBefore);
+    // The choice cannot be answered twice.
+    const again = chooseLeave(left.run, "A1", { kind: "drop" });
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.problems[0]?.code).toBe("leave_choice_not_offered");
+
+    const dropped = chooseLeave(left.run, "A2", { kind: "drop" });
+    if (!dropped.ok) throw new Error(dropped.problems.map((problem) => problem.message).join(" "));
+    expect(dropped.run.pendingSettlement?.leaves?.[1]?.resolution).toEqual({ kind: "drop", lootTier: "L-6" });
+    expect(
+      dropped.run
+        .pendingSettlement!.drops.filter((entry) => entry.achievementLineId === "reality-01-complete")
+        .map((entry) => [entry.agent, entry.lootTier, entry.source]),
+    ).toEqual([["A2", "L-6", "achievement"]]);
+
+    const committed = commitSettlement(resolveEveryDrop(answerInfluence(dropped.run)), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    // The leave empties the cell and appends the hero to its tier's deck; the rest of Agent 1's document stands.
+    expect(committed.run.agents[0]!.heroDocument[1].B.recruit).toBeNull();
+    expect(committed.run.agents[0]!.heroDocument[1].C.recruit).toBe(cardId("08001a"));
+    expect(committed.run.agents[0]!.heroDocument[2].A.recruit).toBe(cardId("01029a"));
+    expect(committed.run.shared.influenceDeck.byTier.B).toEqual([...deckBBefore, cardId("01001a")]);
+    // The emptied cell is asked again by the derived recruit flow, and a deck reset can rebuild the sent hero.
+    expect(progressOf(committed.run, "A1")).toEqual({ reality: 1, tier: "C", step: "recruit" });
+    expect(rebuildableHeroesOf(committed.run, "B")).toContainEqual(cardId("01001a"));
+    // The choice and the hero sent are recorded on the settlement and on its achievement payment.
+    const settleDetail = committed.run.history.filter((event) => event.kind === "settle").at(-1)!
+      .detail as SettlementDetail;
+    expect(settleDetail.leaves).toEqual(dropped.run.pendingSettlement?.leaves);
+    const payment = achievementPaymentsOf(committed.run).find(
+      (entry) => entry.detail.lineId === "reality-01-complete",
+    )!;
+    expect(payment.detail.leaves).toEqual(dropped.run.pendingSettlement?.leaves);
+    expect(committed.run.history.find((event) => event.kind === "achievement")?.result).toBe(
+      "Reality 01 complete. Agent 1 chose On Leave; Agent 2 took the L-6 Drop. (+1 Mastery Unit).",
+    );
+    expect(queuedAchievementDropsOf(committed.run)).toEqual([]);
+
+    const undone = undoLatestSettlement(committed.run, NOW);
+    if (!undone.ok) throw new Error(undone.problems.map((problem) => problem.message).join(" "));
+    expect(undone.run.agents[0]!.heroDocument[1].B.recruit).toBe(cardId("01001a"));
+    expect(undone.run.shared.influenceDeck.byTier.B).toEqual(deckBBefore);
+    expect(achievementPaymentsOf(undone.run).some((entry) => entry.detail.lineId === "reality-01-complete")).toBe(
+      false,
+    );
+  });
+
+  it("offers the L-7 Drop or On Leave for Reality 04, forcing the Drop on the Agent with no recruited hero", () => {
+    let run = baseRun();
+    for (const dz of [1, 2, 3, 4, 5]) run = fabricatedWin(run, 4, dz);
+    run = withDocumentRecruit(run, "A1", 4, "B", "01001a");
+    const drafted = settle(relaunched(run, 4, 4, 2));
+    expect(drafted.draft.leaves).toEqual([
+      {
+        agent: "A1",
+        lineId: "reality-04-complete",
+        reality: 4,
+        lootTier: "L-7",
+        options: ["leave", "drop"],
+        resolution: null,
+      },
+      {
+        agent: "A2",
+        lineId: "reality-04-complete",
+        reality: 4,
+        lootTier: "L-7",
+        options: ["drop"],
+        resolution: { kind: "drop", lootTier: "L-7" },
+      },
+    ]);
+    expect(
+      drafted.draft.drops
+        .filter((entry) => entry.achievementLineId === "reality-04-complete")
+        .map((entry) => [entry.agent, entry.lootTier, entry.source]),
+    ).toEqual([["A2", "L-7", "achievement"]]);
+
+    const deckBBefore = drafted.run.shared.influenceDeck.byTier.B;
+    const left = chooseLeave(drafted.run, "A1", { kind: "leave", identityCardId: cardId("01001a") });
+    if (!left.ok) throw new Error(left.problems.map((problem) => problem.message).join(" "));
+    const committed = commitSettlement(resolveEveryDrop(answerInfluence(left.run)), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    expect(committed.run.agents[0]!.heroDocument[4].B.recruit).toBeNull();
+    expect(committed.run.shared.influenceDeck.byTier.B).toEqual([...deckBBefore, cardId("01001a")]);
+    const payment = achievementPaymentsOf(committed.run).find(
+      (entry) => entry.detail.lineId === "reality-04-complete",
+    )!;
+    expect(payment.detail).toMatchObject({ lootTier: "L-7", lootResolvedInSettlement: true, reality: 4 });
+    expect(payment.detail.leaves).toEqual(left.run.pendingSettlement?.leaves);
+    expect(committed.run.history.find((event) => event.kind === "achievement")?.result).toBe(
+      "Reality 04 complete. Agent 1 chose On Leave; Agent 2 took the L-7 Drop. (+1 Mastery Unit).",
+    );
+  });
+
+  it("does not let the exit resolve by compensation while a leave choice is unanswered", () => {
+    const drafted = settle(reality01CompletingRun());
+    const run = resolveEveryDrop(answerInfluence(drafted.run));
+    // Every drop is resolved, so compensation is all that could block the exit — yet the choices still stand.
+    expect(canCommitByCompensation(run)).toBe(false);
+    const leftA1 = chooseLeave(run, "A1", { kind: "leave", identityCardId: cardId("01001a") });
+    if (!leftA1.ok) throw new Error(leftA1.problems.map((problem) => problem.message).join(" "));
+    expect(canCommitByCompensation(leftA1.run)).toBe(false);
+    const leftA2 = chooseLeave(leftA1.run, "A2", { kind: "leave", identityCardId: cardId("18001a") });
+    if (!leftA2.ok) throw new Error(leftA2.problems.map((problem) => problem.message).join(" "));
+    expect(canCommitByCompensation(leftA2.run)).toBe(true);
+  });
+
+  it("refuses a crafted leave resolution that names the starting hero, writing nothing", () => {
+    const base = withDraft(waitingAt(1, 1), [
+      drop(1, "A1", "L-1", "nothing", { state: "resolved" }),
+      drop(2, "A2", "L-1", "nothing", { state: "resolved" }),
+    ]);
+    const draft = base.pendingSettlement!;
+    const run: EndeavorRun = {
+      ...base,
+      pendingSettlement: {
+        ...draft,
+        leaves: [
+          {
+            agent: "A1",
+            lineId: "reality-01-complete",
+            reality: 1,
+            lootTier: "L-6",
+            options: ["leave", "drop"],
+            resolution: { kind: "leave", identityCardId: cardId("08001a"), reality: 1, tier: "C" },
+          },
+        ],
+      },
+    };
+    const historyLength = run.history.length;
+    const refused = commitSettlement(run, NOW);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.problems[0]?.code).toBe("leave_choice_not_offered");
+    expect(run.history).toHaveLength(historyLength);
+    expect(run.agents[0]!.heroDocument[1].C.recruit).toBe(cardId("08001a"));
+    expect(run.pendingSettlement).not.toBeNull();
   });
 
   it("undoing the settlement reverts its achievement XP and unresolves the queued Drops it resolved", () => {

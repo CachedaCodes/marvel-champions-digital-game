@@ -94,6 +94,8 @@ const model = (over: Partial<EndeavorAftermathPageModel> = {}): EndeavorAftermat
   reading: "Reading the settlement.",
   influenceHeading: "Influence",
   influence: [],
+  leavesHeading: "On Leave",
+  leaves: [],
   ...over,
 });
 
@@ -181,6 +183,51 @@ describe("mc-endeavor-aftermath-page", () => {
     );
     findAll(el, "[data-stop='leave']")[0]!.click();
     expect(seen).toEqual([{ type: "leave" }]);
+  });
+
+  it("offers a hero On Leave or the Drop per Agent, and raises the typed choice for each press", async () => {
+    const el = await mount("mc-endeavor-aftermath-page", {
+      model: model({
+        leaves: [
+          {
+            agent: "A1",
+            title: "Agent 1",
+            heading: "Reality 01 complete",
+            dropLabel: "Take the L-6 Drop",
+            heroes: [
+              { cardId: "01001a", name: "Spider-Man", cell: "Reality 01 · Tier B", picture: null },
+              { cardId: "01029a", name: "Iron Man", cell: "Reality 02 · Tier A", picture: null },
+            ],
+            chosen: null,
+          },
+          {
+            agent: "A2",
+            title: "Agent 2",
+            heading: "Reality 01 complete",
+            dropLabel: "Take the L-6 Drop",
+            heroes: [],
+            chosen: "L-6 Drop",
+          },
+        ],
+      }),
+    });
+    const words = wordsOf(el);
+    expect(words).toContain("On Leave");
+    expect(words).toContain("Reality 01 complete");
+    expect(words).toContain("Spider-Man");
+    expect(words).toContain("Reality 02 · Tier A");
+    expect(words).toContain("Take the L-6 Drop");
+    expect(words).toContain("L-6 Drop");
+    const seen: EndeavorAftermathEvent[] = [];
+    el.addEventListener(ENDEAVOR_AFTERMATH_EVENT, (event) =>
+      seen.push((event as CustomEvent<EndeavorAftermathEvent>).detail),
+    );
+    findAll(el, "[data-stop='leave-hero:A1:01029a']")[0]!.click();
+    findAll(el, "[data-stop='leave-drop:A1']")[0]!.click();
+    expect(seen).toEqual([
+      { type: "leave-choice", agent: "A1", choice: { kind: "leave", cardId: "01029a" } },
+      { type: "leave-choice", agent: "A1", choice: { kind: "drop" } },
+    ]);
   });
 
   it("shows a run with nothing to settle and its way back", async () => {

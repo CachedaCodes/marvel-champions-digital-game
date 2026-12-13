@@ -15,6 +15,7 @@ import {
   canCommitByCompensation,
   compensationOf,
   copiesLeftInDraft,
+  eligibleLeaveHeroesOf,
   influenceLootTierOf,
   openBucketOf,
   targetTierOf,
@@ -47,6 +48,7 @@ import type {
   EndeavorAftermathBucketCardModel,
   EndeavorAftermathDropModel,
   EndeavorAftermathInfluenceModel,
+  EndeavorAftermathLeaveModel,
   EndeavorAftermathLineModel,
   EndeavorAftermathPageModel,
   EndeavorAftermathTechModel,
@@ -384,6 +386,42 @@ function influenceModelsOf(aftermath: EndeavorAftermath): readonly EndeavorAfter
   }));
 }
 
+/**
+ * The Reality completion choices this victory earned, per Agent (ticket 22): the Drop, or one of the Agent's own
+ * recruited heroes sent On Leave. The heroes are derived from the document as it stands — the draft applies
+ * nothing until the commit — so a forced Drop lists none and a starting hero never appears.
+ */
+function leaveModelsOf(
+  aftermath: EndeavorAftermath,
+  run: EndeavorRun,
+  leases: PictureLeases,
+): readonly EndeavorAftermathLeaveModel[] {
+  return aftermath.leaves.map((award) => ({
+    agent: award.agent,
+    title: currentAgentLabelOf(award.agent),
+    heading: t("endeavor.aftermath.leaveHeading", { reality: String(award.reality).padStart(2, "0") }),
+    dropLabel: t("endeavor.aftermath.leaveDrop", { lootTier: award.lootTier }),
+    heroes: eligibleLeaveHeroesOf(run, award.agent).map((hero) => {
+      const card = cardOf(hero.identityCardId);
+      return {
+        cardId: String(hero.identityCardId),
+        name: card ? cardDisplayName(card) : cardNameOf(hero.identityCardId),
+        cell: t("endeavor.aftermath.leaveHeroCell", {
+          reality: String(hero.reality).padStart(2, "0"),
+          tier: hero.tier,
+        }),
+        picture: cardPictureOf(leases, card),
+      };
+    }),
+    chosen:
+      award.resolution === null
+        ? null
+        : award.resolution.kind === "drop"
+          ? t("endeavor.aftermath.leaveChosenDrop", { lootTier: award.resolution.lootTier })
+          : t("endeavor.aftermath.leaveChosenHero", { hero: cardNameOf(award.resolution.identityCardId) }),
+  }));
+}
+
 /** The whole page. */
 export function aftermathPageModelOf(input: {
   readonly frame: CampaignFrame;
@@ -396,9 +434,11 @@ export function aftermathPageModelOf(input: {
   const aftermath = run ? aftermathOf(run) : null;
   // A win's influence award must be answered here: the commit refuses an unanswered one.
   const influencePending = aftermath?.influence.some((award) => award.resolution === null) ?? false;
+  // A Reality completion's On Leave-or-Drop choice likewise: the commit refuses it unanswered (ticket 22).
+  const leavePending = aftermath?.leaves.some((award) => award.resolution === null) ?? false;
   // A draft whose only unresolved drops are drained chains has nothing left to choose: leaving resolves them.
   const leaveBlocked = aftermath
-    ? influencePending || (aftermath.nextDrop !== null && !(run && canCommitByCompensation(run)))
+    ? influencePending || leavePending || (aftermath.nextDrop !== null && !(run && canCommitByCompensation(run)))
     : true;
   const failed = state.failure
     ? {
@@ -461,6 +501,8 @@ export function aftermathPageModelOf(input: {
     tech: aftermath ? techModelsOf(aftermath, run!, leases) : [],
     influenceHeading: t("endeavor.aftermath.influenceHeading"),
     influence: aftermath ? influenceModelsOf(aftermath) : [],
+    leavesHeading: t("endeavor.aftermath.leavesHeading"),
+    leaves: aftermath && run ? leaveModelsOf(aftermath, run, leases) : [],
     progress: aftermath
       ? t("endeavor.aftermath.progress", { resolved: aftermath.resolved, total: aftermath.total })
       : "",
@@ -471,7 +513,9 @@ export function aftermathPageModelOf(input: {
         aftermath !== null && leaveBlocked
           ? influencePending
             ? t("endeavor.aftermath.influenceLeaveBlocked")
-            : t("endeavor.aftermath.leaveBlocked")
+            : leavePending
+              ? t("endeavor.aftermath.leaveChoiceBlocked")
+              : t("endeavor.aftermath.leaveBlocked")
           : null,
       busy: state.busy,
     },

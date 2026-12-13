@@ -12,6 +12,7 @@ import {
   type EndeavorAftermathDropModel,
   type EndeavorAftermathEvent,
   type EndeavorAftermathInfluenceModel,
+  type EndeavorAftermathLeaveModel,
   type EndeavorAftermathPageModel,
   type EndeavorAftermathTechModel,
 } from "./mc-endeavor-aftermath-page.types.js";
@@ -21,7 +22,8 @@ type AftermathAction =
   | { readonly kind: "aspect"; readonly aspect: string }
   | { readonly kind: "card"; readonly cardId: string }
   | { readonly kind: "tech-card"; readonly agent: "A1" | "A2"; readonly cardId: string }
-  | { readonly kind: "tech-decision"; readonly agent: "A1" | "A2"; readonly choice: "none" | "keep" | "enhance" };
+  | { readonly kind: "tech-decision"; readonly agent: "A1" | "A2"; readonly choice: "none" | "keep" | "enhance" }
+  | { readonly kind: "leave-hero"; readonly agent: "A1" | "A2"; readonly cardId: string };
 
 /**
  * # Aftermath (page)
@@ -99,6 +101,8 @@ export class McEndeavorAftermathPage extends LitElement {
       this.#say({ type: "tech-card", agent: action.agent, cardId: action.cardId });
     } else if (action.kind === "tech-decision" && action.agent !== undefined && action.choice !== undefined) {
       this.#say({ type: "tech-decision", agent: action.agent, kind: action.choice });
+    } else if (action.kind === "leave-hero" && action.agent !== undefined && action.cardId !== undefined) {
+      this.#say({ type: "leave-choice", agent: action.agent, choice: { kind: "leave", cardId: action.cardId } });
     }
   };
 
@@ -249,6 +253,59 @@ export class McEndeavorAftermathPage extends LitElement {
     </article>`;
   }
 
+  /**
+   * One Agent's Reality-completion choice (ticket 22): their recruited heroes as press cards and the printed Drop
+   * as a button while it waits, then the hero sent On Leave or the Drop it came to. A forced Drop arrives answered,
+   * so it shows only its choice.
+   */
+  #leave(choice: EndeavorAftermathLeaveModel): TemplateResult {
+    return html`<article class="tech leave" data-agent=${choice.agent}>
+      <div class="tech-head">
+        <h3 class="tech-title">${choice.title}</h3>
+        <span class="tech-heading">${choice.heading}</span>
+      </div>
+      ${
+        choice.chosen
+          ? html`<p class="tech-chosen">${choice.chosen}</p>`
+          : html`<div class="tech-cards leave-heroes">
+                ${repeat(
+                  choice.heroes,
+                  (hero) => hero.cardId,
+                  (hero) =>
+                    html`<mc-press-card
+                      class="tech-card leave-hero"
+                      data-stop=${`leave-hero:${choice.agent}:${hero.cardId}`}
+                      .action=${{ kind: "leave-hero", agent: choice.agent, cardId: hero.cardId } satisfies AftermathAction}
+                    >
+                      ${
+                        hero.picture
+                          ? html`<div class="tech-face">
+                              <mc-picture-tile
+                                card-id=${hero.cardId}
+                                .picture=${hero.picture}
+                                .frame=${2}
+                                ground="parchment"
+                              ></mc-picture-tile>
+                            </div>`
+                          : nothing
+                      }
+                      <span class="tech-name">${hero.name}</span>
+                      <span class="leave-cell">${hero.cell}</span>
+                    </mc-press-card>`,
+                )}
+              </div>
+              <div class="tech-actions">
+                <mc-button
+                  kind="secondary"
+                  data-stop=${`leave-drop:${choice.agent}`}
+                  .label=${choice.dropLabel}
+                  @mc-press=${() => this.#say({ type: "leave-choice", agent: choice.agent, choice: { kind: "drop" } })}
+                ></mc-button>
+              </div>`
+      }
+    </article>`;
+  }
+
   #content(m: EndeavorAftermathPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -313,6 +370,12 @@ export class McEndeavorAftermathPage extends LitElement {
         m.influence.length > 0
           ? html`<p class="section-heading">${m.influenceHeading}</p>
               <div class="techs">${m.influence.map((award) => this.#influence(award))}</div>`
+          : nothing
+      }
+      ${
+        m.leaves.length > 0
+          ? html`<p class="section-heading">${m.leavesHeading}</p>
+              <div class="techs">${m.leaves.map((choice) => this.#leave(choice))}</div>`
           : nothing
       }
       ${
