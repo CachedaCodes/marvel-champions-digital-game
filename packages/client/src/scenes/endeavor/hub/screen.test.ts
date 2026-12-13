@@ -504,4 +504,153 @@ describe("the Helicarrier screen", () => {
     await flush();
     expect(h.requests).toEqual([{ key: "EndeavorAftermath", data: { runId: "run-1" } }]);
   });
+
+  /** Med Team in A1's General Assets: the one copy a Trade press may move. */
+  const TRADE_ASSET = { cardId: cardId("01080"), cardTier: "S" as const, source: "pool" as const };
+
+  /** A run where A1 holds `TRADE_ASSET` in General Assets and the given XP. */
+  function aRunTrading(xp = 1000): EndeavorRun {
+    const base = aRun(undefined, xp);
+    return {
+      ...base,
+      agents: [{ ...base.agents[0], generalAssets: [TRADE_ASSET] }, base.agents[1]],
+    } as EndeavorRun;
+  }
+
+  it("trades a General Asset on a confirmed press: the copy moves, one event, one write", async () => {
+    h.loaded = deepFreeze(aRunTrading());
+    const { model, press } = open();
+    await flush();
+
+    press({ type: "trade-asset", from: "A1", to: "A2", asset: TRADE_ASSET });
+    await flush();
+    expect(model().trade?.confirm?.body).toContain("Med Team moves from Agent 1's General Assets to Agent 2's");
+    expect(h.saves).toEqual([]);
+
+    press({ type: "confirm-trade" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].generalAssets).toEqual([]);
+    expect(saved.agents[1].generalAssets).toEqual([TRADE_ASSET]);
+    expect(saved.history.map((event) => event.kind)).toEqual(["trade-asset"]);
+    expect(model().trade?.confirm).toBeNull();
+    // The run the screen loaded was never written into.
+    expect((h.loaded as EndeavorRun).agents[0].generalAssets).toEqual([TRADE_ASSET]);
+  });
+
+  it("keeps the Asset when the Trade question is answered with Keep", async () => {
+    h.loaded = deepFreeze(aRunTrading());
+    const { model, press } = open();
+    await flush();
+    press({ type: "trade-asset", from: "A1", to: "A2", asset: TRADE_ASSET });
+    await flush();
+    press({ type: "keep-trade" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().trade?.confirm).toBeNull();
+  });
+
+  it("trades the typed XP on a confirmed press: balances move, the draft clears, one write", async () => {
+    h.loaded = deepFreeze(aRunTrading(1000));
+    const { model, press } = open();
+    await flush();
+
+    press({ type: "trade-xp-amount", agent: "A1", value: "300" });
+    await flush();
+    expect(model().trade?.agents[0]?.xpTrade.amountValue).toBe("300");
+    expect(h.saves).toEqual([]);
+
+    press({ type: "trade-xp", agent: "A1" });
+    await flush();
+    expect(model().trade?.confirm?.body).toBe("Agent 1 trades 300 XP to Agent 2.");
+    expect(h.saves).toEqual([]);
+
+    press({ type: "confirm-trade" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].xp).toBe(700);
+    expect(saved.agents[1].xp).toBe(300);
+    expect(saved.history.map((event) => event.kind)).toEqual(["trade-xp"]);
+    expect(model().trade?.confirm).toBeNull();
+    expect(model().trade?.agents[0]?.xpTrade.amountValue).toBe("");
+  });
+
+  it("refuses XP beyond the giver's balance before asking, and writes nothing", async () => {
+    h.loaded = deepFreeze(aRunTrading(1000));
+    const { model, press } = open();
+    await flush();
+    press({ type: "trade-xp-amount", agent: "A1", value: "2000" });
+    press({ type: "trade-xp", agent: "A1" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().error).toContain("cannot trade 2000 XP");
+    expect(model().trade?.confirm).toBeNull();
+  });
+
+  it("reads a comma-grouped XP amount and refuses loose number spellings", async () => {
+    h.loaded = deepFreeze(aRunTrading(1000));
+    const { model, press } = open();
+    await flush();
+
+    // "1e3" is a number to `Number()`, but not an amount as balances are printed: refused before asking.
+    press({ type: "trade-xp-amount", agent: "A1", value: "1e3" });
+    press({ type: "trade-xp", agent: "A1" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().error).toContain("whole, positive number");
+    expect(model().trade?.confirm).toBeNull();
+
+    // The grouped spelling of the same balance trades whole.
+    press({ type: "trade-xp-amount", agent: "A1", value: "1,000" });
+    press({ type: "trade-xp", agent: "A1" });
+    await flush();
+    expect(model().trade?.confirm?.body).toBe("Agent 1 trades 1,000 XP to Agent 2.");
+    press({ type: "confirm-trade" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].xp).toBe(0);
+    expect(saved.agents[1].xp).toBe(1000);
+  });
+
+  it("swaps the learned Aspects on a confirmed press: one event, one write", async () => {
+    const base = aRunTrading();
+    const run: EndeavorRun = {
+      ...base,
+      agents: [
+        { ...base.agents[0], unlockedAspects: ["basic", "aggression", "justice"] },
+        { ...base.agents[1], unlockedAspects: ["basic", "protection", "leadership"] },
+      ],
+    } as EndeavorRun;
+    h.loaded = deepFreeze(run);
+    const { model, press } = open();
+    await flush();
+
+    press({ type: "swap-aspects" });
+    await flush();
+    expect(model().trade?.confirm?.body).toContain("swap their learned Aspects");
+    expect(h.saves).toEqual([]);
+
+    press({ type: "confirm-trade" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].unlockedAspects).toEqual(["basic", "aggression", "leadership"]);
+    expect(saved.agents[1].unlockedAspects).toEqual(["basic", "protection", "justice"]);
+    expect(saved.history.map((event) => event.kind)).toEqual(["swap-aspects"]);
+    expect(model().trade?.confirm).toBeNull();
+  });
+
+  it("refuses a swap with nothing to exchange before asking, and writes nothing", async () => {
+    h.loaded = deepFreeze(aRunTrading());
+    const { model, press } = open();
+    await flush();
+    press({ type: "swap-aspects" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().error).toContain("Neither Agent has a learned Aspect to swap");
+    expect(model().trade?.confirm).toBeNull();
+  });
 });

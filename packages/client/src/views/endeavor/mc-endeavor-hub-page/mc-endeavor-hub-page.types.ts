@@ -1,4 +1,4 @@
-import type { AgentId, PoolAspect, ShopSpace, ShopTier } from "@mc/endeavor";
+import type { AgentId, OwnedAsset, PoolAspect, ShopSpace, ShopTier } from "@mc/endeavor";
 import type { HintGlyph, PictureSource, StatTile } from "@mc/ui";
 
 /** The ink bar across the top. */
@@ -173,6 +173,68 @@ export interface EndeavorResearchConfirmModel {
   readonly confirmLabel: string;
 }
 
+/** One givable Asset of "Trade": a General Asset, its name and tier, and the press that offers it to the other Agent. */
+export interface EndeavorTradeAssetModel {
+  /** The copy that would move, exactly as owned. */
+  readonly asset: OwnedAsset;
+  readonly label: string;
+  /** "Tier S" where the copy has a Card Tier; null for a starter-package copy. */
+  readonly meta: string | null;
+  /** "Trade to Agent 2", and why it cannot be pressed (or null). */
+  readonly trade: { readonly label: string; readonly disabled: string | null };
+}
+
+/** The XP a giver may move: the amount as typed, its balance, and the press that offers it to the other Agent. */
+export interface EndeavorTradeXpModel {
+  /** "XP amount": the caption over the field. */
+  readonly amountLabel: string;
+  /** "XP amount for Agent 1": the field's own name, for assistive tech where the caption would collide. */
+  readonly amountName: string;
+  /** What the giver has typed so far; the screen keeps the text. */
+  readonly amountValue: string;
+  /** "XP 1,000": the giver's balance, the bound the amount is judged against. */
+  readonly balance: string;
+  /** "Trade XP to Agent 2", and why the typed amount cannot be pressed (or null). */
+  readonly trade: { readonly label: string; readonly disabled: string | null };
+}
+
+/** One giver's row in "Trade": who gives, what they may give, and the XP they may move. */
+export interface EndeavorTradeAgentModel {
+  readonly agent: AgentId;
+  readonly title: string;
+  readonly xp: string;
+  /** The giver's General Assets, in owned order; decked Assets are never here. */
+  readonly assets: readonly EndeavorTradeAssetModel[];
+  readonly noAssetsLabel: string;
+  readonly xpTrade: EndeavorTradeXpModel;
+}
+
+/** Swap Aspects: each Agent's learned Aspects in words, and the press that exchanges them whole (or why it cannot). */
+export interface EndeavorSwapModel {
+  readonly label: string;
+  readonly disabled: string | null;
+  /** "Agent 1 learned: Justice", one line per Agent; "none" where an Agent has learned nothing. */
+  readonly lines: readonly string[];
+}
+
+/** A Trade confirmation: the one movement being asked about, and the two answers. */
+export interface EndeavorTradeConfirmModel {
+  readonly heading: string;
+  readonly body: string;
+  readonly keepLabel: string;
+  readonly confirmLabel: string;
+}
+
+/** "Trade": General Assets and XP either way between the Agents, and the learned-Aspects swap. */
+export interface EndeavorTradeModel {
+  readonly heading: string;
+  readonly intro: string;
+  readonly assetsHeading: string;
+  readonly agents: readonly EndeavorTradeAgentModel[];
+  readonly swap: EndeavorSwapModel;
+  readonly confirm: EndeavorTradeConfirmModel | null;
+}
+
 /** The banner a pending Settlement draft puts in the shop's place: what it is, and the one way to it. */
 export interface EndeavorSettlementBannerModel {
   /** "Encounter to settle". */
@@ -230,6 +292,8 @@ export interface EndeavorHubPageModel {
   readonly learn: EndeavorLearnModel | null;
   /** "Research and Development": between Encounters, and null while a draft is pending or a debrief is owed. */
   readonly research: EndeavorResearchModel | null;
+  /** "Trade": available exactly when Learn is, and null under the same gates. */
+  readonly trade: EndeavorTradeModel | null;
   /** The shop as it stands; null until the run is read, and while a Settlement draft is pending. */
   readonly shop: EndeavorShopModel | null;
   /** The draft waiting to be settled; while it exists the shop and the map give way to it. */
@@ -297,6 +361,12 @@ export type EndeavorHubEvent =
   | { readonly type: "research"; readonly agent: AgentId; readonly aspect: PoolAspect }
   | { readonly type: "keep-research" }
   | { readonly type: "confirm-research" }
+  | { readonly type: "trade-asset"; readonly from: AgentId; readonly to: AgentId; readonly asset: OwnedAsset }
+  | { readonly type: "trade-xp-amount"; readonly agent: AgentId; readonly value: string }
+  | { readonly type: "trade-xp"; readonly agent: AgentId }
+  | { readonly type: "swap-aspects" }
+  | { readonly type: "keep-trade" }
+  | { readonly type: "confirm-trade" }
   | { readonly type: "show-aftermath" }
   | { readonly type: "debrief-restock" }
   | { readonly type: "debrief-keep" }

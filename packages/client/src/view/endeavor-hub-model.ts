@@ -28,6 +28,17 @@ export function xpLabelOf(xp: number): string {
   return t("endeavor.hub.xp", { xp: formatCount(xp) });
 }
 
+/**
+ * A typed XP amount for Trade, as a number: trimmed decimal digits with optional comma grouping ("300", "1,000"), and
+ * nothing else — no exponents, hex, decimals, signs or loose commas, which `Number()` would happily accept or
+ * misread. Anything else parses to NaN, which the package's own XP check then refuses in its own words; this decides
+ * no rule, it only reads what was typed the way balances are printed.
+ */
+export function tradeXpAmountOf(text: string): number {
+  const trimmed = text.trim();
+  return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(trimmed) ? Number(trimmed.replace(/,/g, "")) : Number.NaN;
+}
+
 /** "Assets 25": every Asset an Agent owns, in the deck and in General Assets together. */
 export function ownedAssetsLabelOf(agent: Pick<EndeavorAgent, "deckAssets" | "generalAssets">): string {
   return t("endeavor.hub.assets", { count: formatCount(agent.deckAssets.length + agent.generalAssets.length) });

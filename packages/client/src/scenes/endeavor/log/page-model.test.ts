@@ -107,6 +107,17 @@ describe("the log page model", () => {
     expect(line).toMatchObject({ kindLabel: "R&D bundle", agent: "Agent 1", prominent: false });
   });
 
+  it("words a Trade's three movements in the log's own kinds", () => {
+    const run = withLog([
+      event(1, "2026-12-13T10:00:00.000Z", "trade-asset", "A1", "Agent 1 traded Med Team to Agent 2."),
+      event(2, "2026-12-13T10:05:00.000Z", "trade-xp", "A1", "Agent 1 traded 300 XP to Agent 2."),
+      event(3, "2026-12-13T10:10:00.000Z", "swap-aspects", "shared", "The Agents swapped their learned Aspects."),
+    ]);
+    const model = modelOf(state(run));
+    expect(model.events.map((line) => line.kindLabel)).toEqual(["Aspects swapped", "XP traded", "Asset traded"]);
+    expect(model.events.map((line) => line.agent)).toEqual(["Shared", "Agent 1", "Agent 1"]);
+  });
+
   it("marks settlements and undos so they stand out without opening the Aftermath", () => {
     const run = withLog([
       event(1, "2026-12-10T10:00:00.000Z", "settle", "shared", "Settled."),
