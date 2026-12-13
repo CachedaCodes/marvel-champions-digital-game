@@ -1,6 +1,6 @@
 /**
- * One quantity-weighted draw down a Card Tier chain, shared by the Helicarrier's restock (`shop.ts`) and a learned
- * Aspect's pack (`learn.ts`).
+ * One quantity-weighted draw down a Card Tier chain, shared by the Helicarrier's restock (`shop.ts`), a learned
+ * Aspect's pack (`learn.ts`) and an R&D bundle (`research.ts`).
  *
  * The first tier of the chain with a copy left gets one position over its remaining copies, the way a physical stack is
  * cut: a card with six copies left is six times as likely as one with a single copy. The draw always advances the run's
@@ -32,8 +32,10 @@ export function drawDownChain(input: {
   readonly aspect: PoolAspect;
   /** The roll log's purpose for this draw, e.g. `restock:offer:B` or `learn-aspect:A`. */
   readonly purpose: string;
+  /** The tiers to try, in order; the Loot chain from `tier` unless the caller stops higher (R&D stops at B). */
+  readonly chain?: readonly CardTier[];
 }): WeightedDraw | null {
-  for (const chainTier of fallbackChainOf(input.tier)) {
+  for (const chainTier of input.chain ?? fallbackChainOf(input.tier)) {
     const entries = eligibleEntries(input.pool, chainTier, input.aspect);
     if (entries.length === 0) continue;
     const copies = entries.reduce((sum, entry) => sum + supplyOf(input.pool, entry), 0);

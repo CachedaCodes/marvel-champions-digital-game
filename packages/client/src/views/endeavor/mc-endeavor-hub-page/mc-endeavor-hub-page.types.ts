@@ -141,6 +141,38 @@ export interface EndeavorLearnConfirmModel {
   readonly confirmLabel: string;
 }
 
+/** One unlocked Aspect an R&D bundle can be bought of: its word and price, and why it cannot be pressed (or null). */
+export interface EndeavorResearchOfferModel {
+  readonly aspect: PoolAspect;
+  /** "R&D · Justice · 750 XP". */
+  readonly label: string;
+  readonly disabled: string | null;
+}
+
+/** One Agent's row in Research and Development: who pays, what they have, and one bundle per unlocked Aspect. */
+export interface EndeavorResearchAgentModel {
+  readonly agent: AgentId;
+  readonly title: string;
+  readonly xp: string;
+  readonly offers: readonly EndeavorResearchOfferModel[];
+}
+
+/** Research and Development: one bundle offer per unlocked Aspect per Agent, and the question a press asks. */
+export interface EndeavorResearchModel {
+  readonly heading: string;
+  readonly intro: string;
+  readonly agents: readonly EndeavorResearchAgentModel[];
+  readonly confirm: EndeavorResearchConfirmModel | null;
+}
+
+/** R&D's confirmation: what the XP buys, and the two answers. */
+export interface EndeavorResearchConfirmModel {
+  readonly heading: string;
+  readonly body: string;
+  readonly keepLabel: string;
+  readonly confirmLabel: string;
+}
+
 /** The banner a pending Settlement draft puts in the shop's place: what it is, and the one way to it. */
 export interface EndeavorSettlementBannerModel {
   /** "Encounter to settle". */
@@ -196,6 +228,8 @@ export interface EndeavorHubPageModel {
   readonly agents: readonly EndeavorAgentCardModel[];
   /** "Learn an Aspect": between Encounters, and null while a draft is pending or a debrief is owed. */
   readonly learn: EndeavorLearnModel | null;
+  /** "Research and Development": between Encounters, and null while a draft is pending or a debrief is owed. */
+  readonly research: EndeavorResearchModel | null;
   /** The shop as it stands; null until the run is read, and while a Settlement draft is pending. */
   readonly shop: EndeavorShopModel | null;
   /** The draft waiting to be settled; while it exists the shop and the map give way to it. */
@@ -257,6 +291,9 @@ export type EndeavorHubEvent =
   | { readonly type: "learn"; readonly agent: AgentId; readonly aspect: PoolAspect }
   | { readonly type: "keep-learn" }
   | { readonly type: "confirm-learn" }
+  | { readonly type: "research"; readonly agent: AgentId; readonly aspect: PoolAspect }
+  | { readonly type: "keep-research" }
+  | { readonly type: "confirm-research" }
   | { readonly type: "show-aftermath" }
   | { readonly type: "debrief-restock" }
   | { readonly type: "debrief-keep" }

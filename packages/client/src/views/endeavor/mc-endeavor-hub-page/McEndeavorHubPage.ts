@@ -15,6 +15,8 @@ import {
   type EndeavorHubPageModel,
   type EndeavorLearnConfirmModel,
   type EndeavorLearnModel,
+  type EndeavorResearchConfirmModel,
+  type EndeavorResearchModel,
   type EndeavorRestockConfirmModel,
   type EndeavorShopModel,
   type EndeavorShopSpaceModel,
@@ -360,6 +362,46 @@ export class McEndeavorHubPage extends LitElement {
     </section>`;
   }
 
+  /**
+   * "Research and Development": one row per Agent, a bundle for each of its unlocked Aspects at the printed price,
+   * and the package's own refusals. The roll itself happens in the package on a confirmed press; nothing here draws.
+   */
+  #research(research: EndeavorResearchModel) {
+    return html`<section class="research" aria-label=${research.heading}>
+      <p class="shop-heading">${research.heading}</p>
+      <p class="research-intro">${research.intro}</p>
+      <div class="research-agents">
+        ${repeat(
+          research.agents,
+          (agent) => agent.agent,
+          (agent) =>
+            html`<div class="research-agent">
+              <div class="research-facts">
+                <p class="research-agent-title">${agent.title}</p>
+                <p class="research-agent-xp">${agent.xp}</p>
+              </div>
+              <div class="research-offers">
+                ${repeat(
+                  agent.offers,
+                  (offer) => offer.aspect,
+                  (offer) =>
+                    html`<mc-button
+                      kind="secondary"
+                      data-stop=${`research:${agent.agent}:${offer.aspect}`}
+                      .label=${offer.label}
+                      .disabled=${offer.disabled !== null}
+                      .reason=${offer.disabled ?? ""}
+                      .wrap=${true}
+                      @mc-press=${() => this.#say({ type: "research", agent: agent.agent, aspect: offer.aspect })}
+                    ></mc-button>`,
+                )}
+              </div>
+            </div>`,
+        )}
+      </div>
+    </section>`;
+  }
+
   #content(m: EndeavorHubPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -393,8 +435,9 @@ export class McEndeavorHubPage extends LitElement {
             </div>`
           : nothing
       }
-      ${m.learn ? this.#learn(m.learn) : nothing} ${m.settlement ? this.#settlement(m.settlement) : nothing}
-      ${m.debrief ? this.#debrief(m.debrief) : nothing} ${m.shop ? this.#shop(m.shop) : nothing}`;
+      ${m.learn ? this.#learn(m.learn) : nothing} ${m.research ? this.#research(m.research) : nothing}
+      ${m.settlement ? this.#settlement(m.settlement) : nothing} ${m.debrief ? this.#debrief(m.debrief) : nothing}
+      ${m.shop ? this.#shop(m.shop) : nothing}`;
   }
 
   #bar(m: EndeavorHubPageModel): TemplateResult | typeof nothing {
@@ -585,6 +628,32 @@ export class McEndeavorHubPage extends LitElement {
     ></mc-confirm-prompt>`;
   }
 
+  /** R&D's confirmation, built exactly like Learn's: what the XP buys, and the two answers. */
+  #researchPrompt(confirm: EndeavorResearchConfirmModel) {
+    const buttons: readonly PopupButton[] = [
+      { key: "keep-research", label: confirm.keepLabel, kind: "secondary" },
+      { key: "confirm-research", label: confirm.confirmLabel, kind: "primary" },
+    ];
+    const answer = (key: string): void => {
+      if (key === "keep-research" || key === "confirm-research") this.#say({ type: key });
+    };
+    return html`<mc-confirm-prompt
+      slot="overlay"
+      .heading=${confirm.heading}
+      .body=${confirm.body}
+      .buttons=${buttons}
+      .width=${520}
+      @mc-activate=${(event: CustomEvent<ActivateDetail>) => {
+        event.stopPropagation();
+        answer(event.detail.key);
+      }}
+      @mc-dialog-dismiss=${(event: Event) => {
+        event.stopPropagation();
+        this.#say({ type: "keep-research" });
+      }}
+    ></mc-confirm-prompt>`;
+  }
+
   /** "Your Choice": the five pool Aspects of the space that rolled a 6, each a tile of its own. */
   #choice(choice: EndeavorChoiceModel) {
     const close = (event: Event): void => {
@@ -634,7 +703,9 @@ export class McEndeavorHubPage extends LitElement {
       ${m.confirmRestock ? this.#restockPrompt(m.confirmRestock) : nothing}
       ${m.confirmUndo ? this.#undoPrompt(m.confirmUndo) : nothing}
       ${m.confirmBuy ? this.#buyPrompt(m.confirmBuy) : nothing}
-      ${m.learn?.confirm ? this.#learnPrompt(m.learn.confirm) : nothing} ${m.choice ? this.#choice(m.choice) : nothing}
+      ${m.learn?.confirm ? this.#learnPrompt(m.learn.confirm) : nothing}
+      ${m.research?.confirm ? this.#researchPrompt(m.research.confirm) : nothing}
+      ${m.choice ? this.#choice(m.choice) : nothing}
     </mc-campaign-page>`;
   }
 }

@@ -22,7 +22,9 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * supply. Version 6 (ticket 07) added the held SHIELD Tech card and the loss streak to each Agent, the run's owed
  * debrief, the settlement's own outcome and XP lines, and the `undo` history event. Version 7 (ticket 08) added each
  * Agent's H.E.R.O. document, the shared influence decks and Candidate Pool, and the settlement's influence awards.
- * Version 8 (ticket 14) added the launched Encounter's seated heroes.
+ * Version 8 (ticket 14) added the launched Encounter's seated heroes. Ticket 19's `research-and-development` history
+ * event joins at the same schema: no stored field changes shape, and a record written before it simply holds no such
+ * event (record validation reads only the schema and mode versions, so an older record stays readable).
  */
 export const ENDEAVOR_RECORD_SCHEMA = 8;
 
@@ -152,6 +154,18 @@ export interface SellDetail {
   readonly cardTier: CardTier | null;
   readonly source: AssetSource;
   readonly xp: number;
+}
+
+/** What an R&D bundle changed (ticket 19): the Aspect, its cost, the D6 face, the cards granted and any compensation. */
+export interface ResearchDetail {
+  readonly aspect: PoolAspect;
+  readonly cost: number;
+  /** The bundle roll's face (1–6): 1–2 three Tier-B, 3–4 Tier-B and Tier-A, 5–6 one Tier-S. */
+  readonly roll: number;
+  /** Each Asset granted, with its Card Tier and source: after a fallback, the tier says where it really came from. */
+  readonly cards: readonly OwnedAsset[];
+  /** XP paid for the bundle's cards the Supply could not pay (100 each, below Tier B). */
+  readonly compensation: number;
 }
 
 /** What buying an Aspect changed (ticket 11): the Aspect, its cost, the cards it brought and any draw left unfilled. */
@@ -437,6 +451,7 @@ export interface RunEvent {
     | "purchase"
     | "sell"
     | "learn-aspect"
+    | "research-and-development"
     | "equip"
     | "unequip"
     | "launch"
@@ -454,6 +469,7 @@ export interface RunEvent {
     | PurchaseDetail
     | SellDetail
     | LearnAspectDetail
+    | ResearchDetail
     | MoveDetail
     | LaunchDetail
     | SettlementDetail

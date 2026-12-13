@@ -158,15 +158,17 @@ export const McEndeavorHubPageStyles = css`
     width: 100%;
     max-width: 1280px;
   }
-  /* "Learn an Aspect": two Agents' rows, each with the two Aspects the Helicarrier teaches and their price. */
-  .learn {
+  /* "Learn an Aspect" and "Research and Development": two Agents' rows, each with its offers and their price. */
+  .learn,
+  .research {
     display: flex;
     flex-direction: column;
     gap: 8px;
     width: 100%;
     max-width: 1280px;
   }
-  .learn-intro {
+  .learn-intro,
+  .research-intro {
     margin: 0;
     max-width: 760px;
     font-weight: 700;
@@ -174,12 +176,14 @@ export const McEndeavorHubPageStyles = css`
     line-height: 1.45;
     opacity: 0.75;
   }
-  .learn-agents {
+  .learn-agents,
+  .research-agents {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
-  .learn-agent {
+  .learn-agent,
+  .research-agent {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -189,13 +193,15 @@ export const McEndeavorHubPageStyles = css`
     outline: 2px solid var(--mc-line-ink);
     outline-offset: -2px;
   }
-  .learn-facts {
+  .learn-facts,
+  .research-facts {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
   }
-  .learn-agent-title {
+  .learn-agent-title,
+  .research-agent-title {
     margin: 0;
     font-weight: 800;
     font-size: var(--mc-small-10);
@@ -203,13 +209,15 @@ export const McEndeavorHubPageStyles = css`
     text-transform: uppercase;
     opacity: 0.7;
   }
-  .learn-agent-xp {
+  .learn-agent-xp,
+  .research-agent-xp {
     margin: 0;
     font-family: var(--mc-font-display);
     font-weight: 400;
     font-size: 16px;
   }
-  .learn-offers {
+  .learn-offers,
+  .research-offers {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -608,7 +616,8 @@ export const McEndeavorHubPageStyles = css`
   }
   :host([phone]) .agents,
   :host([phone]) .shop,
-  :host([phone]) .learn-agents {
+  :host([phone]) .learn-agents,
+  :host([phone]) .research-agents {
     grid-template-columns: minmax(0, 1fr);
   }
   :host([phone]) .hero {
@@ -632,7 +641,8 @@ export const McEndeavorHubPageStyles = css`
     .shop {
       grid-template-columns: minmax(0, 1fr);
     }
-    .learn-agents {
+    .learn-agents,
+    .research-agents {
       grid-template-columns: minmax(0, 1fr);
     }
   }

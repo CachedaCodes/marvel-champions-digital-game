@@ -92,6 +92,7 @@ function state(run: EndeavorRun = RUN, over: Partial<EndeavorHubState> = {}): En
     buyer: { B: "A1", A: "A1", S: "A1" },
     buyingTier: null,
     learning: null,
+    researching: null,
     error: null,
     ...over,
   };
@@ -425,6 +426,42 @@ describe("the Helicarrier's debrief and undo", () => {
 
   it("hides the section while a draft is pending", () => {
     expect(modelOf(state(withPendingSettlement())).learn).toBeNull();
+  });
+
+  it("offers an R&D bundle per unlocked Aspect per Agent, with the package's own refusal", () => {
+    const poor = modelOf(state());
+    expect(poor.research?.heading).toBe("Research and Development");
+    const offers = poor.research?.agents[0]?.offers ?? [];
+    // Agent 1 unlocked Basic and its starting Aggression only: Justice and Leadership are never offered.
+    expect(offers.map((offer) => offer.aspect)).toEqual(["basic", "aggression"]);
+    expect(offers.map((offer) => offer.label)).toEqual(["R&D · Basic · 750 XP", "R&D · Aggression · 750 XP"]);
+    expect(offers[0]?.disabled).toBe("Agent 1 has 0 XP; an R&D bundle costs 750.");
+    expect(poor.research?.agents[1]?.offers.map((offer) => offer.aspect)).toEqual(["basic", "protection"]);
+
+    const rich: EndeavorRun = { ...RUN, agents: [{ ...RUN.agents[0], xp: 5000 }, RUN.agents[1]] };
+    const paid = modelOf(state(rich)).research?.agents[0]?.offers[0];
+    expect(paid?.disabled).toBeNull();
+    expect(paid?.label).toBe("R&D · Basic · 750 XP");
+  });
+
+  it("asks before buying an R&D bundle, in the Agent's and the Aspect's own words", () => {
+    const rich: EndeavorRun = { ...RUN, agents: [{ ...RUN.agents[0], xp: 5000 }, RUN.agents[1]] };
+    const model = modelOf(state(rich, { researching: { agent: "A1", aspect: "basic" } }));
+    expect(model.research?.confirm).toEqual({
+      heading: "Research and Development",
+      body: "Agent 1 spends 750 XP on an R&D bundle of Basic: one D6 decides the bundle, drawn from the Supply into their General Assets.",
+      keepLabel: "Keep",
+      confirmLabel: "Buy bundle",
+    });
+    // An Agent who cannot pay is never asked.
+    expect(modelOf(state(RUN, { researching: { agent: "A1", aspect: "basic" } })).research?.confirm).toBeNull();
+  });
+
+  it("hides Research and Development while a draft is pending, a debrief is owed, or Delete is asked", () => {
+    expect(modelOf(state(withPendingSettlement())).research).toBeNull();
+    const owed: EndeavorRun = { ...RUN, debrief: { outcome: "win", at: "2026-12-08T13:00:00.000Z" } };
+    expect(modelOf(state(owed)).research).toBeNull();
+    expect(modelOf(state(RUN, { confirmingDelete: true })).research).toBeNull();
   });
 
   it("offers the run log whatever the run is waiting on, because it only reads", () => {

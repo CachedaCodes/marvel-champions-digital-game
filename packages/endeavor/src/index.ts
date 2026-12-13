@@ -170,6 +170,14 @@ export {
   type LearnOutcome,
 } from "./rules/learn.js";
 export {
+  RESEARCH_BUNDLE_BY_FACE,
+  RESEARCH_COST,
+  buyResearchBundle,
+  researchCheck,
+  type ResearchCheck,
+  type ResearchOutcome,
+} from "./rules/research.js";
+export {
   INFLUENCE_TIERS,
   REALITY_NUMBERS,
   awardForWin,
@@ -204,6 +212,7 @@ export type {
   InfluenceProblemCode,
   LaunchProblemCode,
   LearnProblemCode,
+  ResearchProblemCode,
   RunDeckProblemCode,
   SellProblemCode,
   SettlementProblemCode,
@@ -290,6 +299,7 @@ export {
   type OwnedAsset,
   type PurchaseDetail,
   type RecruitDetail,
+  type ResearchDetail,
   type RewardType,
   type Roll,
   type RunEvent,

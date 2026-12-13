@@ -10,11 +10,13 @@ import {
   LEARN_ASPECT_COST,
   POOL_ASPECTS,
   REALITIES,
+  RESEARCH_COST,
   debriefOf,
   latestSettlement,
   learnCheck,
   progressOf,
   purchaseCheck,
+  researchCheck,
   type AgentId,
   type EndeavorAgent,
   type EndeavorRun,
@@ -52,6 +54,8 @@ import type {
   EndeavorHubPageModel,
   EndeavorLearnConfirmModel,
   EndeavorLearnModel,
+  EndeavorResearchConfirmModel,
+  EndeavorResearchModel,
   EndeavorRestockConfirmModel,
   EndeavorShopModel,
   EndeavorShopSpaceModel,
@@ -81,6 +85,8 @@ export interface EndeavorHubState {
   buyingTier: ShopTier | null;
   /** The Aspect purchase awaiting its answer: which Agent, which Aspect; null when none is. */
   learning: { readonly agent: AgentId; readonly aspect: PoolAspect } | null;
+  /** The R&D bundle purchase awaiting its answer: which Agent, which Aspect; null when none is. */
+  researching: { readonly agent: AgentId; readonly aspect: PoolAspect } | null;
   error: string | null;
 }
 
@@ -98,6 +104,7 @@ export function hubStateFor(): EndeavorHubState {
     buyer: { B: DEFAULT_BUYER, A: DEFAULT_BUYER, S: DEFAULT_BUYER },
     buyingTier: null,
     learning: null,
+    researching: null,
     error: null,
   };
 }
@@ -302,6 +309,52 @@ function learnModelOf(run: EndeavorRun, state: EndeavorHubState): EndeavorLearnM
   };
 }
 
+/** The question a press on an R&D bundle asks; null when nothing is being asked (or the run moved on). */
+function researchConfirmOf(run: EndeavorRun, state: EndeavorHubState): EndeavorResearchConfirmModel | null {
+  const pending = state.researching;
+  if (!pending) return null;
+  // The package's own answer: a run that moved on (a draft, a debrief, an Encounter) simply stops asking.
+  if (!researchCheck(run, pending.agent, pending.aspect).ok) return null;
+  return {
+    heading: t("endeavor.hub.researchHeading"),
+    body: t("endeavor.hub.researchBody", {
+      agent: currentAgentLabelOf(pending.agent),
+      aspect: t(`aspect.${pending.aspect}`),
+      cost: shopCostLabelOf(RESEARCH_COST),
+    }),
+    keepLabel: t("endeavor.hub.researchKeep"),
+    confirmLabel: t("endeavor.hub.researchConfirm"),
+  };
+}
+
+/**
+ * "Research and Development": one bundle per Agent per unlocked Aspect (basic, starting or learned), each carrying
+ * the package's own refusal. A locked Aspect is never offered — like Buy, R&D purchases refuse locked Aspects.
+ */
+function researchModelOf(run: EndeavorRun, state: EndeavorHubState): EndeavorResearchModel {
+  return {
+    heading: t("endeavor.hub.researchHeading"),
+    intro: t("endeavor.hub.researchIntro"),
+    agents: run.agents.map((agent) => ({
+      agent: agent.id,
+      title: currentAgentLabelOf(agent.id),
+      xp: xpLabelOf(agent.xp),
+      offers: POOL_ASPECTS.filter((aspect) => agent.unlockedAspects.includes(aspect)).map((aspect) => {
+        const check = researchCheck(run, agent.id, aspect);
+        return {
+          aspect,
+          label: t("endeavor.hub.researchOffer", {
+            aspect: t(`aspect.${aspect}`),
+            cost: shopCostLabelOf(RESEARCH_COST),
+          }),
+          disabled: check.ok ? null : (check.problems[0]?.message ?? null),
+        };
+      }),
+    })),
+    confirm: researchConfirmOf(run, state),
+  };
+}
+
 export function hubPageModelOf(input: {
   readonly frame: CampaignFrame;
   readonly state: EndeavorHubState;
@@ -338,6 +391,8 @@ export function hubPageModelOf(input: {
     agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
     // Between Encounters, and not behind the delete question: the Helicarrier's own actions (printed p. 10).
     learn: run && !pending && !debrief && !state.confirmingDelete ? learnModelOf(run, state) : null,
+    // R&D is a Helicarrier purchase like Learn: between Encounters, no draft pending and no debrief owed.
+    research: run && !pending && !debrief && !state.confirmingDelete ? researchModelOf(run, state) : null,
     // A pending Settlement draft takes the shop's place, and so does an owed debrief: the run cannot buy, restock or
     // launch until the draft is settled or the reset is performed.
     shop:

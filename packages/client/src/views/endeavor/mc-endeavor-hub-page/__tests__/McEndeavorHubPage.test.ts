@@ -9,6 +9,7 @@ import {
   type EndeavorHubEvent,
   type EndeavorHubPageModel,
   type EndeavorLearnModel,
+  type EndeavorResearchModel,
   type EndeavorShopSpaceModel,
 } from "../mc-endeavor-hub-page.types.js";
 
@@ -42,6 +43,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
   world: "Reality 01 · Earth-616",
   agentsHeading: "Agents",
   learn: null,
+  research: null,
   map: { label: "Reality map" },
   agents: [
     {
@@ -466,6 +468,69 @@ describe("mc-endeavor-hub-page", () => {
     for (const key of ["keep-learn", "confirm-learn"])
       prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
     expect(seen).toEqual([{ type: "keep-learn" }, { type: "confirm-learn" }]);
+  });
+
+  it("offers a bundle per unlocked Aspect and raises its press", async () => {
+    const research: EndeavorResearchModel = {
+      heading: "Research and Development",
+      intro: "750 XP buys a bundle of one unlocked Aspect from the Supply.",
+      agents: [
+        {
+          agent: "A1",
+          title: "Agent 1",
+          xp: "XP 5,000",
+          offers: [
+            { aspect: "basic", label: "R&D · Basic · 750 XP", disabled: null },
+            {
+              aspect: "aggression",
+              label: "R&D · Aggression · 750 XP",
+              disabled: "Agent 1 has 0 XP; an R&D bundle costs 750.",
+            },
+          ],
+        },
+      ],
+      confirm: null,
+    };
+    const el = await mount("mc-endeavor-hub-page", { model: model({ research }) });
+    const words = wordsOf(el);
+    expect(words).toContain("Research and Development");
+    expect(words).toContain("750 XP buys a bundle of one unlocked Aspect from the Supply.");
+    const basic = findAll(el, "[data-stop='research:A1:basic']")[0] as HTMLElement & { label: string };
+    expect(basic.label).toBe("R&D · Basic · 750 XP");
+    const aggression = findAll(el, "[data-stop='research:A1:aggression']")[0] as HTMLElement & {
+      disabled: boolean;
+      reason: string;
+    };
+    expect(aggression.disabled).toBe(true);
+    expect(aggression.reason).toContain("an R&D bundle costs 750");
+    expect(ordered(el)).toContain("research:A1:basic");
+    expect(ordered(el)).toContain("research:A1:aggression");
+
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    basic.click();
+    expect(seen).toEqual([{ type: "research", agent: "A1", aspect: "basic" }]);
+  });
+
+  it("shows the R&D question and raises its two answers", async () => {
+    const research: EndeavorResearchModel = {
+      heading: "Research and Development",
+      intro: "",
+      agents: [],
+      confirm: {
+        heading: "Research and Development",
+        body: "Agent 1 spends 750 XP on an R&D bundle of Basic.",
+        keepLabel: "Keep",
+        confirmLabel: "Buy bundle",
+      },
+    };
+    const el = await mount("mc-endeavor-hub-page", { model: model({ research }) });
+    const prompt = findAll(el, "mc-confirm-prompt")[0]!;
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    for (const key of ["keep-research", "confirm-research"])
+      prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "keep-research" }, { type: "confirm-research" }]);
   });
 
   it("raises one typed event for each press", async () => {

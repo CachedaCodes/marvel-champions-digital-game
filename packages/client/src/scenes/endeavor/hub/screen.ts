@@ -9,10 +9,12 @@
  */
 import {
   buyOffer,
+  buyResearchBundle,
   debriefOf,
   learnAspect,
   learnCheck,
   performDebrief,
+  researchCheck,
   resolveShopChoice,
   restockShop,
   shopViewOf,
@@ -118,6 +120,7 @@ export function startEndeavorHubScreen(
       state.choosingTier = null;
       state.buyingTier = null;
       state.learning = null;
+      state.researching = null;
       if (saved.ok) {
         state.run = saved.run;
         state.shop = shopViewOf(saved.run);
@@ -137,6 +140,7 @@ export function startEndeavorHubScreen(
       state.choosingTier = null;
       state.buyingTier = null;
       state.learning = null;
+      state.researching = null;
       state.error = t("endeavor.helicarrier.failed");
       host.draw();
     } finally {
@@ -245,6 +249,31 @@ export function startEndeavorHubScreen(
     return learnCheck(run, pending.agent, pending.aspect).ok;
   };
 
+  /**
+   * The only place an R&D bundle is bought: one package call with this Agent and Aspect, then the conditional save.
+   * The package pays the XP before rolling the D6 from the run's stream; a refusal is its own words, writing nothing.
+   */
+  const research = (): void => {
+    const pending = state.researching;
+    if (!state.run || !pending || state.run.pendingSettlement || state.run.debrief) return;
+    state.researching = null;
+    const outcome = buyResearchBundle(state.run, pending.agent, pending.aspect, endeavorService().timestamp());
+    if (!outcome.ok) {
+      state.error = outcome.problems.map((problem) => problem.message).join(" ") || t("endeavor.helicarrier.failed");
+      host.draw();
+      return;
+    }
+    void commit(outcome.run);
+  };
+
+  /** Whether the R&D question the page holds is still askable, as `learnQuestionUp` judges the Aspect question. */
+  const researchQuestionUp = (): boolean => {
+    const pending = state.researching;
+    const run = state.run;
+    if (!pending || !run || run.pendingSettlement !== null || run.debrief !== null) return false;
+    return researchCheck(run, pending.agent, pending.aspect).ok;
+  };
+
   /** B: the open dialog first (a modal answers B before the page does), then the way back to the shelf. */
   const cancel = (): void => {
     if (
@@ -252,13 +281,15 @@ export function startEndeavorHubScreen(
       state.confirmingUndo ||
       state.buyingTier !== null ||
       state.choosingTier !== null ||
-      state.learning !== null
+      state.learning !== null ||
+      state.researching !== null
     ) {
       state.confirmingRestock = false;
       state.confirmingUndo = false;
       state.buyingTier = null;
       state.choosingTier = null;
       state.learning = null;
+      state.researching = null;
       host.draw();
       return;
     }
@@ -354,6 +385,18 @@ export function startEndeavorHubScreen(
         return;
       case "confirm-learn":
         return learn();
+      case "research":
+        if (state.confirmingDelete || state.run?.pendingSettlement || state.run?.debrief) return;
+        state.researching = { agent: detail.agent, aspect: detail.aspect };
+        state.error = null;
+        host.draw();
+        return;
+      case "keep-research":
+        state.researching = null;
+        host.draw();
+        return;
+      case "confirm-research":
+        return research();
       case "debrief-restock":
         return debrief(true);
       case "debrief-keep":
@@ -394,6 +437,7 @@ export function startEndeavorHubScreen(
       if (state.confirmingUndo) return keys.filter((key) => key === "keep-undo" || key === "confirm-undo");
       if (state.buyingTier !== null) return keys.filter((key) => key === "keep-buy" || key === "confirm-buy");
       if (learnQuestionUp()) return keys.filter((key) => key === "keep-learn" || key === "confirm-learn");
+      if (researchQuestionUp()) return keys.filter((key) => key === "keep-research" || key === "confirm-research");
       if (state.choosingTier !== null) return keys.filter((key) => key.startsWith("aspect:") || key === "close-choice");
       return keys;
     },
@@ -403,6 +447,7 @@ export function startEndeavorHubScreen(
       state.confirmingUndo ||
       state.buyingTier !== null ||
       learnQuestionUp() ||
+      researchQuestionUp() ||
       state.choosingTier !== null,
     focus: () => ({
       onCancel: cancel,

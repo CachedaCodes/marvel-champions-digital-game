@@ -58,6 +58,8 @@ describe("rollPurposeLabelOf", () => {
     expect(rollPurposeLabelOf("restock:aspect:B")).toBe("Aspect Roll · Tier B");
     expect(rollPurposeLabelOf("restock:offer:S")).toBe("Shop draw · Tier S");
     expect(rollPurposeLabelOf("learn-aspect:A")).toBe("Learned pack · Tier A");
+    expect(rollPurposeLabelOf("research-and-development:bundle")).toBe("R&D bundle");
+    expect(rollPurposeLabelOf("research-and-development:B")).toBe("R&D draw · Tier B");
     expect(rollPurposeLabelOf("influence:reveal:B")).toBe("Influence reveal · Tier B");
     expect(rollPurposeLabelOf("launch:seed:run-1/R-01/DZ-1/1")).toBe("Encounter seed");
     expect(rollPurposeLabelOf("loot:reward:run-1/R-01/DZ-1/1:2")).toBe("Loot reward · Drop 2");
@@ -89,6 +91,20 @@ describe("the log page model", () => {
     });
     expect(model.events[1]).toMatchObject({ kindLabel: "Settlement", agent: "Shared", prominent: true });
     expect(model.events[2]!.time).not.toBe("");
+  });
+
+  it("names an R&D bundle event without making it prominent", () => {
+    const run = withLog([
+      event(
+        1,
+        "2026-12-10T10:00:00.000Z",
+        "research-and-development",
+        "A1",
+        "Agent 1 bought an R&D bundle of Basic for 750 XP (rolled 1) and took 3 assets from the Supply.",
+      ),
+    ]);
+    const line = modelOf(state(run)).events[0]!;
+    expect(line).toMatchObject({ kindLabel: "R&D bundle", agent: "Agent 1", prominent: false });
   });
 
   it("marks settlements and undos so they stand out without opening the Aftermath", () => {

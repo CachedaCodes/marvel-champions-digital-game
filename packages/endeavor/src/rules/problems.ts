@@ -69,6 +69,19 @@ export type LearnProblemCode =
   /** The Agent cannot pay the 2,500 XP. */
   | "not_enough_xp";
 
+/** Why an R&D bundle was refused (ticket 19). */
+export type ResearchProblemCode =
+  /** An Encounter is in progress: the Helicarrier's actions may not be taken while engaged (printed p. 10). */
+  | "attempt_in_progress"
+  /** A Settlement draft still exists: it must be resolved before the Helicarrier's actions resume. */
+  | "settlement_pending"
+  /** The Helicarrier owes a debrief (the shop reset): it must be performed before another purchase. */
+  | "debrief_pending"
+  /** The Aspect is not one this Agent has unlocked (basic, starting or learned only). */
+  | "aspect_not_unlocked"
+  /** The Agent cannot pay the 750 XP. */
+  | "not_enough_xp";
+
 /** Why launching an Encounter was refused. */
 export type LaunchProblemCode =
   /** The Reality × DZ pair is not on the rewards chart. */

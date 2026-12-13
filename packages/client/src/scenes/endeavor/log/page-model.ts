@@ -38,6 +38,7 @@ const KIND_LABEL: Readonly<Record<RunEvent["kind"], MessageKey>> = {
   purchase: "endeavor.log.kind.purchase",
   sell: "endeavor.log.kind.sell",
   "learn-aspect": "endeavor.log.kind.learnAspect",
+  "research-and-development": "endeavor.log.kind.researchAndDevelopment",
   equip: "endeavor.log.kind.equip",
   unequip: "endeavor.log.kind.unequip",
   launch: "endeavor.log.kind.launch",
@@ -82,6 +83,10 @@ export function rollPurposeLabelOf(purpose: string): string {
       return purpose;
     case "learn-aspect":
       return withTier(t("endeavor.log.purpose.learnedPack"));
+    case "research-and-development":
+      return second === "bundle"
+        ? t("endeavor.log.purpose.researchBundle")
+        : withTier(t("endeavor.log.purpose.researchDraw"));
     case "influence":
       return second === "reveal" ? withTier(t("endeavor.log.purpose.influence")) : purpose;
     case "launch":

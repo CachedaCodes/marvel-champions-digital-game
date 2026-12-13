@@ -387,6 +387,62 @@ describe("the Helicarrier screen", () => {
     expect(model().learn?.confirm).toBeNull();
   });
 
+  it("buys an R&D bundle on a confirmed press: XP falls before the roll, the run's stream pays, and one write is made", async () => {
+    h.loaded = deepFreeze(aRun(undefined, 2000));
+    const { model, press } = open();
+    await flush();
+
+    press({ type: "research", agent: "A1", aspect: "basic" });
+    await flush();
+    expect(model().research?.confirm?.body).toContain("R&D bundle of Basic");
+    expect(h.saves).toEqual([]);
+    // Opening the question draws nothing.
+    expect((h.loaded as EndeavorRun).shared.rolls).toEqual([]);
+
+    press({ type: "confirm-research" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    // Seed 4242 rolls a 1 first: 3 Tier-B cards of Basic, all from the Supply, no compensation.
+    expect(saved.agents[0].xp).toBe(1250);
+    expect(saved.agents[0].generalAssets.map((asset) => asset.cardTier)).toEqual(["B", "B", "B"]);
+    expect(saved.shared.rolls.map((roll) => roll.purpose)).toEqual([
+      "research-and-development:bundle",
+      "research-and-development:B",
+      "research-and-development:B",
+      "research-and-development:B",
+    ]);
+    expect(saved.shared.rolls[0]?.value).toBe(1);
+    expect(saved.history.map((event) => event.kind)).toEqual(["research-and-development"]);
+    expect(model().research?.confirm).toBeNull();
+    // The run the screen loaded was never written into.
+    expect((h.loaded as EndeavorRun).shared.rolls).toEqual([]);
+  });
+
+  it("keeps the XP when the R&D question is answered with Keep", async () => {
+    h.loaded = deepFreeze(aRun(undefined, 2000));
+    const { model, press } = open();
+    await flush();
+    press({ type: "research", agent: "A1", aspect: "basic" });
+    await flush();
+    press({ type: "keep-research" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().research?.confirm).toBeNull();
+  });
+
+  it("shows an R&D refusal in the package's words and writes nothing", async () => {
+    h.loaded = deepFreeze(aRun(undefined, 749));
+    const { model, press } = open();
+    await flush();
+    press({ type: "research", agent: "A1", aspect: "basic" });
+    press({ type: "confirm-research" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().error).toContain("an R&D bundle costs 750");
+    expect(model().research?.confirm).toBeNull();
+  });
+
   it("opens the deck screen with the run's id", async () => {
     const { press } = open();
     await flush();
