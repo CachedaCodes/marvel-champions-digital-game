@@ -214,6 +214,141 @@ export const McEndeavorHubPageStyles = css`
     flex-wrap: wrap;
     gap: 8px;
   }
+  /* "Trade": the same two giver rows as Learn, each holding what that Agent may give the other. */
+  .trade {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 1280px;
+  }
+  .trade-intro {
+    margin: 0;
+    max-width: 760px;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.45;
+    opacity: 0.75;
+  }
+  .trade-agents {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .trade-agent {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    background: var(--mc-fill-parchment);
+    outline: 2px solid var(--mc-line-ink);
+    outline-offset: -2px;
+  }
+  .trade-assets-heading,
+  .trade-xp-label {
+    margin: 0;
+    font-weight: 800;
+    font-size: var(--mc-small-9);
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    opacity: 0.55;
+  }
+  .trade-assets {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .trade-asset-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .trade-asset-words {
+    margin: 0;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .trade-asset-label {
+    font-weight: 800;
+    font-size: var(--mc-small-12);
+    overflow-wrap: anywhere;
+  }
+  .trade-asset-meta {
+    font-weight: 700;
+    font-size: var(--mc-small-10);
+    opacity: 0.6;
+    white-space: nowrap;
+  }
+  .trade-asset-row mc-button {
+    flex: none;
+    min-width: 128px;
+    height: 40px;
+    --mc-button-size: 11px;
+  }
+  .trade-empty {
+    margin: 0;
+    font-weight: 700;
+    font-size: 13px;
+    opacity: 0.65;
+  }
+  .trade-xp {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .trade-xp-field {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .trade-balance {
+    margin: 0;
+    font-weight: 700;
+    font-size: var(--mc-small-10);
+    opacity: 0.65;
+  }
+  .trade-xp-field mc-text-field {
+    display: block;
+    width: 100%;
+  }
+  .trade-xp-button {
+    flex: none;
+    min-width: 150px;
+    height: 44px;
+    --mc-button-size: 11px;
+  }
+  /* The swap between the rows: the blue accent action, with each Agent's learned Aspects named over it. */
+  .trade-swap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    background: var(--mc-fill-parchment);
+    outline: 2px solid var(--mc-line-ink);
+    outline-offset: -2px;
+  }
+  .trade-swap-line {
+    margin: 0;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .trade-swap mc-button {
+    margin-top: 4px;
+    width: fit-content;
+    min-width: 200px;
+    height: 44px;
+    --mc-button-size: 12px;
+  }
   /* An Agent is a dossier plate, as the manual prints one: the facts on paper, the hero's art bleeding off the right.
      The plate is the way to that Agent's deck, so it is a press card with no frame padding of its own. */
   .agent {
@@ -608,7 +743,8 @@ export const McEndeavorHubPageStyles = css`
   }
   :host([phone]) .agents,
   :host([phone]) .shop,
-  :host([phone]) .learn-agents {
+  :host([phone]) .learn-agents,
+  :host([phone]) .trade-agents {
     grid-template-columns: minmax(0, 1fr);
   }
   :host([phone]) .hero {
@@ -632,7 +768,8 @@ export const McEndeavorHubPageStyles = css`
     .shop {
       grid-template-columns: minmax(0, 1fr);
     }
-    .learn-agents {
+    .learn-agents,
+    .trade-agents {
       grid-template-columns: minmax(0, 1fr);
     }
   }

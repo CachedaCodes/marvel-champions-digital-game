@@ -1,7 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import type { AgentId, PoolAspect, ShopTier } from "@mc/endeavor";
-import { ThemeStyles, type ActivateDetail, type PopupButton, type PressEvent } from "@mc/ui";
+import { ThemeStyles, type ActivateDetail, type McInputDetail, type PopupButton, type PressEvent } from "@mc/ui";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import { scrollerHolding } from "../../../dom/scroll-target.js";
@@ -17,6 +17,8 @@ import {
   type EndeavorLearnModel,
   type EndeavorRestockConfirmModel,
   type EndeavorShopModel,
+  type EndeavorTradeConfirmModel,
+  type EndeavorTradeModel,
   type EndeavorShopSpaceModel,
   type EndeavorUndoConfirmModel,
 } from "./mc-endeavor-hub-page.types.js";
@@ -360,6 +362,99 @@ export class McEndeavorHubPage extends LitElement {
     </section>`;
   }
 
+  /**
+   * "Trade": each Agent's givable General Assets and typed XP amount toward the other Agent, then the learned-Aspects
+   * swap between them. Every press asks first; nothing here moves a copy on its own.
+   */
+  #trade(trade: EndeavorTradeModel) {
+    return html`<section class="trade" aria-label=${trade.heading}>
+      <p class="shop-heading">${trade.heading}</p>
+      <p class="trade-intro">${trade.intro}</p>
+      <div class="trade-agents">
+        ${repeat(
+          trade.agents,
+          (agent) => agent.agent,
+          (agent) =>
+            html`<div class="trade-agent">
+              <div class="learn-facts">
+                <p class="learn-agent-title">${agent.title}</p>
+                <p class="learn-agent-xp">${agent.xp}</p>
+              </div>
+              <p class="trade-assets-heading">${trade.assetsHeading}</p>
+              ${
+                agent.assets.length > 0
+                  ? html`<div class="trade-assets">
+                      ${repeat(
+                        agent.assets,
+                        (asset, index) =>
+                          `${index}:${String(asset.asset.cardId)}:${asset.asset.cardTier ?? ""}:${asset.asset.source}`,
+                        (asset, index) =>
+                          html`<div class="trade-asset-row">
+                            <p class="trade-asset-words">
+                              <span class="trade-asset-label">${asset.label}</span>
+                              ${asset.meta ? html`<span class="trade-asset-meta">${asset.meta}</span>` : nothing}
+                            </p>
+                            <mc-button
+                              kind="secondary"
+                              data-stop=${`trade-asset:${agent.agent}:${index}`}
+                              .label=${asset.trade.label}
+                              .disabled=${asset.trade.disabled !== null}
+                              .reason=${asset.trade.disabled ?? ""}
+                              .wrap=${true}
+                              @mc-press=${() =>
+                                this.#say({
+                                  type: "trade-asset",
+                                  from: agent.agent,
+                                  to: agent.agent === "A1" ? "A2" : "A1",
+                                  asset: asset.asset,
+                                })}
+                            ></mc-button>
+                          </div>`,
+                      )}
+                    </div>`
+                  : html`<p class="trade-empty">${agent.noAssetsLabel}</p>`
+              }
+              <div class="trade-xp">
+                <div class="trade-xp-field">
+                  <p class="trade-xp-label">${agent.xpTrade.amountLabel}</p>
+                  <p class="trade-balance">${agent.xpTrade.balance}</p>
+                  <mc-text-field
+                    data-stop=${`trade-xp-amount:${agent.agent}`}
+                    .value=${agent.xpTrade.amountValue}
+                    .placeholder=${agent.xpTrade.amountName}
+                    @mc-input=${(event: CustomEvent<McInputDetail>) =>
+                      this.#say({ type: "trade-xp-amount", agent: agent.agent, value: event.detail.value })}
+                  ></mc-text-field>
+                </div>
+                <mc-button
+                  class="trade-xp-button"
+                  kind="secondary"
+                  data-stop=${`trade-xp:${agent.agent}`}
+                  .label=${agent.xpTrade.trade.label}
+                  .disabled=${agent.xpTrade.trade.disabled !== null}
+                  .reason=${agent.xpTrade.trade.disabled ?? ""}
+                  .wrap=${true}
+                  @mc-press=${() => this.#say({ type: "trade-xp", agent: agent.agent })}
+                ></mc-button>
+              </div>
+            </div>`,
+        )}
+      </div>
+      <div class="trade-swap">
+        ${trade.swap.lines.map((line) => html`<p class="trade-swap-line">${line}</p>`)}
+        <mc-button
+          kind="accent"
+          data-stop="swap-aspects"
+          .label=${trade.swap.label}
+          .disabled=${trade.swap.disabled !== null}
+          .reason=${trade.swap.disabled ?? ""}
+          .wrap=${true}
+          @mc-press=${() => this.#say({ type: "swap-aspects" })}
+        ></mc-button>
+      </div>
+    </section>`;
+  }
+
   #content(m: EndeavorHubPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -393,8 +488,9 @@ export class McEndeavorHubPage extends LitElement {
             </div>`
           : nothing
       }
-      ${m.learn ? this.#learn(m.learn) : nothing} ${m.settlement ? this.#settlement(m.settlement) : nothing}
-      ${m.debrief ? this.#debrief(m.debrief) : nothing} ${m.shop ? this.#shop(m.shop) : nothing}`;
+      ${m.learn ? this.#learn(m.learn) : nothing} ${m.trade ? this.#trade(m.trade) : nothing}
+      ${m.settlement ? this.#settlement(m.settlement) : nothing} ${m.debrief ? this.#debrief(m.debrief) : nothing}
+      ${m.shop ? this.#shop(m.shop) : nothing}`;
   }
 
   #bar(m: EndeavorHubPageModel): TemplateResult | typeof nothing {
@@ -585,6 +681,32 @@ export class McEndeavorHubPage extends LitElement {
     ></mc-confirm-prompt>`;
   }
 
+  /** A Trade confirmation, built exactly like Learn's: the one movement, and the two answers. */
+  #tradePrompt(confirm: EndeavorTradeConfirmModel) {
+    const buttons: readonly PopupButton[] = [
+      { key: "keep-trade", label: confirm.keepLabel, kind: "secondary" },
+      { key: "confirm-trade", label: confirm.confirmLabel, kind: "primary" },
+    ];
+    const answer = (key: string): void => {
+      if (key === "keep-trade" || key === "confirm-trade") this.#say({ type: key });
+    };
+    return html`<mc-confirm-prompt
+      slot="overlay"
+      .heading=${confirm.heading}
+      .body=${confirm.body}
+      .buttons=${buttons}
+      .width=${520}
+      @mc-activate=${(event: CustomEvent<ActivateDetail>) => {
+        event.stopPropagation();
+        answer(event.detail.key);
+      }}
+      @mc-dialog-dismiss=${(event: Event) => {
+        event.stopPropagation();
+        this.#say({ type: "keep-trade" });
+      }}
+    ></mc-confirm-prompt>`;
+  }
+
   /** "Your Choice": the five pool Aspects of the space that rolled a 6, each a tile of its own. */
   #choice(choice: EndeavorChoiceModel) {
     const close = (event: Event): void => {
@@ -634,7 +756,8 @@ export class McEndeavorHubPage extends LitElement {
       ${m.confirmRestock ? this.#restockPrompt(m.confirmRestock) : nothing}
       ${m.confirmUndo ? this.#undoPrompt(m.confirmUndo) : nothing}
       ${m.confirmBuy ? this.#buyPrompt(m.confirmBuy) : nothing}
-      ${m.learn?.confirm ? this.#learnPrompt(m.learn.confirm) : nothing} ${m.choice ? this.#choice(m.choice) : nothing}
+      ${m.learn?.confirm ? this.#learnPrompt(m.learn.confirm) : nothing}
+      ${m.trade?.confirm ? this.#tradePrompt(m.trade.confirm) : nothing} ${m.choice ? this.#choice(m.choice) : nothing}
     </mc-campaign-page>`;
   }
 }

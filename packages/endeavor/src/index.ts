@@ -170,6 +170,20 @@ export {
   type LearnOutcome,
 } from "./rules/learn.js";
 export {
+  learnedAspectsOf,
+  swapAspects,
+  swapAspectsCheck,
+  tradeAsset,
+  tradeAssetCheck,
+  tradeXp,
+  tradeXpCheck,
+  type SwapCheck,
+  type TradeAssetCheck,
+  type TradeCheck,
+  type TradeOutcome,
+  type TradeXpCheck,
+} from "./rules/trade.js";
+export {
   INFLUENCE_TIERS,
   REALITY_NUMBERS,
   awardForWin,
@@ -207,12 +221,14 @@ export type {
   RunDeckProblemCode,
   SellProblemCode,
   SettlementProblemCode,
+  TradeProblemCode,
 } from "./rules/problems.js";
 export {
   ENDEAVOR_CAMPAIGN_ID,
   attemptNumberOf,
   defaultHeroesOf,
   deployedAgentOf,
+  engineDeckProblems,
   gameDifficultyOf,
   isRepeatPlay,
   launchCheck,
@@ -299,8 +315,11 @@ export {
   type Shop,
   type ShopSpace,
   type ShopTier,
+  type SwapAspectsDetail,
   type TechDecision,
   type TechOffer,
+  type TradeAssetDetail,
+  type TradeXpDetail,
   type UnbandedMinion,
   type UndoDetail,
 } from "./run/types.js";

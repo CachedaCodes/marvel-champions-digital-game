@@ -271,8 +271,9 @@ export function seatOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): E
 
 /** Re-judge a seat with the engine's own validator, grants included: the run module's verdict is the authority, this is
  * the second opinion ticket 02 asked ticket 05 to run. The campaign's own set ids are read off the granted cards exactly
- * as setup does (`campaignDeckContextOf`), so a held SHIELD Tech card's set counts as the campaign's. */
-function engineDeckProblems(agent: EndeavorAgent, seat: EndeavorSeat, pool: CardPool): readonly string[] {
+ * as setup does (`campaignDeckContextOf`), so a held SHIELD Tech card's set counts as the campaign's. Exported for Swap
+ * Aspects (ticket 24), which judges its hypothetical Agents with this same second opinion. */
+export function engineDeckProblems(agent: EndeavorAgent, seat: EndeavorSeat, pool: CardPool): readonly string[] {
   const cards = cardIndex(pool);
   const campaignSetIds = new Set<string>();
   for (const cardId of seat.grantedCardIds) {

@@ -69,6 +69,25 @@ export type LearnProblemCode =
   /** The Agent cannot pay the 2,500 XP. */
   | "not_enough_xp";
 
+/** Why a trade or an Aspect swap was refused (ticket 24). */
+export type TradeProblemCode =
+  /** An Encounter is in progress: the Helicarrier's actions may not be taken while engaged (printed p. 10). */
+  | "attempt_in_progress"
+  /** The giver and the receiver are the same Agent. */
+  | "same_agent"
+  /** The Asset is in the giver's deck: it must be unequipped on the deck screen first, so no deck is stranded illegal. */
+  | "asset_in_deck"
+  /** The Asset is not in the giver's General Assets (it is unowned, or the other Agent's). */
+  | "asset_not_in_general_assets"
+  /** The XP amount is not a whole, positive number. */
+  | "invalid_amount"
+  /** The giver does not hold that much XP: a balance never goes negative. */
+  | "not_enough_xp"
+  /** The learned Aspects are the same on both sides (or neither side has any), so a swap would move nothing. */
+  | "nothing_to_swap"
+  /** A swap would leave an Agent's current deck illegal under the Aspect rules (the launch's own deck checks). */
+  | "deck_illegal";
+
 /** Why launching an Encounter was refused. */
 export type LaunchProblemCode =
   /** The Reality × DZ pair is not on the rewards chart. */

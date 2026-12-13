@@ -12,12 +12,17 @@ import {
   REALITIES,
   debriefOf,
   latestSettlement,
+  learnedAspectsOf,
   learnCheck,
   progressOf,
   purchaseCheck,
+  swapAspectsCheck,
+  tradeAssetCheck,
+  tradeXpCheck,
   type AgentId,
   type EndeavorAgent,
   type EndeavorRun,
+  type OwnedAsset,
   type PoolAspect,
   type ShopSpaceView,
   type ShopTier,
@@ -43,6 +48,7 @@ import {
   shopTierLabelOf,
   xpLabelOf,
 } from "../../../view/endeavor-hub-model.js";
+import { formatCount } from "../../../view/number-format.js";
 import { startingAspectLabelOf } from "../../../view/endeavor-suit-up-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import type {
@@ -55,7 +61,17 @@ import type {
   EndeavorRestockConfirmModel,
   EndeavorShopModel,
   EndeavorShopSpaceModel,
+  EndeavorSwapModel,
+  EndeavorTradeAgentModel,
+  EndeavorTradeConfirmModel,
+  EndeavorTradeModel,
 } from "../../../views/endeavor/mc-endeavor-hub-page/mc-endeavor-hub-page.types.js";
+
+/** The one movement the page is asking about: an Asset, an XP amount, or the Aspect swap. */
+export type EndeavorPendingTrade =
+  | { readonly kind: "asset"; readonly from: AgentId; readonly to: AgentId; readonly asset: OwnedAsset }
+  | { readonly kind: "xp"; readonly from: AgentId; readonly to: AgentId; readonly amount: number }
+  | { readonly kind: "swap" };
 
 /** The Agent a space's Buy would charge until the screen says otherwise: the first seat. */
 const DEFAULT_BUYER: AgentId = "A1";
@@ -81,6 +97,10 @@ export interface EndeavorHubState {
   buyingTier: ShopTier | null;
   /** The Aspect purchase awaiting its answer: which Agent, which Aspect; null when none is. */
   learning: { readonly agent: AgentId; readonly aspect: PoolAspect } | null;
+  /** The one Trade movement awaiting confirmation; null when none is. */
+  trading: EndeavorPendingTrade | null;
+  /** The XP amount each giver has typed, kept as text until a press parses it. */
+  tradeXpAmounts: Readonly<Record<AgentId, string>>;
   error: string | null;
 }
 
@@ -98,6 +118,8 @@ export function hubStateFor(): EndeavorHubState {
     buyer: { B: DEFAULT_BUYER, A: DEFAULT_BUYER, S: DEFAULT_BUYER },
     buyingTier: null,
     learning: null,
+    trading: null,
+    tradeXpAmounts: { A1: "", A2: "" },
     error: null,
   };
 }
@@ -302,6 +324,142 @@ function learnModelOf(run: EndeavorRun, state: EndeavorHubState): EndeavorLearnM
   };
 }
 
+/** The other Agent: a Trade always moves between the pair. */
+const otherAgentOf = (agent: AgentId): AgentId => (agent === "A1" ? "A2" : "A1");
+
+/** A card's name for a Trade row, or the id it came with when this build cannot name it. */
+function tradeCardNameOf(asset: OwnedAsset): string {
+  const card = currentCardsById().get(String(asset.cardId));
+  return card ? cardDisplayName(card) : String(asset.cardId);
+}
+
+/** The typed XP amount as a number; empty or untyped text parses to NaN, which the package refuses as it would a press. */
+function xpAmountOf(text: string): number {
+  const trimmed = text.trim();
+  return trimmed === "" ? Number.NaN : Number(trimmed);
+}
+
+/** A giver's row in "Trade": their General Assets (never the deck's), and the XP amount they have typed. */
+function tradeAgentModelOf(
+  run: EndeavorRun,
+  agent: EndeavorAgent,
+  amounts: Readonly<Record<AgentId, string>>,
+): EndeavorTradeAgentModel {
+  const to = otherAgentOf(agent.id);
+  const amountValue = amounts[agent.id] ?? "";
+  const xpCheck = tradeXpCheck(run, agent.id, to, xpAmountOf(amountValue));
+  return {
+    agent: agent.id,
+    title: currentAgentLabelOf(agent.id),
+    xp: xpLabelOf(agent.xp),
+    assets: agent.generalAssets.map((asset) => {
+      const check = tradeAssetCheck(run, agent.id, to, asset);
+      return {
+        asset,
+        label: tradeCardNameOf(asset),
+        meta: asset.cardTier === null ? null : t("endeavor.hub.tradeTier", { tier: asset.cardTier }),
+        trade: {
+          label: t("endeavor.hub.tradeAssetTo", { agent: currentAgentLabelOf(to) }),
+          disabled: check.ok ? null : (check.problems[0]?.message ?? null),
+        },
+      };
+    }),
+    noAssetsLabel: t("endeavor.hub.tradeNoAssets"),
+    xpTrade: {
+      amountLabel: t("endeavor.hub.tradeXpAmount"),
+      amountName: t("endeavor.hub.tradeXpAmountFor", { agent: currentAgentLabelOf(agent.id) }),
+      amountValue,
+      balance: xpLabelOf(agent.xp),
+      trade: {
+        label: t("endeavor.hub.tradeXpTo", { agent: currentAgentLabelOf(to) }),
+        disabled: xpCheck.ok ? null : (xpCheck.problems[0]?.message ?? null),
+      },
+    },
+  };
+}
+
+/** Each Agent's learned Aspects in words, or "none". */
+function learnedWordsOf(agent: EndeavorAgent): string {
+  const learned = learnedAspectsOf(agent);
+  return learned.length === 0
+    ? t("endeavor.hub.tradeNone")
+    : learned.map((aspect) => t(`aspect.${aspect as PoolAspect}`)).join(", ");
+}
+
+/** Swap Aspects as the page offers it: the learned lists, and the package's own refusal (nothing, or an illegal deck). */
+function swapModelOf(run: EndeavorRun): EndeavorSwapModel {
+  const check = swapAspectsCheck(run);
+  return {
+    label: t("endeavor.hub.swapAspects"),
+    disabled: check.ok ? null : (check.problems[0]?.message ?? null),
+    lines: run.agents.map((agent) =>
+      t("endeavor.hub.tradeLearned", { agent: currentAgentLabelOf(agent.id), aspects: learnedWordsOf(agent) }),
+    ),
+  };
+}
+
+/** The question a Trade press asks; null when nothing is being asked (or the run moved on under it). */
+function tradeConfirmOf(run: EndeavorRun, state: EndeavorHubState): EndeavorTradeConfirmModel | null {
+  const pending = state.trading;
+  if (!pending) return null;
+  const heading = t("endeavor.hub.tradeHeading");
+  const keepLabel = t("endeavor.hub.tradeKeep");
+  if (pending.kind === "asset") {
+    // The package's own answer: a movement that is no longer legal simply stops asking.
+    if (!tradeAssetCheck(run, pending.from, pending.to, pending.asset).ok) return null;
+    return {
+      heading,
+      body: t("endeavor.hub.tradeAssetBody", {
+        card: tradeCardNameOf(pending.asset),
+        from: currentAgentLabelOf(pending.from),
+        to: currentAgentLabelOf(pending.to),
+      }),
+      keepLabel,
+      confirmLabel: t("endeavor.hub.tradeConfirm"),
+    };
+  }
+  if (pending.kind === "xp") {
+    if (!tradeXpCheck(run, pending.from, pending.to, pending.amount).ok) return null;
+    return {
+      heading,
+      body: t("endeavor.hub.tradeXpBody", {
+        from: currentAgentLabelOf(pending.from),
+        amount: formatCount(pending.amount),
+        to: currentAgentLabelOf(pending.to),
+      }),
+      keepLabel,
+      confirmLabel: t("endeavor.hub.tradeConfirm"),
+    };
+  }
+  if (!swapAspectsCheck(run).ok) return null;
+  const [first, second] = run.agents;
+  return {
+    heading,
+    body: t("endeavor.hub.tradeSwapBody", {
+      first: currentAgentLabelOf(first.id),
+      second: currentAgentLabelOf(second.id),
+      firstAspects: currentAgentLabelOf(first.id),
+      firstLearned: learnedWordsOf(first),
+      secondAspects: currentAgentLabelOf(second.id),
+      secondLearned: learnedWordsOf(second),
+    }),
+    keepLabel,
+    confirmLabel: t("endeavor.hub.swapConfirm"),
+  };
+}
+
+/** "Trade": one giver's row per Agent, the swap between them, and the question a press asks. */
+function tradeModelOf(run: EndeavorRun, state: EndeavorHubState): EndeavorTradeModel {
+  return {
+    heading: t("endeavor.hub.tradeHeading"),
+    intro: t("endeavor.hub.tradeIntro"),
+    assetsHeading: t("endeavor.hub.tradeAssets"),
+    agents: run.agents.map((agent) => tradeAgentModelOf(run, agent, state.tradeXpAmounts)),
+    swap: swapModelOf(run),
+    confirm: tradeConfirmOf(run, state),
+  };
+}
+
 export function hubPageModelOf(input: {
   readonly frame: CampaignFrame;
   readonly state: EndeavorHubState;
@@ -338,6 +496,8 @@ export function hubPageModelOf(input: {
     agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
     // Between Encounters, and not behind the delete question: the Helicarrier's own actions (printed p. 10).
     learn: run && !pending && !debrief && !state.confirmingDelete ? learnModelOf(run, state) : null,
+    // Trade is available exactly when Learn is: between Encounters, never behind a draft, a debrief or the delete question.
+    trade: run && !pending && !debrief && !state.confirmingDelete ? tradeModelOf(run, state) : null,
     // A pending Settlement draft takes the shop's place, and so does an owed debrief: the run cannot buy, restock or
     // launch until the draft is settled or the reset is performed.
     shop:

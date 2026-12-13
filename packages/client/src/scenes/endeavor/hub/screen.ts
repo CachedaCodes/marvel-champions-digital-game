@@ -16,7 +16,14 @@ import {
   resolveShopChoice,
   restockShop,
   shopViewOf,
+  swapAspects,
+  swapAspectsCheck,
+  tradeAsset,
+  tradeAssetCheck,
+  tradeXp,
+  tradeXpCheck,
   undoLatestSettlement,
+  type AgentId,
   type EndeavorRun,
   type PoolAspect,
   type ShopTier,
@@ -118,9 +125,11 @@ export function startEndeavorHubScreen(
       state.choosingTier = null;
       state.buyingTier = null;
       state.learning = null;
+      state.trading = null;
       if (saved.ok) {
         state.run = saved.run;
         state.shop = shopViewOf(saved.run);
+        state.tradeXpAmounts = { A1: "", A2: "" };
         host.draw();
         return;
       }
@@ -137,6 +146,7 @@ export function startEndeavorHubScreen(
       state.choosingTier = null;
       state.buyingTier = null;
       state.learning = null;
+      state.trading = null;
       state.error = t("endeavor.helicarrier.failed");
       host.draw();
     } finally {
@@ -245,6 +255,102 @@ export function startEndeavorHubScreen(
     return learnCheck(run, pending.agent, pending.aspect).ok;
   };
 
+  /** Whether Trade is gated off right now, exactly as Learn is: a draft, a debrief or the delete question. */
+  const tradeGated = (): boolean =>
+    state.confirmingDelete || state.run?.pendingSettlement != null || state.run?.debrief != null;
+
+  const otherAgentOf = (agent: AgentId): AgentId => (agent === "A1" ? "A2" : "A1");
+
+  /** The typed XP amount as a number; empty text parses to NaN, which the package refuses as it would a press. */
+  const xpAmountDraft = (agent: AgentId): number => {
+    const text = (state.tradeXpAmounts[agent] ?? "").trim();
+    return text === "" ? Number.NaN : Number(text);
+  };
+
+  /** Opens the question for one General Asset's move, or says why it cannot move. */
+  const askTradeAsset = (
+    from: AgentId,
+    to: AgentId,
+    asset: EndeavorRun["agents"][number]["generalAssets"][number],
+  ): void => {
+    if (tradeGated() || !state.run) return;
+    const check = tradeAssetCheck(state.run, from, to, asset);
+    if (!check.ok) {
+      state.error = check.problems.map((problem) => problem.message).join(" ") || t("endeavor.hub.tradeFailed");
+      host.draw();
+      return;
+    }
+    state.trading = { kind: "asset", from, to, asset };
+    state.error = null;
+    host.draw();
+  };
+
+  /** Opens the question for the typed XP amount, or says why that amount cannot move. */
+  const askTradeXp = (agent: AgentId): void => {
+    if (tradeGated() || !state.run) return;
+    const to = otherAgentOf(agent);
+    const amount = xpAmountDraft(agent);
+    const check = tradeXpCheck(state.run, agent, to, amount);
+    if (!check.ok) {
+      state.error = check.problems.map((problem) => problem.message).join(" ") || t("endeavor.hub.tradeFailed");
+      host.draw();
+      return;
+    }
+    state.trading = { kind: "xp", from: agent, to, amount };
+    state.error = null;
+    host.draw();
+  };
+
+  /** Opens the swap question, or says why the swap is refused before confirming (nothing, or an illegal deck). */
+  const askSwap = (): void => {
+    if (tradeGated() || !state.run) return;
+    const check = swapAspectsCheck(state.run);
+    if (!check.ok) {
+      state.error = check.problems.map((problem) => problem.message).join(" ") || t("endeavor.hub.tradeFailed");
+      host.draw();
+      return;
+    }
+    state.trading = { kind: "swap" };
+    state.error = null;
+    host.draw();
+  };
+
+  /**
+   * The only place a Trade movement lands: one package call for the asked movement, then the conditional save. A
+   * refusal is the package's own words and writes nothing, so the run on the page is untouched.
+   */
+  const confirmTrade = (): void => {
+    const pending = state.trading;
+    if (!state.run || !pending || state.run.pendingSettlement || state.run.debrief) return;
+    state.trading = null;
+    const at = endeavorService().timestamp();
+    const outcome =
+      pending.kind === "asset"
+        ? tradeAsset(state.run, pending.from, pending.to, pending.asset, at)
+        : pending.kind === "xp"
+          ? tradeXp(state.run, pending.from, pending.to, pending.amount, at)
+          : swapAspects(state.run, at);
+    if (!outcome.ok) {
+      state.error = outcome.problems.map((problem) => problem.message).join(" ") || t("endeavor.hub.tradeFailed");
+      host.draw();
+      return;
+    }
+    void commit(outcome.run);
+  };
+
+  /**
+   * Whether the Trade question the page holds is still askable, judged movement by movement with the package's own
+   * checks; a run that moved on drops the dialog from the model, as Learn's does.
+   */
+  const tradeQuestionUp = (): boolean => {
+    const pending = state.trading;
+    const run = state.run;
+    if (!pending || !run || run.pendingSettlement !== null || run.debrief !== null) return false;
+    if (pending.kind === "asset") return tradeAssetCheck(run, pending.from, pending.to, pending.asset).ok;
+    if (pending.kind === "xp") return tradeXpCheck(run, pending.from, pending.to, pending.amount).ok;
+    return swapAspectsCheck(run).ok;
+  };
+
   /** B: the open dialog first (a modal answers B before the page does), then the way back to the shelf. */
   const cancel = (): void => {
     if (
@@ -252,13 +358,15 @@ export function startEndeavorHubScreen(
       state.confirmingUndo ||
       state.buyingTier !== null ||
       state.choosingTier !== null ||
-      state.learning !== null
+      state.learning !== null ||
+      state.trading !== null
     ) {
       state.confirmingRestock = false;
       state.confirmingUndo = false;
       state.buyingTier = null;
       state.choosingTier = null;
       state.learning = null;
+      state.trading = null;
       host.draw();
       return;
     }
@@ -354,6 +462,23 @@ export function startEndeavorHubScreen(
         return;
       case "confirm-learn":
         return learn();
+      case "trade-asset":
+        return askTradeAsset(detail.from, detail.to, detail.asset);
+      case "trade-xp-amount":
+        if (tradeGated()) return;
+        state.tradeXpAmounts = { ...state.tradeXpAmounts, [detail.agent]: detail.value };
+        host.draw();
+        return;
+      case "trade-xp":
+        return askTradeXp(detail.agent);
+      case "swap-aspects":
+        return askSwap();
+      case "keep-trade":
+        state.trading = null;
+        host.draw();
+        return;
+      case "confirm-trade":
+        return confirmTrade();
       case "debrief-restock":
         return debrief(true);
       case "debrief-keep":
@@ -394,6 +519,7 @@ export function startEndeavorHubScreen(
       if (state.confirmingUndo) return keys.filter((key) => key === "keep-undo" || key === "confirm-undo");
       if (state.buyingTier !== null) return keys.filter((key) => key === "keep-buy" || key === "confirm-buy");
       if (learnQuestionUp()) return keys.filter((key) => key === "keep-learn" || key === "confirm-learn");
+      if (tradeQuestionUp()) return keys.filter((key) => key === "keep-trade" || key === "confirm-trade");
       if (state.choosingTier !== null) return keys.filter((key) => key.startsWith("aspect:") || key === "close-choice");
       return keys;
     },
@@ -403,6 +529,7 @@ export function startEndeavorHubScreen(
       state.confirmingUndo ||
       state.buyingTier !== null ||
       learnQuestionUp() ||
+      tradeQuestionUp() ||
       state.choosingTier !== null,
     focus: () => ({
       onCancel: cancel,

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
+import { cardId } from "@mc/content";
 import { findAll, mount, stopsOf, wordsOf } from "../../../../components/campaign/test-support.js";
 import { focusStopsOf } from "../../../../dom/element-stops.js";
 import "../mc-endeavor-hub-page.js";
@@ -10,6 +11,7 @@ import {
   type EndeavorHubPageModel,
   type EndeavorLearnModel,
   type EndeavorShopSpaceModel,
+  type EndeavorTradeModel,
 } from "../mc-endeavor-hub-page.types.js";
 
 afterEach(() => document.body.replaceChildren());
@@ -42,6 +44,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
   world: "Reality 01 · Earth-616",
   agentsHeading: "Agents",
   learn: null,
+  trade: null,
   map: { label: "Reality map" },
   agents: [
     {
@@ -502,5 +505,133 @@ describe("mc-endeavor-hub-page", () => {
     heard(el, seen);
     findAll(el, "[data-stop='status-back']")[0]!.click();
     expect(seen).toEqual([{ type: "back" }]);
+  });
+
+  /** The Trade section as the page model hands it over: one givable Asset, two typed amounts, the swap. */
+  const tradeModel = (confirm: EndeavorTradeModel["confirm"] = null): EndeavorTradeModel => ({
+    heading: "Trade",
+    intro: "Agents may trade Assets and XP freely.",
+    assetsHeading: "General Assets",
+    agents: [
+      {
+        agent: "A1",
+        title: "Agent 1",
+        xp: "XP 1,000",
+        assets: [
+          {
+            asset: { cardId: cardId("01080"), cardTier: "S", source: "pool" },
+            label: "Med Team",
+            meta: "Tier S",
+            trade: { label: "Trade to Agent 2", disabled: null },
+          },
+        ],
+        noAssetsLabel: "No General Assets to trade.",
+        xpTrade: {
+          amountLabel: "XP amount",
+          amountName: "XP amount for Agent 1",
+          amountValue: "300",
+          balance: "XP 1,000",
+          trade: { label: "Trade XP to Agent 2", disabled: null },
+        },
+      },
+      {
+        agent: "A2",
+        title: "Agent 2",
+        xp: "XP 0",
+        assets: [],
+        noAssetsLabel: "No General Assets to trade.",
+        xpTrade: {
+          amountLabel: "XP amount",
+          amountName: "XP amount for Agent 2",
+          amountValue: "",
+          balance: "XP 0",
+          trade: { label: "Trade XP to Agent 1", disabled: "The XP amount must be a whole, positive number." },
+        },
+      },
+    ],
+    swap: {
+      label: "Swap Aspects",
+      disabled: null,
+      lines: ["Agent 1 learned: Justice", "Agent 2 learned: none"],
+    },
+    confirm,
+  });
+
+  it("shows the Trade section: givable Assets, typed XP amounts, the swap, each a stop in order", async () => {
+    const el = await mount("mc-endeavor-hub-page", { model: model({ trade: tradeModel() }) });
+    const words = wordsOf(el);
+    expect(words).toContain("Trade");
+    expect(words).toContain("Med Team");
+    expect(words).toContain("Tier S");
+    expect(words).toContain("No General Assets to trade.");
+    expect(words).toContain("Agent 1 learned: Justice");
+    expect(words).toContain("Agent 2 learned: none");
+    expect(words).toContain("Swap Aspects");
+    expect(ordered(el)).toEqual([
+      "back",
+      "decks:A1",
+      "decks:A2",
+      "log",
+      "trade-asset:A1:0",
+      "trade-xp-amount:A1",
+      "trade-xp:A1",
+      "trade-xp-amount:A2",
+      "trade-xp:A2",
+      "swap-aspects",
+      "choose-aspect:S",
+      "map",
+      "hero",
+      "decks",
+      "restock",
+      "delete-run",
+    ]);
+  });
+
+  it("raises the Trade movements as typed events, and the typed amount as text", async () => {
+    const el = await mount("mc-endeavor-hub-page", { model: model({ trade: tradeModel() }) });
+    const field = findAll(el, "[data-stop='trade-xp-amount:A1']")[0] as HTMLElement & {
+      value: string;
+      placeholder: string;
+    };
+    // The field the screen handed it, named for its giver: the caption is shared, the field's own name is not.
+    expect(field.value).toBe("300");
+    expect(field.placeholder).toBe("XP amount for Agent 1");
+    const dimmed = findAll(el, "[data-stop='trade-xp:A2']")[0] as HTMLElement & { disabled: boolean; reason: string };
+    expect(dimmed.disabled).toBe(true);
+    expect(dimmed.reason).toContain("whole, positive number");
+
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='trade-asset:A1:0']")[0]!.click();
+    findAll(el, "[data-stop='trade-xp:A1']")[0]!.click();
+    findAll(el, "[data-stop='swap-aspects']")[0]!.click();
+    field.dispatchEvent(new CustomEvent("mc-input", { detail: { value: "450" }, bubbles: true, composed: true }));
+    expect(seen).toEqual([
+      { type: "trade-asset", from: "A1", to: "A2", asset: { cardId: "01080", cardTier: "S", source: "pool" } },
+      { type: "trade-xp", agent: "A1" },
+      { type: "swap-aspects" },
+      { type: "trade-xp-amount", agent: "A1", value: "450" },
+    ]);
+  });
+
+  it("asks before a Trade movement and raises its two answers", async () => {
+    const el = await mount("mc-endeavor-hub-page", {
+      model: model({
+        trade: tradeModel({
+          heading: "Trade",
+          body: "Agent 1 trades 300 XP to Agent 2.",
+          keepLabel: "Keep",
+          confirmLabel: "Trade it",
+        }),
+      }),
+    });
+    expect(wordsOf(el)).toContain("Agent 1 trades 300 XP to Agent 2.");
+    expect(ordered(el).slice(-2)).toEqual(["keep-trade", "confirm-trade"]);
+    const prompt = findAll(el, "mc-confirm-prompt")[0]!;
+    const seen: EndeavorHubEvent[] = [];
+    heard(el, seen);
+    for (const key of ["keep-trade", "confirm-trade"])
+      prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "keep-trade" }, { type: "confirm-trade" }]);
   });
 });

@@ -154,6 +154,27 @@ export interface SellDetail {
   readonly xp: number;
 }
 
+/** What trading one Asset changed (ticket 24): who gave, who received, and the copy that moved between General Assets. */
+export interface TradeAssetDetail {
+  readonly from: AgentId;
+  readonly to: AgentId;
+  readonly cardId: CardId;
+  readonly cardTier: CardTier | null;
+  readonly source: AssetSource;
+}
+
+/** What trading XP changed (ticket 24): who gave, who received, and how much moved. */
+export interface TradeXpDetail {
+  readonly from: AgentId;
+  readonly to: AgentId;
+  readonly amount: number;
+}
+
+/** What swapping Aspects changed (ticket 24): each Agent's learned Aspects before the swap, which the swap exchanges. */
+export interface SwapAspectsDetail {
+  readonly learned: Readonly<Record<AgentId, readonly string[]>>;
+}
+
 /** What buying an Aspect changed (ticket 11): the Aspect, its cost, the cards it brought and any draw left unfilled. */
 export interface LearnAspectDetail {
   readonly aspect: PoolAspect;
@@ -437,6 +458,9 @@ export interface RunEvent {
     | "purchase"
     | "sell"
     | "learn-aspect"
+    | "trade-asset"
+    | "trade-xp"
+    | "swap-aspects"
     | "equip"
     | "unequip"
     | "launch"
@@ -454,6 +478,9 @@ export interface RunEvent {
     | PurchaseDetail
     | SellDetail
     | LearnAspectDetail
+    | TradeAssetDetail
+    | TradeXpDetail
+    | SwapAspectsDetail
     | MoveDetail
     | LaunchDetail
     | SettlementDetail

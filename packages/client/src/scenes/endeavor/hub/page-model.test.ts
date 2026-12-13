@@ -2,12 +2,16 @@
 import { describe, expect, it } from "vitest";
 import { cardId } from "@mc/content";
 import {
+  ASSET_POOL_ENTRIES,
   emptyAssetPool,
+  equipAsset,
+  learnAspect,
   shopViewOf,
   suitUp,
   tierCHeroesOf,
   type EndeavorAgent,
   type EndeavorRun,
+  type OwnedAsset,
   type Shop,
 } from "@mc/endeavor";
 import { PictureLeases } from "../../../dom/picture-leases.js";
@@ -92,6 +96,8 @@ function state(run: EndeavorRun = RUN, over: Partial<EndeavorHubState> = {}): En
     buyer: { B: "A1", A: "A1", S: "A1" },
     buyingTier: null,
     learning: null,
+    trading: null,
+    tradeXpAmounts: { A1: "", A2: "" },
     error: null,
     ...over,
   };
@@ -432,5 +438,156 @@ describe("the Helicarrier's debrief and undo", () => {
     // A pending draft keeps it: the log is how the draft is explained.
     expect(modelOf(state(withPendingSettlement())).log).toEqual({ label: "Run log" });
     expect(modelOf(state(RUN, { run: null })).log).toBeNull();
+  });
+});
+
+describe("the Helicarrier's Trade", () => {
+  const MED_TEAM: OwnedAsset = { cardId: cardId("01080"), cardTier: "S", source: "pool" };
+
+  /** A run where A1 holds Med Team in General Assets and 1,000 XP, and A2 holds nothing to give. */
+  const givable = (): EndeavorRun =>
+    ({
+      ...RUN,
+      agents: [{ ...RUN.agents[0], xp: 1000, generalAssets: [MED_TEAM] }, RUN.agents[1]],
+    }) as EndeavorRun;
+
+  /** A run where each Agent has learned a different Aspect (written straight onto the unlock lists). */
+  const learnedRun = (): EndeavorRun =>
+    ({
+      ...RUN,
+      agents: [
+        { ...RUN.agents[0], unlockedAspects: ["basic", RUN.agents[0].startingAspect, "justice"] },
+        { ...RUN.agents[1], unlockedAspects: ["basic", RUN.agents[1].startingAspect, "leadership"] },
+      ],
+    }) as EndeavorRun;
+
+  it("offers only the giver's General Assets, never the deck's, each naming the receiver", () => {
+    const trade = modelOf(state(givable())).trade!;
+    expect(trade.heading).toBe("Trade");
+    expect(trade.agents[0]!.assets).toEqual([
+      {
+        asset: MED_TEAM,
+        label: "Med Team",
+        meta: "Tier S",
+        trade: { label: "Trade to Agent 2", disabled: null },
+      },
+    ]);
+    // The twenty-five decked Assets are not givable: only unequipped ones are.
+    expect(trade.agents[0]!.assets).toHaveLength(1);
+    expect(trade.agents[1]!.assets).toEqual([]);
+    expect(trade.agents[1]!.noAssetsLabel).toBe("No General Assets to trade.");
+  });
+
+  it("bounds the typed XP amount by the giver's balance, in the package's own words", () => {
+    const run = givable();
+    const typed = (text: string) =>
+      modelOf(state(run, { tradeXpAmounts: { A1: text, A2: "" } })).trade!.agents[0]!.xpTrade;
+
+    expect(typed("300")).toMatchObject({ amountValue: "300", balance: "XP 1,000" });
+    expect(typed("300").trade).toEqual({ label: "Trade XP to Agent 2", disabled: null });
+    expect(typed("1001").trade.disabled).toBe("Agent 1 has 1000 XP; it cannot trade 1001 XP.");
+    expect(typed("").trade.disabled).toBe("The XP amount must be a whole, positive number.");
+    expect(typed("0").trade.disabled).toBe("The XP amount must be a whole, positive number.");
+    expect(typed("-50").trade.disabled).toBe("The XP amount must be a whole, positive number.");
+  });
+
+  it("names each Agent's learned Aspects and offers the swap whole", () => {
+    const swap = modelOf(state(learnedRun())).trade!.swap;
+    expect(swap).toEqual({
+      label: "Swap Aspects",
+      disabled: null,
+      lines: ["Agent 1 learned: Justice", "Agent 2 learned: Leadership"],
+    });
+  });
+
+  it("says why the swap cannot be pressed when neither Agent has learned anything", () => {
+    const swap = modelOf(state()).trade!.swap;
+    expect(swap.disabled).toBe("Neither Agent has a learned Aspect to swap.");
+    expect(swap.lines).toEqual(["Agent 1 learned: none", "Agent 2 learned: none"]);
+  });
+
+  it("says why the swap cannot be pressed when a deck would lose its learned Aspect", () => {
+    // A2 learns Leadership and decks one of its cards; A1 (Justice only, nothing Justice decked) may swap, A2 may not.
+    const leadership = ASSET_POOL_ENTRIES.find(
+      (entry) => entry.aspect === "leadership" && entry.cardTier === "B" && entry.quantity > 0,
+    )!;
+    const asset: OwnedAsset = { cardId: leadership.cardId, cardTier: "B", source: "pool" };
+    let run = {
+      ...learnedRun(),
+      agents: [RUN.agents[0], { ...RUN.agents[1], xp: 5000, generalAssets: [asset] }],
+    } as EndeavorRun;
+    const learned = learnAspect(run, "A2", "leadership", "2026-12-13T12:00:00.000Z");
+    if (!learned.ok) throw new Error("the fixture could not learn Leadership");
+    run = learned.run;
+    const equipped = equipAsset(run, "A2", asset, "2026-12-13T12:00:00.000Z");
+    if (!equipped.ok) throw new Error("the fixture could not deck the Leadership Asset");
+
+    const swap = modelOf(state(equipped.run)).trade!.swap;
+    expect(swap.disabled).toContain("Agent 2:");
+    expect(swap.disabled).toContain("not Basic, not an unlocked Aspect");
+    expect(swap.lines[1]).toBe("Agent 2 learned: Leadership");
+  });
+
+  it("asks before moving an Asset, an amount of XP, or the learned Aspects", () => {
+    const assetConfirm = modelOf(
+      state(givable(), { trading: { kind: "asset", from: "A1", to: "A2", asset: MED_TEAM } }),
+    ).trade!.confirm;
+    expect(assetConfirm).toEqual({
+      heading: "Trade",
+      body: "Med Team moves from Agent 1's General Assets to Agent 2's General Assets. Nothing is paid for it.",
+      keepLabel: "Keep",
+      confirmLabel: "Trade it",
+    });
+
+    const run = givable();
+    expect(modelOf(state(run, { trading: { kind: "xp", from: "A1", to: "A2", amount: 300 } })).trade!.confirm).toEqual({
+      heading: "Trade",
+      body: "Agent 1 trades 300 XP to Agent 2.",
+      keepLabel: "Keep",
+      confirmLabel: "Trade it",
+    });
+
+    expect(modelOf(state(learnedRun(), { trading: { kind: "swap" } })).trade!.confirm).toEqual({
+      heading: "Trade",
+      body:
+        "Agent 1 and Agent 2 swap their learned Aspects (Agent 1: Justice; Agent 2: Leadership). " +
+        "Basic and each Agent's starting Aspect stay put.",
+      keepLabel: "Keep",
+      confirmLabel: "Swap them",
+    });
+  });
+
+  it("stops asking when the run has moved on under the question", () => {
+    // The Asset is no longer A1's to give, so the question drops rather than confirming into a refusal.
+    const model = modelOf(state(RUN, { trading: { kind: "asset", from: "A1", to: "A2", asset: MED_TEAM } }));
+    expect(model.trade!.confirm).toBeNull();
+  });
+
+  it("is available exactly when Learn is: hidden behind a draft, a debrief or the delete question", () => {
+    expect(modelOf(state(withPendingSettlement())).trade).toBeNull();
+    const owed: EndeavorRun = { ...RUN, debrief: { outcome: "win", at: "2026-12-08T13:00:00.000Z" } };
+    expect(modelOf(state(owed)).trade).toBeNull();
+    expect(modelOf(state(RUN, { confirmingDelete: true })).trade).toBeNull();
+    expect(modelOf(state()).trade).not.toBeNull();
+  });
+
+  it("carries the Encounter's refusal while a game is in progress", () => {
+    const attempt = {
+      nodeId: "run-1/R-01/DZ-1/1",
+      reality: 1,
+      dz: 1,
+      attempt: 1,
+      scenarioId: "rhino",
+      difficulty: "standard" as const,
+      modularSetIds: [],
+      rewardModularSetIds: [],
+      seed: 1,
+      launchedAt: "2026-12-08T12:00:00.000Z",
+    };
+    const trade = modelOf(state({ ...givable(), activeAttempt: attempt })).trade!;
+    expect(trade.swap.disabled).toBe(
+      "An Encounter is in progress. The Helicarrier's actions wait until it is settled.",
+    );
+    expect(trade.agents[0]!.assets[0]!.trade.disabled).toBe(trade.swap.disabled);
   });
 });
