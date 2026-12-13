@@ -275,17 +275,19 @@ export function awardForWin(
 }
 
 /**
- * The mutable shared state one reveal draws from (the settlement builds its draft around these). A settlement also
- * hands over its **Candidate Pool** and the heroes a reset must leave out (`resetExcludedHeroIdsOf` of the run,
- * plus the draft's own reveals): a non-empty deck needs neither, but an **Influence Deck Reset** at draw time does,
- * to rebuild the tier and take its pooled candidates back out of the pool.
+ * The mutable shared state one reveal draws from (the settlement builds its draft around these). `candidates` and
+ * `resetExcludedHeroIds` are required on every draw, even one the current deck can answer: whether a deck is empty
+ * is only known at draw time, and an **Influence Deck Reset** is only safe with the **Candidate Pool** it must take
+ * its tier's candidates back out of and the heroes it must never bring back (`resetExcludedHeroIdsOf` of the run,
+ * plus the draft's own reveals, as the settlement supplies them). There is deliberately no default for either — a
+ * caller that cannot name them must not be able to draw through an empty deck.
  */
 export interface InfluenceDrawState {
   readonly rng: RngState;
   readonly rolls: readonly Roll[];
   readonly influenceDeck: InfluenceDeck;
-  readonly candidates?: readonly Candidate[];
-  readonly resetExcludedHeroIds?: readonly CardId[];
+  readonly candidates: readonly Candidate[];
+  readonly resetExcludedHeroIds: readonly CardId[];
 }
 
 export interface InfluenceDraw {
@@ -322,7 +324,7 @@ export function drawInfluence(
   let rolls = state.rolls;
   let candidates = state.candidates;
   if (deck.length === 0) {
-    const rebuilt = rebuildableFromExcluded(target.tier, state.resetExcludedHeroIds ?? []);
+    const rebuilt = rebuildableFromExcluded(target.tier, state.resetExcludedHeroIds);
     if (rebuilt.length === 0) {
       return refuse(
         "influence_deck_empty",
@@ -343,7 +345,7 @@ export function drawInfluence(
       shuffled[swapWith] = held;
     }
     deck = shuffled;
-    candidates = candidates?.filter((candidate) => candidate.tier !== target.tier);
+    candidates = candidates.filter((candidate) => candidate.tier !== target.tier);
   }
   const [position, afterReveal] = drawPosition(rng, deck.length);
   const identityCardId = deck[position]!;
@@ -368,8 +370,8 @@ export function drawInfluence(
             [target.tier]: deck.filter((_hero, index) => index !== position),
           },
         },
-        ...(candidates !== undefined ? { candidates } : {}),
-        ...(state.resetExcludedHeroIds !== undefined ? { resetExcludedHeroIds: state.resetExcludedHeroIds } : {}),
+        candidates,
+        resetExcludedHeroIds: state.resetExcludedHeroIds,
       },
     },
   };

@@ -345,6 +345,9 @@ export interface EndeavorSettlement {
   readonly unbandedMinions: readonly UnbandedMinion[];
   /** The influence checkboxes a victory filled, Agent 1 then Agent 2; a loss and a void have none. */
   readonly influence: readonly InfluenceAward[];
+  /** Pooled Candidates an Influence Deck Reset returned to its tier's deck while this draft was drawn, in pool
+   * order, so the commit can record them on its settle event for undo. Absent when no reset returned any. */
+  readonly influenceResetReturns?: readonly Candidate[];
   /** The roll-log range the draft drew, 1-based and inclusive; null when it drew nothing. */
   readonly rolls: { readonly from: number; readonly to: number } | null;
 }
@@ -417,6 +420,10 @@ export interface SettlementDetail {
   readonly lossStreakBefore: Readonly<Record<AgentId, number>>;
   /** The influence checkboxes the win filled and the choice each earned, so undo can reverse a reveal exactly. */
   readonly influence?: readonly InfluenceAward[];
+  /** The pooled Candidates an Influence Deck Reset returned to the deck during this settlement (full records, so
+   * their provenance survives), so undo can put exactly those Candidates back in the pool. Absent on settlements
+   * written before the reset existed, and on settlements whose draws never reset a deck; those undo as before. */
+  readonly influenceResetReturns?: readonly Candidate[];
 }
 
 /** Undoing a settlement: the event it reverses. */

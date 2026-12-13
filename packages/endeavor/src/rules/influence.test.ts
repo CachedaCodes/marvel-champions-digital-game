@@ -12,7 +12,6 @@ import {
   playableHeroesOf,
   progressOf,
   recruitHero,
-  resetExcludedHeroIdsOf,
   returnUnchosen,
   slotForWin,
   suitUp,
@@ -22,6 +21,7 @@ import {
   type RunEvent,
   type SettlementDetail,
 } from "../index.js";
+import { resetExcludedHeroIdsOf } from "./influence.js";
 import type { InfluenceTier, RealityNumber } from "../data/realities.js";
 
 const NOW = "2026-12-09T10:00:00.000Z";
@@ -249,7 +249,13 @@ describe("the influence award", () => {
     };
     const before = run.shared.influenceDeck.byTier.B.length;
     const drawn = drawInfluence(
-      { rng: run.shared.rng, rolls: run.shared.rolls, influenceDeck: run.shared.influenceDeck },
+      {
+        rng: run.shared.rng,
+        rolls: run.shared.rolls,
+        influenceDeck: run.shared.influenceDeck,
+        candidates: run.shared.candidates,
+        resetExcludedHeroIds: resetExcludedHeroIdsOf(run),
+      },
       award,
     );
     if (!drawn.ok) throw new Error("expected a draw");
@@ -507,6 +513,9 @@ describe("recruiting", () => {
       played.flatMap(([reality, tier]) => SLOT_DZS[tier].map((dz) => [reality, dz] as const)),
     );
     for (const [reality, tier] of played) run = withDocumentRecruit(run, "A1", reality, tier, "01001a");
+    // The recruit the completed Reality 04 Tier C earned sits in the Tier-B cell (the loop above marks the
+    // completed cells); with it written, Tier B is the next tier to play, not a recruit still owed for Tier C.
+    run = withDocumentRecruit(run, "A1", 4, "B", "01001a");
     expect(progressOf(run, "A1")).toEqual({ reality: 4, tier: "B", step: "play" });
 
     run = withWins(
