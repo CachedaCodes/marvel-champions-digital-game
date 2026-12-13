@@ -588,13 +588,21 @@ describe("collections, Decorations and Mastery Units", () => {
     expect(masteryUnitsFromAchievementsOf(run, "A2")).toBe(1);
     expect(decorationsOf(run, "A1")).toEqual(["Tools of the Trade"]);
 
-    // Nothing pays twice: a further grant of an already-collected card completes no Aspect line again. (Agent 2's
-    // first purchase was only ever fabricated until now, so its own Solo line pays here — exactly once.)
+    // Nothing pays twice: a further grant of an already-collected card completes nothing new. (Both Agents'
+    // first-purchase lines were already paid in the first Aspect's buy above — the fabricated purchases that
+    // earned them only pass through buyOffer's tail at that real purchase — so the last payment overall is
+    // still the Justice collection, and each Solo line was paid exactly once, to its own Agent.)
+    expect(
+      achievementPaymentsOf(run)
+        .filter((payment) => payment.detail.lineId === "first-purchase")
+        .map((payment) => payment.detail.agents),
+    ).toEqual([["A1"], ["A2"]]);
+    const paymentCount = achievementPaymentsOf(run).length;
     const again = withAchievementPayments(fabricatedPurchase(run, "A2", BASIC_FIRST), NOW);
     expect(
       achievementPaymentsOf(again).filter((payment) => payment.detail.lineId.startsWith("collect-all-")),
     ).toHaveLength(5);
-    expect(achievementPaymentsOf(again).at(-1)?.detail).toMatchObject({ lineId: "first-purchase", agents: ["A2"] });
+    expect(achievementPaymentsOf(again)).toHaveLength(paymentCount);
   });
 
   it("records Combat Distinguished on the last Standard line, with its Mastery Unit", () => {

@@ -945,10 +945,16 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
     return committed.run;
   };
-  /** Answers both Agents' influence reveals, as the Aftermath screen would before letting them leave. */
+  /**
+   * Answers any unanswered influence awards, as the Aftermath screen would before letting them leave. A repeat
+   * win at DZ-1 fills no new slot (DZ-1 matches only Tier C's first slot, already marked by the first win), so
+   * its draft holds no award to answer and this is a no-op there.
+   */
   const answerInfluence = (run: EndeavorRun): EndeavorRun => {
     let current = run;
     for (const agent of ["A1", "A2"] as const) {
+      const award = current.pendingSettlement?.influence.find((candidate) => candidate.agent === agent);
+      if (!award || award.resolution !== null) continue;
       const chosen = chooseInfluence(current, agent, "reveal");
       if (!chosen.ok) throw new Error(chosen.problems.map((problem) => problem.message).join(" "));
       current = chosen.run;
@@ -1027,6 +1033,8 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
       ["A2", 150, "standard-any-2-dz-1"],
     ]);
     expect(aftermath.achievements).toEqual(drafted.draft.achievements);
+    // The second DZ-1 win fills no new influence slot, so there is no award for either Agent to answer.
+    expect(drafted.draft.influence).toEqual([]);
 
     const committed = commitSettlement(resolveEveryDrop(answerInfluence(drafted.run)), NOW);
     if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
@@ -1128,6 +1136,7 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     const xpAfterPurchase = bought.agents.map((agent) => agent.xp);
 
     const drafted = settle(relaunched(bought, 1, 1, 2));
+    expect(drafted.draft.influence).toEqual([]);
     const committed = commitSettlement(resolveEveryDrop(answerInfluence(drafted.run)), NOW);
     if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
     expect(latestSettlement(committed.run)?.latest).toBe(true);
