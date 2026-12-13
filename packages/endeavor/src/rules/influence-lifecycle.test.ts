@@ -4,6 +4,7 @@ import {
   MemoryEndeavorStorage,
   chooseInfluence,
   commitSettlement,
+  heroDecksByTier,
   markedSlotsOf,
   nameDropAspect,
   openBucketOf,
@@ -16,8 +17,11 @@ import {
   suitUp,
   takeDropCard,
   undoLatestSettlement,
+  type Candidate,
   type EndeavorRun,
   type InfluenceAward,
+  type InfluenceTier,
+  type SettlementDetail,
 } from "../index.js";
 
 /**
@@ -61,6 +65,55 @@ function waitingAt(run: EndeavorRun, reality: number, dz: number): EndeavorRun {
       seed: 7,
       launchedAt: NOW,
     },
+  };
+}
+
+const candidateOf = (identityCardId: string, tier: InfluenceTier): Candidate => ({
+  identityCardId: cardId(identityCardId),
+  tier,
+  revealedBy: "A1",
+  settlement: null,
+  source: { reality: 1, tier: "C", slot: 1 },
+});
+
+/**
+ * Fabricates a run where `locked` heroes already sit in document cells (so a reset can never bring them back),
+ * dealt across both documents in order. The cell at `except` is left as Suit-Up left it, for a later recruit.
+ */
+function withLockedHeroes(
+  run: EndeavorRun,
+  locked: readonly CardId[],
+  except?: { readonly reality: 1 | 2 | 3 | 4 | 5 | 6; readonly tier: InfluenceTier },
+): EndeavorRun {
+  let next = 0;
+  const agents = run.agents.map((seated) => {
+    let heroDocument = seated.heroDocument;
+    for (const reality of [1, 2, 3, 4, 5, 6] as const) {
+      for (const tier of ["C", "B", "A", "S"] as const) {
+        if (except && reality === except.reality && tier === except.tier) continue;
+        const hero = locked[next++];
+        if (hero) {
+          heroDocument = {
+            ...heroDocument,
+            [reality]: { ...heroDocument[reality], [tier]: { recruit: hero } },
+          };
+        }
+      }
+    }
+    return { ...seated, heroDocument };
+  });
+  return { ...run, agents: agents as unknown as EndeavorRun["agents"] };
+}
+
+/** Appends a fabricated standing DZ-`dz` win in Reality 01 (only the fields the slot derivation reads). */
+function withFabricatedWin(run: EndeavorRun, dz: number): EndeavorRun {
+  const detail = { outcome: "win", reality: 1, dz } as unknown as SettlementDetail;
+  return {
+    ...run,
+    history: [
+      ...run.history,
+      { n: run.history.length + 1, at: NOW, kind: "settle", agent: "shared", result: "synthetic", detail },
+    ],
   };
 }
 
@@ -286,5 +339,331 @@ describe("H.E.R.O. lifecycle", () => {
     const skipped = performDebrief(committedLoss.run, false);
     expect(skipped.ok).toBe(true);
     expect(markedSlotsOf(committedLoss.run, 1, "C")).toEqual([true, true, true]);
+  });
+
+  it("resets for the second Agent when the first reveal empties the tier deck mid-settlement", () => {
+    // Every Tier-B hero but three is already documented; the deck holds only Ms. Marvel (05001a), and the pool holds
+    // one Tier-A candidate. Both awards are forced reveals at computation time, so Agent 1 takes the deck's last hero
+    // and Agent 2's draw must reset rather than refuse the settlement.
+    const rebuiltPair = ["01001a", "19001a"];
+    const locked = heroDecksByTier().B.filter((hero) => ![...rebuiltPair, "05001a"].includes(String(hero)));
+    let run = withLockedHeroes(baseRun(), locked);
+    run = {
+      ...run,
+      shared: {
+        ...run.shared,
+        influenceDeck: { byTier: { ...run.shared.influenceDeck.byTier, B: [cardId("05001a")] } },
+        candidates: [candidateOf("18001a", "A")],
+      },
+    };
+    const waiting = waitingAt(run, 1, 1);
+    const settled = settleEncounter(
+      waiting,
+      {
+        nodeId: waiting.activeAttempt!.nodeId,
+        outcome: WIN,
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+      },
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a win draft, got ${settled.kind}`);
+    expect(settled.draft.influence.map((award) => award.options)).toEqual([["reveal"], ["reveal"]]);
+    const [firstAward, secondAward] = settled.draft.influence;
+    const firstResolution = firstAward?.resolution;
+    const secondResolution = secondAward?.resolution;
+    if (firstResolution?.kind !== "reveal" || secondResolution?.kind !== "reveal") throw new Error("expected reveals");
+    expect(firstResolution.identityCardId).toBe(cardId("05001a"));
+    expect(rebuiltPair).toContain(String(secondResolution.identityCardId));
+
+    // The reset was drawn inside the draft: two shuffle draws for the two rebuildable heroes, each naming the
+    // rebuilt size, and the Tier-A candidate never moved.
+    const resetRolls = settled.run.shared.rolls.filter((roll) => roll.purpose === "influence:reset:B");
+    expect(resetRolls).toHaveLength(2);
+    expect(resetRolls.every((roll) => roll.result === "Tier B influence deck reset: rebuilt 2 heroes")).toBe(true);
+    expect(settled.run.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual(["18001a"]);
+    const deckAfterDraft = settled.run.shared.influenceDeck.byTier.B;
+    expect(deckAfterDraft).toHaveLength(1);
+    expect(rebuiltPair).toContain(String(deckAfterDraft[0]));
+    expect(deckAfterDraft[0]).not.toBe(secondResolution.identityCardId);
+
+    const committed = commitSettlement(resolveEveryDrop(settled.run), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    // The Tier-A candidate survives; both reveals join the pool once, Agent 1's then Agent 2's.
+    expect(committed.run.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual([
+      "18001a",
+      "05001a",
+      String(secondResolution.identityCardId),
+    ]);
+    expect(committed.run.shared.influenceDeck.byTier.B).toEqual(deckAfterDraft);
+    expect(markedSlotsOf(committed.run, 1, "C")).toEqual([true, false, false]);
+  });
+
+  it("returns pooled tier candidates to the deck at the reset draw, exactly once across the commit", () => {
+    // The Tier-C cell is one win from complete (two fabricated wins stand in the log). The Tier-B deck is empty and
+    // two Tier-B heroes sit collected in the pool; every other Tier-B hero is documented. The reset must rebuild
+    // exactly the three undocumented Tier-B heroes, taking the pooled two back out of the pool.
+    const trio = ["01001a", "19001a", "05001a"];
+    const locked = heroDecksByTier().B.filter((hero) => !trio.includes(String(hero)));
+    let run = withLockedHeroes(baseRun(), locked, { reality: 1, tier: "B" });
+    run = withFabricatedWin(withFabricatedWin(run, 1), 2);
+    run = {
+      ...run,
+      shared: {
+        ...run.shared,
+        influenceDeck: { byTier: { ...run.shared.influenceDeck.byTier, B: [] } },
+        candidates: [candidateOf("01001a", "B"), candidateOf("19001a", "B"), candidateOf("18001a", "A")],
+      },
+    };
+    const waiting = waitingAt(run, 1, 3);
+    const settled = settleEncounter(
+      waiting,
+      {
+        nodeId: waiting.activeAttempt!.nodeId,
+        outcome: WIN,
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+      },
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a win draft, got ${settled.kind}`);
+    expect(settled.draft.influence.map((award) => award.options)).toEqual([
+      ["reveal", "loot"],
+      ["reveal", "loot"],
+    ]);
+    // Nothing has been rebuilt yet: the reset waits for a reveal to draw, inside the draft.
+    expect(settled.run.shared.influenceDeck.byTier.B).toHaveLength(0);
+    expect(settled.run.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual([
+      "01001a",
+      "19001a",
+      "18001a",
+    ]);
+
+    let current = settled.run;
+    const firstChoice = chooseInfluence(current, "A1", "reveal");
+    if (!firstChoice.ok) throw new Error(firstChoice.problems.map((problem) => problem.message).join(" "));
+    current = firstChoice.run;
+    const resetRolls = current.shared.rolls.filter((roll) => roll.purpose === "influence:reset:B");
+    expect(resetRolls).toHaveLength(3);
+    expect(resetRolls.every((roll) => roll.result === "Tier B influence deck reset: rebuilt 3 heroes")).toBe(true);
+    // The pooled Tier-B candidates have left the pool (the Tier-A candidate stays); three rebuilt minus one drawn.
+    expect(current.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual(["18001a"]);
+    expect(current.shared.influenceDeck.byTier.B).toHaveLength(2);
+    const firstAward = current.pendingSettlement?.influence.find((award) => award.agent === "A1");
+    const secondChoice = chooseInfluence(current, "A2", "reveal");
+    if (!secondChoice.ok) throw new Error(secondChoice.problems.map((problem) => problem.message).join(" "));
+    current = secondChoice.run;
+    // The deck was rebuilt once: Agent 2 draws from what Agent 1's reset left, with no second reset.
+    expect(current.shared.rolls.filter((roll) => roll.purpose === "influence:reset:B")).toHaveLength(3);
+    expect(current.shared.influenceDeck.byTier.B).toHaveLength(1);
+    const secondAward = current.pendingSettlement?.influence.find((award) => award.agent === "A2");
+    const firstResolution = firstAward?.resolution;
+    const secondResolution = secondAward?.resolution;
+    if (firstResolution?.kind !== "reveal" || secondResolution?.kind !== "reveal") throw new Error("expected reveals");
+    expect(trio).toContain(String(firstResolution.identityCardId));
+    expect(trio).toContain(String(secondResolution.identityCardId));
+    expect(secondResolution.identityCardId).not.toBe(firstResolution.identityCardId);
+
+    const committed = commitSettlement(resolveEveryDrop(current), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    // At commit the pooled pair is gone from the pool for good (not duplicated by the new reveals, which are drawn
+    // from the rebuilt trio): the pool holds the Tier-A candidate and the two new Tier-B reveals, once each.
+    expect(committed.run.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual([
+      "18001a",
+      String(firstResolution.identityCardId),
+      String(secondResolution.identityCardId),
+    ]);
+    const deckAfterCommit = committed.run.shared.influenceDeck.byTier.B;
+    expect(deckAfterCommit).toHaveLength(1);
+    expect(trio).toContain(String(deckAfterCommit[0]));
+    expect(deckAfterCommit[0]).not.toBe(firstResolution.identityCardId);
+    expect(deckAfterCommit[0]).not.toBe(secondResolution.identityCardId);
+    expect(committed.run.shared.influenceDeck.byTier.A).toHaveLength(17);
+    expect(markedSlotsOf(committed.run, 1, "C")).toEqual([true, true, true]);
+
+    // Both Agents recruit their reveal into R-01/B; returning the unchosen afterwards cannot put the pooled pair
+    // (already back in the deck) into it a second time.
+    const firstRecruit = recruitHero(
+      committed.run,
+      { agent: "A1", reality: 1, completedTier: "C", identityCardId: firstResolution.identityCardId },
+      NOW,
+    );
+    if (!firstRecruit.ok) throw new Error(firstRecruit.problems.map((problem) => problem.message).join(" "));
+    const secondRecruit = recruitHero(
+      firstRecruit.value,
+      { agent: "A2", reality: 1, completedTier: "C", identityCardId: secondResolution.identityCardId },
+      NOW,
+    );
+    if (!secondRecruit.ok) throw new Error(secondRecruit.problems.map((problem) => problem.message).join(" "));
+    const returned = returnUnchosen(secondRecruit.value, 1, "C", NOW);
+    expect(returned.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual(["18001a"]);
+    expect(returned.shared.influenceDeck.byTier.B).toEqual(deckAfterCommit);
+    expect(returned.agents[0].heroDocument[1].B.recruit).toBe(firstResolution.identityCardId);
+    expect(returned.agents[1].heroDocument[1].B.recruit).toBe(secondResolution.identityCardId);
+  });
+
+  it("marks the winning box and earns no award when the tier is exhausted beyond rebuilding", () => {
+    const run = withLockedHeroes(baseRun(), heroDecksByTier().B);
+    const exhausted: EndeavorRun = {
+      ...run,
+      shared: {
+        ...run.shared,
+        influenceDeck: { byTier: { ...run.shared.influenceDeck.byTier, B: [] } },
+        candidates: [],
+      },
+    };
+    const waiting = waitingAt(exhausted, 1, 1);
+    const settled = settleEncounter(
+      waiting,
+      {
+        nodeId: waiting.activeAttempt!.nodeId,
+        outcome: WIN,
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+      },
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a win draft, got ${settled.kind}`);
+    expect(settled.draft.influence).toEqual([]);
+    const committed = commitSettlement(resolveEveryDrop(settled.run), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    expect(markedSlotsOf(committed.run, 1, "C")).toEqual([true, false, false]);
+    expect(committed.run.shared.candidates).toEqual([]);
+    expect(committed.run.shared.influenceDeck.byTier.B).toEqual([]);
+  });
+
+  it("drops the second Agent's chosen reveal when the first took the sole rebuildable hero", () => {
+    // One rebuildable Tier-B hero (01001a, pooled as a candidate) and every other Tier-B hero documented: the
+    // awards offer reveal-or-loot, Agent 1's reveal resets the deck around that hero and takes it, and Agent 2's
+    // reveal then has nothing to rebuild — no refusal, the award simply drops, as on the forced path.
+    const locked = heroDecksByTier().B.filter((hero) => String(hero) !== "01001a");
+    let run = withLockedHeroes(baseRun(), locked);
+    run = {
+      ...run,
+      shared: {
+        ...run.shared,
+        influenceDeck: { byTier: { ...run.shared.influenceDeck.byTier, B: [] } },
+        candidates: [candidateOf("01001a", "B"), candidateOf("18001a", "A")],
+      },
+    };
+    const waiting = waitingAt(run, 1, 1);
+    const settled = settleEncounter(
+      waiting,
+      {
+        nodeId: waiting.activeAttempt!.nodeId,
+        outcome: WIN,
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+      },
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a win draft, got ${settled.kind}`);
+    expect(settled.draft.influence.map((award) => award.options)).toEqual([
+      ["reveal", "loot"],
+      ["reveal", "loot"],
+    ]);
+
+    const firstChoice = chooseInfluence(settled.run, "A1", "reveal");
+    if (!firstChoice.ok) throw new Error(firstChoice.problems.map((problem) => problem.message).join(" "));
+    let current = firstChoice.run;
+    const firstAward = current.pendingSettlement?.influence.find((award) => award.agent === "A1");
+    const firstResolution = firstAward?.resolution;
+    if (firstResolution?.kind !== "reveal") throw new Error("expected Agent 1's reveal");
+    expect(firstResolution.identityCardId).toBe(cardId("01001a"));
+    const resetRolls = current.shared.rolls.filter((roll) => roll.purpose === "influence:reset:B");
+    expect(resetRolls).toHaveLength(1);
+    expect(resetRolls[0]?.result).toBe("Tier B influence deck reset: rebuilt 1 hero");
+    expect(current.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual(["18001a"]);
+    expect(current.shared.influenceDeck.byTier.B).toEqual([]);
+
+    const rollsBeforeSecond = current.shared.rolls.length;
+    const secondChoice = chooseInfluence(current, "A2", "reveal");
+    if (!secondChoice.ok) throw new Error(secondChoice.problems.map((problem) => problem.message).join(" "));
+    current = secondChoice.run;
+    // Agent 2's award is dropped from the draft (not answered, not refused) and the failed draw moved nothing.
+    expect(current.pendingSettlement?.influence.map((award) => award.agent)).toEqual(["A1"]);
+    expect(current.shared.rolls).toHaveLength(rollsBeforeSecond);
+    expect(current.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual(["18001a"]);
+    expect(current.shared.influenceDeck.byTier.B).toEqual([]);
+
+    const committed = commitSettlement(resolveEveryDrop(current), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    expect(committed.run.shared.candidates.map((candidate) => String(candidate.identityCardId))).toEqual([
+      "18001a",
+      "01001a",
+    ]);
+    expect(committed.run.shared.influenceDeck.byTier.B).toEqual([]);
+    expect(markedSlotsOf(committed.run, 1, "C")).toEqual([true, false, false]);
+  });
+
+  it("undoes a reset settlement back to the pre-settlement Candidate Pool and deck partition", () => {
+    // The consistent case for the undo: an empty Tier-B deck, the tier's only undocumented heroes
+    // pooled as candidates, no nowhere heroes between the deck and the pool.
+    const pair = ["01001a", "19001a"];
+    const locked = heroDecksByTier().B.filter((hero) => !pair.includes(String(hero)));
+    let run = withLockedHeroes(baseRun(), locked, { reality: 1, tier: "B" });
+    run = {
+      ...run,
+      shared: {
+        ...run.shared,
+        influenceDeck: { byTier: { ...run.shared.influenceDeck.byTier, B: [] } },
+        candidates: [candidateOf("01001a", "B"), candidateOf("19001a", "B"), candidateOf("18001a", "A")],
+      },
+    };
+    expect(run.shared.candidates.map((candidate) => String(candidate.identityCardId)).sort()).toEqual([
+      "01001a",
+      "18001a",
+      "19001a",
+    ]);
+    expect(run.shared.influenceDeck.byTier.B).toEqual([]);
+
+    const waiting = waitingAt(run, 1, 1);
+    const settled = settleEncounter(
+      waiting,
+      {
+        nodeId: waiting.activeAttempt!.nodeId,
+        outcome: WIN,
+        minionsDefeated: { A1: [], A2: [] },
+        sideSchemesDefeated: 0,
+      },
+      NOW,
+    );
+    if (settled.kind !== "draft") throw new Error(`expected a win draft, got ${settled.kind}`);
+    let current = settled.run;
+    for (const agent of ["A1", "A2"] as const) {
+      const chosen = chooseInfluence(current, agent, "reveal");
+      if (!chosen.ok) throw new Error(chosen.problems.map((problem) => problem.message).join(" "));
+      current = chosen.run;
+    }
+    const committed = commitSettlement(resolveEveryDrop(current), NOW);
+    if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
+    // Both pooled Tier-B heroes were rebuilt and revealed again: the deck is empty, the pool holds the Tier-A
+    // candidate and the two new reveals, and the settle event records what the reset returned.
+    expect(committed.run.shared.influenceDeck.byTier.B).toEqual([]);
+    expect(committed.run.shared.candidates.map((candidate) => String(candidate.identityCardId)).sort()).toEqual([
+      "01001a",
+      "18001a",
+      "19001a",
+    ]);
+    const settleEvent = committed.run.history.at(-1);
+    if (!settleEvent || settleEvent.kind !== "settle" || !("influenceResetReturns" in settleEvent.detail)) {
+      throw new Error("expected the settlement to record its reset returns");
+    }
+    expect(
+      settleEvent.detail.influenceResetReturns?.map((candidate) => String(candidate.identityCardId)).sort(),
+    ).toEqual(["01001a", "19001a"]);
+
+    const undone = undoLatestSettlement(committed.run, NOW);
+    if (!undone.ok) throw new Error(undone.problems.map((problem) => problem.message).join(" "));
+    // The settlement did not happen: the same three Candidate records are pooled (provenance intact), the Tier-B
+    // deck is empty again, the Tier-A deck never moved, and no box stays marked.
+    expect(
+      [...undone.run.shared.candidates].sort((left, right) =>
+        String(left.identityCardId).localeCompare(String(right.identityCardId)),
+      ),
+    ).toEqual([candidateOf("01001a", "B"), candidateOf("18001a", "A"), candidateOf("19001a", "B")]);
+    expect(undone.run.shared.influenceDeck.byTier.B).toEqual([]);
+    expect(undone.run.shared.influenceDeck.byTier.A).toHaveLength(17);
+    expect(markedSlotsOf(undone.run, 1, "C")).toEqual([false, false, false]);
   });
 });

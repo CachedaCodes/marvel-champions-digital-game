@@ -5,6 +5,7 @@ import {
   awardForWin,
   cellComplete,
   drawInfluence,
+  heroDecksByTier,
   influenceLootTierOf,
   lockedRealityOf,
   markedSlotsOf,
@@ -20,6 +21,7 @@ import {
   type RunEvent,
   type SettlementDetail,
 } from "../index.js";
+import { resetExcludedHeroIdsOf } from "./influence.js";
 import type { InfluenceTier, RealityNumber } from "../data/realities.js";
 
 const NOW = "2026-12-09T10:00:00.000Z";
@@ -71,6 +73,31 @@ const candidateOf = (identityCardId: string, tier: InfluenceTier = "B") => ({
   settlement: null,
   source: { reality: 1 as const, tier: "C" as const, slot: 1 as const },
 });
+
+/**
+ * Fabricates a run where every hero of `tier` already sits in a document cell, so none of them can be rebuilt into
+ * that tier's Influence Deck. The survivors are simply dealt across both documents' cells, in order.
+ */
+function withLockedTierHeroes(run: EndeavorRun, tier: InfluenceTier): EndeavorRun {
+  const heroes = heroDecksByTier()[tier];
+  let next = 0;
+  const agents = run.agents.map((seated) => {
+    let heroDocument = seated.heroDocument;
+    for (const reality of [1, 2, 3, 4, 5, 6] as const) {
+      for (const cellTier of INFLUENCE_TIERS) {
+        const hero = heroes[next++];
+        if (hero) {
+          heroDocument = {
+            ...heroDocument,
+            [reality]: { ...heroDocument[reality], [cellTier]: { recruit: hero } },
+          };
+        }
+      }
+    }
+    return { ...seated, heroDocument };
+  });
+  return { ...run, agents: agents as unknown as EndeavorRun["agents"] };
+}
 
 /** Writes a hero into one Agent's document cell (the shape a recruit leaves behind). */
 function withDocumentRecruit(
@@ -149,7 +176,7 @@ describe("the influence award", () => {
     expect(both.value && influenceLootTierOf(both.value)).toBe("L-2");
   });
 
-  it("refuses loudly when the target tier's deck is empty and nothing of that tier was collected", () => {
+  it("offers a reveal when the target tier's deck is empty but heroes can be rebuilt into it", () => {
     const run = baseRun();
     const empty: EndeavorRun = {
       ...run,
@@ -158,11 +185,34 @@ describe("the influence award", () => {
         influenceDeck: { byTier: { ...run.shared.influenceDeck.byTier, B: [] } },
       },
     };
-    const refused = awardForWin(empty, { reality: 1, dz: 1, agent: "A1" });
-    expect(refused.ok).toBe(false);
-    if (!refused.ok) expect(refused.problems[0]?.code).toBe("influence_deck_empty");
+    // No Tier-B hero has been recruited or started as, so the whole tier can be rebuilt: a reveal is offered.
+    const rebuilt = awardForWin(empty, { reality: 1, dz: 1, agent: "A1" });
+    if (!rebuilt.ok) throw new Error("expected a reveal award from a rebuildable deck");
+    expect(rebuilt.value?.options).toEqual(["reveal"]);
 
-    // With one Tier-B candidate collected, the Loot alternative alone is still legal (there is nothing to reveal).
+    // Once a Tier-B candidate has been collected, the Loot alternative joins it (the candidate can also be rebuilt
+    // into the deck and revealed again, so loot is no longer the only option).
+    const collected: EndeavorRun = { ...empty, shared: { ...empty.shared, candidates: [candidateOf("01001a")] } };
+    const both = awardForWin(collected, { reality: 1, dz: 1, agent: "A1" });
+    if (!both.ok) throw new Error("expected a reveal-or-loot award");
+    expect(both.value?.options).toEqual(["reveal", "loot"]);
+    expect(both.value && influenceLootTierOf(both.value)).toBe("L-2");
+  });
+
+  it("earns no award when nothing of the target tier can be rebuilt and no candidate exists", () => {
+    const run = withLockedTierHeroes(baseRun(), "B");
+    const empty: EndeavorRun = {
+      ...run,
+      shared: {
+        ...run.shared,
+        influenceDeck: { byTier: { ...run.shared.influenceDeck.byTier, B: [] } },
+      },
+    };
+    // Every Tier-B hero is already in a document: the box still marks, but there is no award and no refusal.
+    expect(awardForWin(empty, { reality: 1, dz: 1, agent: "A1" })).toEqual({ ok: true, value: null });
+
+    // The fallback chain's other arm is unchanged: a collected candidate of the tier still earns the Loot Drop alone
+    // when the tier cannot be rebuilt (here the pooled hero is one the documents already hold).
     const collected: EndeavorRun = { ...empty, shared: { ...empty.shared, candidates: [candidateOf("01001a")] } };
     const loot = awardForWin(collected, { reality: 1, dz: 1, agent: "A1" });
     if (!loot.ok) throw new Error("expected a loot award");
@@ -199,7 +249,13 @@ describe("the influence award", () => {
     };
     const before = run.shared.influenceDeck.byTier.B.length;
     const drawn = drawInfluence(
-      { rng: run.shared.rng, rolls: run.shared.rolls, influenceDeck: run.shared.influenceDeck },
+      {
+        rng: run.shared.rng,
+        rolls: run.shared.rolls,
+        influenceDeck: run.shared.influenceDeck,
+        candidates: run.shared.candidates,
+        resetExcludedHeroIds: resetExcludedHeroIdsOf(run),
+      },
       award,
     );
     if (!drawn.ok) throw new Error("expected a draw");
@@ -214,6 +270,123 @@ describe("the influence award", () => {
     expect(roll?.value).toBe(resolution.deckIndex);
     expect(roll?.result).toContain("Tier B");
     expect(targetTierOf(drawn.value.award)).toBe("B");
+  });
+
+  it("resets an empty tier deck at draw time: pooled tier candidates return, recruited heroes do not", () => {
+    // Nebula (22001a) already sits in Agent 1's R-01/Tier-B cell, so a Tier-B reset must leave her out.
+    const seated = withDocumentRecruit(baseRun(), "A1", 1, "B", "22001a");
+    const run: EndeavorRun = {
+      ...seated,
+      shared: {
+        ...seated.shared,
+        influenceDeck: { byTier: { ...seated.shared.influenceDeck.byTier, B: [] } },
+        candidates: [candidateOf("01001a"), candidateOf("19001a"), candidateOf("18001a", "A")],
+      },
+    };
+    const award: InfluenceAward = {
+      agent: "A1",
+      reality: 1,
+      tier: "C",
+      slot: 1,
+      options: ["reveal", "loot"],
+      resolution: null,
+    };
+    const drawn = drawInfluence(
+      {
+        rng: run.shared.rng,
+        rolls: run.shared.rolls,
+        influenceDeck: run.shared.influenceDeck,
+        candidates: run.shared.candidates,
+        resetExcludedHeroIds: resetExcludedHeroIdsOf(run),
+      },
+      award,
+    );
+    if (!drawn.ok) throw new Error("expected the reset draw");
+    const resolution = drawn.value.award.resolution;
+    if (resolution?.kind !== "reveal") throw new Error("expected a reveal");
+
+    // Every Tier-B hero except the recruited Nebula is rebuilt (24), shuffled with one logged draw per shuffle
+    // position, then the reveal itself is one more: the stream and the log advance together, 25 draws in all.
+    const resetRolls = drawn.value.state.rolls.filter((roll) => roll.purpose === "influence:reset:B");
+    expect(resetRolls).toHaveLength(24);
+    expect(resetRolls.every((roll) => roll.result === "Tier B influence deck reset: rebuilt 24 heroes")).toBe(true);
+    expect(drawn.value.state.rolls.at(-1)?.purpose).toBe("influence:reveal:B");
+    expect(drawn.value.state.rng.draws).toBe(25);
+
+    // The two pooled Tier-B candidates left the pool back into the deck; the Tier-A candidate is untouched.
+    expect(drawn.value.state.candidates).toEqual([
+      {
+        identityCardId: cardId("18001a"),
+        tier: "A",
+        revealedBy: "A1",
+        settlement: null,
+        source: { reality: 1, tier: "C", slot: 1 },
+      },
+    ]);
+    // What remains in the deck, plus the hero just revealed, is exactly the rebuilt tier: no Nebula, no duplicates,
+    // and every other Tier-B hero present once.
+    const deck = drawn.value.state.influenceDeck.byTier.B;
+    expect(deck).toHaveLength(23);
+    expect(deck).not.toContain(cardId("22001a"));
+    expect(deck).not.toContain(resolution.identityCardId);
+    expect([...deck, resolution.identityCardId].map(String).sort()).toEqual([
+      "01001a",
+      "01040a",
+      "05001a",
+      "13001a",
+      "19001a",
+      "21031a",
+      "23001a",
+      "28001a",
+      "31001a",
+      "32001a",
+      "32030a",
+      "40037a",
+      "44001a",
+      "50034a",
+      "52001a",
+      "54001a",
+      "58001a",
+      "59001a",
+      "60001a",
+      "60037a",
+      "61001a",
+      "62001a",
+      "63001a",
+      "64001a",
+    ]);
+  });
+
+  it("still refuses a draw handed an award no hero can be rebuilt for", () => {
+    const seated = withLockedTierHeroes(baseRun(), "B");
+    const run: EndeavorRun = {
+      ...seated,
+      shared: {
+        ...seated.shared,
+        influenceDeck: { byTier: { ...seated.shared.influenceDeck.byTier, B: [] } },
+        candidates: [],
+      },
+    };
+    const award: InfluenceAward = {
+      agent: "A1",
+      reality: 1,
+      tier: "C",
+      slot: 1,
+      options: ["reveal"],
+      resolution: null,
+    };
+    const drawn = drawInfluence(
+      {
+        rng: run.shared.rng,
+        rolls: run.shared.rolls,
+        influenceDeck: run.shared.influenceDeck,
+        candidates: run.shared.candidates,
+        resetExcludedHeroIds: resetExcludedHeroIdsOf(run),
+      },
+      award,
+    );
+    expect(drawn.ok).toBe(false);
+    if (!drawn.ok) expect(drawn.problems[0]?.code).toBe("influence_deck_empty");
   });
 });
 
@@ -340,6 +513,9 @@ describe("recruiting", () => {
       played.flatMap(([reality, tier]) => SLOT_DZS[tier].map((dz) => [reality, dz] as const)),
     );
     for (const [reality, tier] of played) run = withDocumentRecruit(run, "A1", reality, tier, "01001a");
+    // The recruit the completed Reality 04 Tier C earned sits in the Tier-B cell (the loop above marks the
+    // completed cells); with it written, Tier B is the next tier to play, not a recruit still owed for Tier C.
+    run = withDocumentRecruit(run, "A1", 4, "B", "01001a");
     expect(progressOf(run, "A1")).toEqual({ reality: 4, tier: "B", step: "play" });
 
     run = withWins(
