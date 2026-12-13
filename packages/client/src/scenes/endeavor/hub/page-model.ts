@@ -46,6 +46,7 @@ import {
   shopCostLabelOf,
   shopStateLabelOf,
   shopTierLabelOf,
+  tradeXpAmountOf,
   xpLabelOf,
 } from "../../../view/endeavor-hub-model.js";
 import { formatCount } from "../../../view/number-format.js";
@@ -333,12 +334,6 @@ function tradeCardNameOf(asset: OwnedAsset): string {
   return card ? cardDisplayName(card) : String(asset.cardId);
 }
 
-/** The typed XP amount as a number; empty or untyped text parses to NaN, which the package refuses as it would a press. */
-function xpAmountOf(text: string): number {
-  const trimmed = text.trim();
-  return trimmed === "" ? Number.NaN : Number(trimmed);
-}
-
 /** A giver's row in "Trade": their General Assets (never the deck's), and the XP amount they have typed. */
 function tradeAgentModelOf(
   run: EndeavorRun,
@@ -347,7 +342,7 @@ function tradeAgentModelOf(
 ): EndeavorTradeAgentModel {
   const to = otherAgentOf(agent.id);
   const amountValue = amounts[agent.id] ?? "";
-  const xpCheck = tradeXpCheck(run, agent.id, to, xpAmountOf(amountValue));
+  const xpCheck = tradeXpCheck(run, agent.id, to, tradeXpAmountOf(amountValue));
   return {
     agent: agent.id,
     title: currentAgentLabelOf(agent.id),
@@ -398,6 +393,19 @@ function swapModelOf(run: EndeavorRun): EndeavorSwapModel {
   };
 }
 
+/**
+ * What a receiver would hold learned after a swap, in words: the giver's learned Aspects with the receiver's Basic and
+ * starting Aspect filtered out — an incoming Aspect the receiver already holds as their starting Aspect moves nothing
+ * to them, so the question must present the effective result, never the intended incoming list.
+ */
+function resultingLearnedWordsOf(receiver: EndeavorAgent, giver: EndeavorAgent): string {
+  const kept = new Set(["basic", receiver.startingAspect]);
+  const learned = learnedAspectsOf(giver).filter((aspect) => !kept.has(aspect));
+  return learned.length === 0
+    ? t("endeavor.hub.tradeNoLearned")
+    : `${learned.map((aspect) => t(`aspect.${aspect as PoolAspect}`)).join(", ")} learned`;
+}
+
 /** The question a Trade press asks; null when nothing is being asked (or the run moved on under it). */
 function tradeConfirmOf(run: EndeavorRun, state: EndeavorHubState): EndeavorTradeConfirmModel | null {
   const pending = state.trading;
@@ -438,10 +446,8 @@ function tradeConfirmOf(run: EndeavorRun, state: EndeavorHubState): EndeavorTrad
     body: t("endeavor.hub.tradeSwapBody", {
       first: currentAgentLabelOf(first.id),
       second: currentAgentLabelOf(second.id),
-      firstAspects: currentAgentLabelOf(first.id),
-      firstLearned: learnedWordsOf(first),
-      secondAspects: currentAgentLabelOf(second.id),
-      secondLearned: learnedWordsOf(second),
+      firstLearned: resultingLearnedWordsOf(first, second),
+      secondLearned: resultingLearnedWordsOf(second, first),
     }),
     keepLabel,
     confirmLabel: t("endeavor.hub.swapConfirm"),

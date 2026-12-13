@@ -2,9 +2,11 @@ import { describe, expect, test } from "vitest";
 import { cardId } from "@mc/content";
 import {
   ASSET_POOL_ENTRIES,
+  deployedAgentOf,
   equipAsset,
   learnAspect,
   learnedAspectsOf,
+  playableHeroesOf,
   poolCopies,
   suitUp,
   swapAspects,
@@ -156,8 +158,17 @@ describe("trading an Asset", () => {
   });
 
   test("is a gift when nothing comes back, in either direction", () => {
-    const run = withAgent(funded(), "A2", { ...agentOf(funded(), "A2"), generalAssets: [MED_TEAM_ASSET] });
-    const next = tradedAsset(run, "A2", "A1", MED_TEAM_ASSET);
+    // A1 → A2: A1 holds the copy, A2 holds nothing (funded()'s A2 starts with no General Assets).
+    const forward = tradedAsset(funded(), "A1", "A2", MED_TEAM_ASSET);
+    expect(agentOf(forward).generalAssets).toEqual([]);
+    expect(agentOf(forward, "A2").generalAssets).toEqual([MED_TEAM_ASSET]);
+    expect(agentOf(forward).xp).toBe(1000);
+    expect(agentOf(forward, "A2").xp).toBe(200);
+
+    // A2 → A1: the mirror fixture, A2 holding the only copy and A1 holding none.
+    let backwards = withAgent(RUN, "A1", { ...agentOf(RUN, "A1"), xp: 1000, generalAssets: [] });
+    backwards = withAgent(backwards, "A2", { ...agentOf(backwards, "A2"), xp: 200, generalAssets: [MED_TEAM_ASSET] });
+    const next = tradedAsset(backwards, "A2", "A1", MED_TEAM_ASSET);
     expect(agentOf(next, "A2").generalAssets).toEqual([]);
     expect(agentOf(next).generalAssets).toEqual([MED_TEAM_ASSET]);
     expect(agentOf(next).xp).toBe(1000);
@@ -281,7 +292,7 @@ describe("swapping learned Aspects", () => {
     expect(event.kind).toBe("swap-aspects");
     expect(event.agent).toBe("shared");
     expect(event.result).toBe(
-      "Agent 1 and Agent 2 swapped their learned Aspects (Agent 1: Justice; Agent 2: Leadership).",
+      "Agent 1 and Agent 2 swapped their learned Aspects (Agent 1 ends with Leadership learned; Agent 2 ends with Justice learned).",
     );
     expect(event.detail).toEqual({ learned: { A1: ["justice"], A2: ["leadership"] } });
   });
@@ -293,7 +304,7 @@ describe("swapping learned Aspects", () => {
     expect(agentOf(next).unlockedAspects).toEqual(["basic", "aggression"]);
     expect(agentOf(next, "A2").unlockedAspects).toEqual(["basic", "protection", "justice"]);
     expect(next.history[next.history.length - 1]?.result).toBe(
-      "Agent 1 and Agent 2 swapped their learned Aspects (Agent 1: Justice; Agent 2: none).",
+      "Agent 1 and Agent 2 swapped their learned Aspects (Agent 1 ends with no learned Aspects; Agent 2 ends with Justice learned).",
     );
   });
 
@@ -343,6 +354,42 @@ describe("swapping learned Aspects", () => {
     expect(agentOf(ready).unlockedAspects).toEqual(["basic", "aggression", "justice"]);
     expect(agentOf(ready, "A2").unlockedAspects).toContain("leadership");
     expect(ready.history).toEqual(equipped.run.history);
+  });
+
+  test("refuses when a recruited hero's deck would strand, even though the stored hero's would not", () => {
+    // Beast is a Leadership X-MEN ally. Cyclops (A2's stored identity here) may include X-MEN allies of any Aspect, so
+    // his deck stays legal after losing Leadership; Hulk — the hero A2's document holds — has no such allowance, and
+    // the same deck strands under him at the next launch. The swap must therefore refuse.
+    const beast: OwnedAsset = { cardId: cardId("33011"), cardTier: "B", source: "pool" };
+    let run = withAgent(RUN, "A2", { ...agentOf(RUN, "A2"), xp: 5000, generalAssets: [beast, MED_TEAM_ASSET] });
+    run = withAgent(run, "A2", deployedAgentOf(agentOf(run, "A2"), cardId("33001a")));
+    run = withUnlocked(run, "A1", ["basic", "aggression", "justice"]);
+    expect(playableHeroesOf(run, "A2", 1)).toEqual([cardId("10001a")]);
+
+    const learnedRun = learnAspect(run, "A2", "leadership", NOW);
+    if (!learnedRun.ok) throw new Error(learnedRun.problems.map((problem) => problem.message).join("; "));
+    const withBeast = equipAsset(learnedRun.run, "A2", beast, NOW);
+    if (!withBeast.ok) throw new Error(withBeast.problems.map((problem) => problem.message).join("; "));
+    const equipped = equipAsset(withBeast.run, "A2", MED_TEAM_ASSET, NOW);
+    if (!equipped.ok) throw new Error(equipped.problems.map((problem) => problem.message).join("; "));
+    const ready = equipped.run;
+
+    // The premise, hero by hero under the post-swap unlocks (A2 would hold Justice from A1): Cyclops passes, Hulk fails.
+    const postSwapA2 = { ...agentOf(ready, "A2"), unlockedAspects: ["basic", "protection", "justice"] };
+    expect(validateRunDeck(deployedAgentOf(postSwapA2, cardId("33001a"))).ok).toBe(true);
+    expect(validateRunDeck(deployedAgentOf(postSwapA2, cardId("10001a"))).ok).toBe(false);
+
+    const check = swapAspectsCheck(ready);
+    expect(check.ok).toBe(false);
+    if (!check.ok) {
+      expect(check.problems).toHaveLength(1);
+      expect(check.problems[0]?.code).toBe("deck_illegal");
+      expect(check.problems[0]?.message).toContain("Agent 2:");
+      expect(check.problems[0]?.message).toContain("Beast");
+      expect(check.problems[0]?.message).toContain("not Basic, not an unlocked Aspect");
+    }
+    expect(swapAspects(ready, NOW).ok).toBe(false);
+    expect(agentOf(ready, "A2").unlockedAspects).toContain("leadership");
   });
 
   test("refuses while an Encounter is in progress", () => {

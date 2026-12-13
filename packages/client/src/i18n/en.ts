@@ -3441,7 +3441,8 @@ export const en = {
     "{card} moves from {from}'s General Assets to {to}'s General Assets. Nothing is paid for it.",
   "endeavor.hub.tradeXpBody": "{from} trades {amount} XP to {to}.",
   "endeavor.hub.tradeSwapBody":
-    "{first} and {second} swap their learned Aspects ({firstAspects}: {firstLearned}; {secondAspects}: {secondLearned}). Basic and each Agent's starting Aspect stay put.",
+    "{first} and {second} swap their learned Aspects: {first} ends with {firstLearned}; {second} ends with {secondLearned}. Basic and each Agent's starting Aspect stay put.",
+  "endeavor.hub.tradeNoLearned": "no learned Aspects",
   "endeavor.hub.tradeKeep": "Keep",
   "endeavor.hub.tradeConfirm": "Trade it",
   "endeavor.hub.swapConfirm": "Swap them",

@@ -485,10 +485,17 @@ describe("the Helicarrier's Trade", () => {
 
     expect(typed("300")).toMatchObject({ amountValue: "300", balance: "XP 1,000" });
     expect(typed("300").trade).toEqual({ label: "Trade XP to Agent 2", disabled: null });
+    // Comma-grouped balances, as printed, read as the numbers they name; surrounding spaces are trimmed.
+    expect(typed("1,000").trade.disabled).toBeNull();
+    expect(typed(" 300 ").trade.disabled).toBeNull();
     expect(typed("1001").trade.disabled).toBe("Agent 1 has 1000 XP; it cannot trade 1001 XP.");
     expect(typed("").trade.disabled).toBe("The XP amount must be a whole, positive number.");
     expect(typed("0").trade.disabled).toBe("The XP amount must be a whole, positive number.");
     expect(typed("-50").trade.disabled).toBe("The XP amount must be a whole, positive number.");
+    // Loose number spellings `Number()` would accept are not amounts: exponents, hex, decimals, broken grouping.
+    for (const text of ["1e3", "0x10", "100.0", "1,00", "+300"]) {
+      expect(typed(text).trade.disabled).toBe("The XP amount must be a whole, positive number.");
+    }
   });
 
   it("names each Agent's learned Aspects and offers the swap whole", () => {
@@ -550,11 +557,28 @@ describe("the Helicarrier's Trade", () => {
     expect(modelOf(state(learnedRun(), { trading: { kind: "swap" } })).trade!.confirm).toEqual({
       heading: "Trade",
       body:
-        "Agent 1 and Agent 2 swap their learned Aspects (Agent 1: Justice; Agent 2: Leadership). " +
-        "Basic and each Agent's starting Aspect stay put.",
+        "Agent 1 and Agent 2 swap their learned Aspects: Agent 1 ends with Leadership learned; " +
+        "Agent 2 ends with Justice learned. Basic and each Agent's starting Aspect stay put.",
       keepLabel: "Keep",
       confirmLabel: "Swap them",
     });
+  });
+
+  it("presents the effective swap result when an incoming Aspect is already the receiver's starting Aspect", () => {
+    // A2's learned list holds Aggression — A1's starting Aspect — so A1 gains nothing from that side, while A2
+    // receives A1's Justice. The question must say what each Agent ends with, not what each intended to send.
+    const run: EndeavorRun = {
+      ...RUN,
+      agents: [
+        { ...RUN.agents[0], unlockedAspects: ["basic", RUN.agents[0].startingAspect, "justice"] },
+        { ...RUN.agents[1], unlockedAspects: ["basic", RUN.agents[1].startingAspect, RUN.agents[0].startingAspect] },
+      ],
+    } as EndeavorRun;
+    const confirm = modelOf(state(run, { trading: { kind: "swap" } })).trade!.confirm;
+    expect(confirm?.body).toBe(
+      "Agent 1 and Agent 2 swap their learned Aspects: Agent 1 ends with no learned Aspects; " +
+        "Agent 2 ends with Justice learned. Basic and each Agent's starting Aspect stay put.",
+    );
   });
 
   it("stops asking when the run has moved on under the question", () => {

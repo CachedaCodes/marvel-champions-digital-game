@@ -516,6 +516,32 @@ describe("the Helicarrier screen", () => {
     expect(model().trade?.confirm).toBeNull();
   });
 
+  it("reads a comma-grouped XP amount and refuses loose number spellings", async () => {
+    h.loaded = deepFreeze(aRunTrading(1000));
+    const { model, press } = open();
+    await flush();
+
+    // "1e3" is a number to `Number()`, but not an amount as balances are printed: refused before asking.
+    press({ type: "trade-xp-amount", agent: "A1", value: "1e3" });
+    press({ type: "trade-xp", agent: "A1" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().error).toContain("whole, positive number");
+    expect(model().trade?.confirm).toBeNull();
+
+    // The grouped spelling of the same balance trades whole.
+    press({ type: "trade-xp-amount", agent: "A1", value: "1,000" });
+    press({ type: "trade-xp", agent: "A1" });
+    await flush();
+    expect(model().trade?.confirm?.body).toBe("Agent 1 trades 1,000 XP to Agent 2.");
+    press({ type: "confirm-trade" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.agents[0].xp).toBe(0);
+    expect(saved.agents[1].xp).toBe(1000);
+  });
+
   it("swaps the learned Aspects on a confirmed press: one event, one write", async () => {
     const base = aRunTrading();
     const run: EndeavorRun = {

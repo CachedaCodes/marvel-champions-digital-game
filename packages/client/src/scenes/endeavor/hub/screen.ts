@@ -31,6 +31,7 @@ import {
 import { endeavorService } from "../../../endeavor/endeavor-service.js";
 import { t } from "../../../i18n/translate.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
+import { tradeXpAmountOf } from "../../../view/endeavor-hub-model.js";
 import "../../../views/endeavor/mc-endeavor-hub-page/mc-endeavor-hub-page.js";
 import { ENDEAVOR_HUB_EVENT } from "../../../views/endeavor/mc-endeavor-hub-page/mc-endeavor-hub-page.types.js";
 import type { EndeavorHubEvent } from "../../../views/endeavor/mc-endeavor-hub-page/mc-endeavor-hub-page.types.js";
@@ -261,11 +262,8 @@ export function startEndeavorHubScreen(
 
   const otherAgentOf = (agent: AgentId): AgentId => (agent === "A1" ? "A2" : "A1");
 
-  /** The typed XP amount as a number; empty text parses to NaN, which the package refuses as it would a press. */
-  const xpAmountDraft = (agent: AgentId): number => {
-    const text = (state.tradeXpAmounts[agent] ?? "").trim();
-    return text === "" ? Number.NaN : Number(text);
-  };
+  /** The typed XP amount as a number, read by the one strict parser both seams share; the package re-validates it. */
+  const xpAmountDraft = (agent: AgentId): number => tradeXpAmountOf(state.tradeXpAmounts[agent] ?? "");
 
   /** Opens the question for one General Asset's move, or says why it cannot move. */
   const askTradeAsset = (

@@ -26,7 +26,8 @@ import type {
 } from "../run/types.js";
 import { indexOfOwnedAsset, validateRunDeck } from "./deck.js";
 import { withEvent } from "./events.js";
-import { engineDeckProblems, seatOf } from "./launch.js";
+import { REALITY_NUMBERS, playableHeroesOf } from "./influence.js";
+import { deployedAgentOf, engineDeckProblems, seatOf } from "./launch.js";
 import type { EndeavorProblem, TradeProblemCode } from "./problems.js";
 
 const ASPECT_LABEL: Readonly<Record<PoolAspect, string>> = {
@@ -250,8 +251,11 @@ function withLearned(agent: EndeavorAgent, learned: readonly string[]): Endeavor
   return { ...agent, unlockedAspects: [...base, ...incoming] };
 }
 
+/** An effective learned list in words: "Justice learned", or "no learned Aspects" when the swap leaves none. */
 const aspectWords = (learned: readonly string[]): string =>
-  learned.length === 0 ? "none" : learned.map((aspect) => ASPECT_LABEL[aspect as PoolAspect] ?? aspect).join(", ");
+  learned.length === 0
+    ? "no learned Aspects"
+    : `${learned.map((aspect) => ASPECT_LABEL[aspect as PoolAspect] ?? aspect).join(", ")} learned`;
 
 export type SwapCheck = TradeCheck<{
   readonly learned: Readonly<Record<AgentId, readonly string[]>>;
@@ -260,9 +264,10 @@ export type SwapCheck = TradeCheck<{
 
 /**
  * Whether the learned Aspects may swap, judged before confirming: no Encounter in progress, something to exchange
- * (the learned sets differ), and both Agents' current decks still legal with the other's learned Aspects — the run
- * deck check first, then the engine's seat validator as the second opinion, exactly as a launch judges a seat, for
- * **both** Agents.
+ * (the learned sets differ), and for **both** Agents every hero in their H.E.R.O. document still deploys a legal deck
+ * with the other's learned Aspects — the run deck check first, then the engine's seat validator as the second opinion,
+ * exactly as a launch judges a seat. A launch may seat any recruited hero (ticket 14), so judging only the stored
+ * identity could strand a deck at the next launch under a different hero.
  */
 export function swapAspectsCheck(run: EndeavorRun, pool: CardPool = PLAYABLE_CARDS): SwapCheck {
   if (run.activeAttempt !== null) return attemptRefusal();
@@ -290,20 +295,28 @@ export function swapAspectsCheck(run: EndeavorRun, pool: CardPool = PLAYABLE_CAR
     withLearned(second, learnedFirst),
   ];
   const problems: EndeavorProblem<TradeProblemCode>[] = [];
+  // The documents do not move in a swap, so the hypotheticals themselves answer who could be deployed.
+  const hypotheticalRun: EndeavorRun = { ...run, agents: hypotheticals };
   for (const agent of hypotheticals) {
     const label = agentLabel(agent);
-    const atRunLevel = validateRunDeck(agent, pool);
-    if (!atRunLevel.ok) {
-      problems.push(
-        ...atRunLevel.problems.map((problem) => ({
-          code: "deck_illegal" as const,
-          message: `${label}: ${problem.message}`,
-        })),
-      );
-      continue;
-    }
-    for (const message of engineDeckProblems(agent, seatOf(agent, pool), pool)) {
-      problems.push({ code: "deck_illegal", message: `${label}: ${message}` });
+    const heroIds = [
+      agent.identityCardId,
+      ...REALITY_NUMBERS.flatMap((reality) => playableHeroesOf(hypotheticalRun, agent.id, reality)),
+    ].filter((heroId, at, all) => all.findIndex((candidate) => String(candidate) === String(heroId)) === at);
+    const said = new Set<string>();
+    for (const heroId of heroIds) {
+      const deployed = deployedAgentOf(agent, heroId, pool);
+      const atRunLevel = validateRunDeck(deployed, pool);
+      const messages = atRunLevel.ok
+        ? engineDeckProblems(deployed, seatOf(deployed, pool), pool)
+        : atRunLevel.problems.map((problem) => problem.message);
+      for (const message of messages) {
+        const full = `${label}: ${message}`;
+        if (!said.has(full)) {
+          said.add(full);
+          problems.push({ code: "deck_illegal", message: full });
+        }
+      }
     }
   }
   if (problems.length > 0) return { ok: false, problems };
@@ -326,13 +339,16 @@ export function swapAspects(run: EndeavorRun, at: string, pool: CardPool = PLAYA
   const { learned, agents } = checked.detail;
   const [first, second] = run.agents;
   const detail: SwapAspectsDetail = { learned };
+  // The line reports the effective result: an incoming Aspect the receiver already holds as their starting Aspect is
+  // filtered out by `withLearned`, so the log must not claim it moved.
   const history = withEvent(run.history, {
     at,
     kind: "swap-aspects",
     agent: "shared",
     result:
       `${agentLabel(first)} and ${agentLabel(second)} swapped their learned Aspects ` +
-      `(${agentLabel(first)}: ${aspectWords(learned.A1)}; ${agentLabel(second)}: ${aspectWords(learned.A2)}).`,
+      `(${agentLabel(first)} ends with ${aspectWords(learnedAspectsOf(agents[0]))}; ` +
+      `${agentLabel(second)} ends with ${aspectWords(learnedAspectsOf(agents[1]))}).`,
     detail,
   });
   return { ok: true, run: { ...run, agents, history } };
