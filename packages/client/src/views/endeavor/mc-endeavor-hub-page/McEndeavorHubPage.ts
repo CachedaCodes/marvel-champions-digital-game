@@ -421,65 +421,65 @@ export class McEndeavorHubPage extends LitElement {
               <div class="learn-facts">
                 <p class="learn-agent-title">${agent.title}</p>
                 <p class="learn-agent-xp">${agent.xp}</p>
-                <p class="trade-assets-heading">${trade.assetsHeading}</p>
-                ${
-                  agent.assets.length > 0
-                    ? html`<div class="trade-assets">
-                        ${repeat(
-                          agent.assets,
-                          (asset, index) =>
-                            `${index}:${String(asset.asset.cardId)}:${asset.asset.cardTier ?? ""}:${asset.asset.source}`,
-                          (asset, index) =>
-                            html`<div class="trade-asset-row">
-                              <p class="trade-asset-words">
-                                <span class="trade-asset-label">${asset.label}</span>
-                                ${asset.meta ? html`<span class="trade-asset-meta">${asset.meta}</span>` : nothing}
-                              </p>
-                              <mc-button
-                                kind="secondary"
-                                data-stop=${`trade-asset:${agent.agent}:${index}`}
-                                .label=${asset.trade.label}
-                                .disabled=${asset.trade.disabled !== null}
-                                .reason=${asset.trade.disabled ?? ""}
-                                .wrap=${true}
-                                @mc-press=${() =>
-                                  this.#say({
-                                    type: "trade-asset",
-                                    from: agent.agent,
-                                    to: agent.agent === "A1" ? "A2" : "A1",
-                                    asset: asset.asset,
-                                  })}
-                              ></mc-button>
-                            </div>`,
-                        )}
-                      </div>`
-                    : html`<p class="trade-empty">${agent.noAssetsLabel}</p>`
-                }
-                <div class="trade-xp">
-                  <div class="trade-xp-field">
-                    <p class="trade-xp-label">${agent.xpTrade.amountLabel}</p>
-                    <p class="trade-balance">${agent.xpTrade.balance}</p>
-                    <mc-text-field
-                      data-stop=${`trade-xp-amount:${agent.agent}`}
-                      .value=${agent.xpTrade.amountValue}
-                      .placeholder=${agent.xpTrade.amountName}
-                      @mc-input=${(event: CustomEvent<McInputDetail>) =>
-                        this.#say({ type: "trade-xp-amount", agent: agent.agent, value: event.detail.value })}
-                    ></mc-text-field>
-                  </div>
-                  <mc-button
-                    class="trade-xp-button"
-                    kind="secondary"
-                    data-stop=${`trade-xp:${agent.agent}`}
-                    .label=${agent.xpTrade.trade.label}
-                    .disabled=${agent.xpTrade.trade.disabled !== null}
-                    .reason=${agent.xpTrade.trade.disabled ?? ""}
-                    .wrap=${true}
-                    @mc-press=${() => this.#say({ type: "trade-xp", agent: agent.agent })}
-                  ></mc-button>
-                </div>
               </div>
-             `,
+              <p class="trade-assets-heading">${trade.assetsHeading}</p>
+              ${
+                agent.assets.length > 0
+                  ? html`<div class="trade-assets">
+                      ${repeat(
+                        agent.assets,
+                        (asset, index) =>
+                          `${index}:${String(asset.asset.cardId)}:${asset.asset.cardTier ?? ""}:${asset.asset.source}`,
+                        (asset, index) =>
+                          html`<div class="trade-asset-row">
+                            <p class="trade-asset-words">
+                              <span class="trade-asset-label">${asset.label}</span>
+                              ${asset.meta ? html`<span class="trade-asset-meta">${asset.meta}</span>` : nothing}
+                            </p>
+                            <mc-button
+                              kind="secondary"
+                              data-stop=${`trade-asset:${agent.agent}:${index}`}
+                              .label=${asset.trade.label}
+                              .disabled=${asset.trade.disabled !== null}
+                              .reason=${asset.trade.disabled ?? ""}
+                              .wrap=${true}
+                              @mc-press=${() =>
+                                this.#say({
+                                  type: "trade-asset",
+                                  from: agent.agent,
+                                  to: agent.agent === "A1" ? "A2" : "A1",
+                                  asset: asset.asset,
+                                })}
+                            ></mc-button>
+                          </div>`,
+                      )}
+                    </div>`
+                  : html`<p class="trade-empty">${agent.noAssetsLabel}</p>`
+              }
+              <div class="trade-xp">
+                <div class="trade-xp-field">
+                  <p class="trade-xp-label">${agent.xpTrade.amountLabel}</p>
+                  <p class="trade-balance">${agent.xpTrade.balance}</p>
+                  <mc-text-field
+                    data-stop=${`trade-xp-amount:${agent.agent}`}
+                    .value=${agent.xpTrade.amountValue}
+                    .placeholder=${agent.xpTrade.amountName}
+                    @mc-input=${(event: CustomEvent<McInputDetail>) =>
+                      this.#say({ type: "trade-xp-amount", agent: agent.agent, value: event.detail.value })}
+                  ></mc-text-field>
+                </div>
+                <mc-button
+                  class="trade-xp-button"
+                  kind="secondary"
+                  data-stop=${`trade-xp:${agent.agent}`}
+                  .label=${agent.xpTrade.trade.label}
+                  .disabled=${agent.xpTrade.trade.disabled !== null}
+                  .reason=${agent.xpTrade.trade.disabled ?? ""}
+                  .wrap=${true}
+                  @mc-press=${() => this.#say({ type: "trade-xp", agent: agent.agent })}
+                ></mc-button>
+              </div>
+            </div> `,
         )}
       </div>
       <div class="trade-swap">
