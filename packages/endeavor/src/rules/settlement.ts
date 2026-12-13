@@ -55,7 +55,7 @@ import { ASPECT_OF_ROLL } from "./shop.js";
 import { deckOf } from "./deck.js";
 import { lootTierOfMinionHealth, minionHealthOf, SIDE_SCHEME_XP } from "./minions.js";
 import { settledTechOf, techOfferFor } from "./tech.js";
-import { awardForWin, drawInfluence, influenceLootTierOf, targetTierOf } from "./influence.js";
+import { awardForWin, drawInfluence, influenceLootTierOf, resetExcludedHeroIdsOf, targetTierOf } from "./influence.js";
 
 /** The result the finished game carries. */
 export interface EncounterOutcome {
@@ -451,16 +451,40 @@ export function settleEncounter(
   }
 
   const awards: InfluenceAward[] = [];
+  // The draft's Candidate Pool as its draws leave it: a reset draw takes the target tier's pooled candidates back
+  // into the rebuilt deck here, at draw time, so the commit only adds this draft's own reveals to what remains.
+  let candidates = run.shared.candidates;
   for (const award of influence) {
     if (award.resolution !== null || award.options.length !== 1 || award.options[0] !== "reveal") {
       awards.push(award);
       continue;
     }
-    const revealed = drawInfluence({ rng: state.rng, rolls: state.rolls, influenceDeck }, award, pool);
-    if (!revealed.ok) return { kind: "refused", problems: revealed.problems };
+    const alreadyRevealed = awards.flatMap((answered) =>
+      answered.resolution?.kind === "reveal" ? [answered.resolution.identityCardId] : [],
+    );
+    const revealed = drawInfluence(
+      {
+        rng: state.rng,
+        rolls: state.rolls,
+        influenceDeck,
+        candidates,
+        resetExcludedHeroIds: resetExcludedHeroIdsOf(run, alreadyRevealed),
+      },
+      award,
+      pool,
+    );
+    if (!revealed.ok) {
+      // A tier emptied by the first Agent's reveal with nothing left to rebuild (and no candidate of the tier in
+      // the pool, or the reset above would have dealt one) earns this Agent no award — the box still marks on the
+      // commit's settle event — rather than refusing a settlement the Agents have won.
+      if (revealed.problems[0]?.code !== "influence_deck_empty")
+        return { kind: "refused", problems: revealed.problems };
+      continue;
+    }
     awards.push(revealed.value.award);
     state = { ...state, rng: revealed.value.state.rng, rolls: revealed.value.state.rolls };
     influenceDeck = revealed.value.state.influenceDeck;
+    candidates = revealed.value.state.candidates ?? candidates;
   }
 
   const to = state.rolls.length;
@@ -482,7 +506,7 @@ export function settleEncounter(
     kind: "draft",
     run: {
       ...run,
-      shared: { ...run.shared, rng: state.rng, rolls: state.rolls, influenceDeck },
+      shared: { ...run.shared, rng: state.rng, rolls: state.rolls, influenceDeck, candidates },
       pendingSettlement: draft,
     },
     draft,
@@ -496,9 +520,10 @@ function withInfluenceAward(draft: EndeavorSettlement, index: number, award: Inf
 }
 
 /**
- * Answers one Agent's influence choice on the draft. `reveal` draws the next-tier hero now (one weighted draw, logged);
- * `loot` appends the tier's Loot Drop to the draft, rolled exactly like the DZ's own. No event is appended: the choice
- * rides the `settle` event, so undo can still reverse it until the draft is committed.
+ * Answers one Agent's influence choice on the draft. `reveal` draws the next-tier hero now (one weighted draw, logged),
+ * resetting the tier's deck first if it has emptied since the draft was made; `loot` appends the tier's Loot Drop to
+ * the draft, rolled exactly like the DZ's own. No event is appended: the choice rides the `settle` event, so undo can
+ * still reverse it until the draft is committed.
  */
 export function chooseInfluence(run: EndeavorRun, agent: AgentId, choice: InfluenceChoice): DropOutcome {
   const draft = run.pendingSettlement;
@@ -519,8 +544,17 @@ export function chooseInfluence(run: EndeavorRun, agent: AgentId, choice: Influe
   }
 
   if (choice === "reveal") {
+    const alreadyRevealed = draft.influence.flatMap((answered) =>
+      answered.resolution?.kind === "reveal" ? [answered.resolution.identityCardId] : [],
+    );
     const revealed = drawInfluence(
-      { rng: run.shared.rng, rolls: run.shared.rolls, influenceDeck: run.shared.influenceDeck },
+      {
+        rng: run.shared.rng,
+        rolls: run.shared.rolls,
+        influenceDeck: run.shared.influenceDeck,
+        candidates: run.shared.candidates,
+        resetExcludedHeroIds: resetExcludedHeroIdsOf(run, alreadyRevealed),
+      },
       award,
     );
     if (!revealed.ok) return { ok: false, problems: revealed.problems };
@@ -533,6 +567,7 @@ export function chooseInfluence(run: EndeavorRun, agent: AgentId, choice: Influe
           rng: revealed.value.state.rng,
           rolls: revealed.value.state.rolls,
           influenceDeck: revealed.value.state.influenceDeck,
+          candidates: revealed.value.state.candidates ?? run.shared.candidates,
         },
         pendingSettlement: withInfluenceAward(draft, index, revealed.value.award),
       },
@@ -828,7 +863,8 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
         ...run.shared,
         assetPool,
         shawarma: Math.max(0, run.shared.shawarma - awardedShawarma),
-        // The revealed heroes join the shared Candidate Pool; each reveal already left its tier's deck at draw time.
+        // The revealed heroes join the shared Candidate Pool; each reveal already left its tier's deck at draw
+        // time, and a reset's pooled candidates already left this pool at that draw, so nothing leaves twice.
         candidates: candidatePool,
       },
       history,

@@ -12,6 +12,7 @@
  */
 import { PLAYABLE_CARDS, type CardId } from "@mc/content";
 import type { CardPool } from "@mc/engine";
+import { heroDecksByTier } from "../data/heroTiers.js";
 import {
   IMPLEMENTED_REALITIES,
   INFLUENCE_LOOT_TIER,
@@ -183,9 +184,60 @@ const refuse = <T>(code: InfluenceProblemCode, message: string): InfluenceOutcom
 });
 
 /**
+ * The heroes an **Influence Deck Reset** must never bring back, as card ids: every hero written in either Agent's
+ * H.E.R.O. document (a recruit, which **Hero Lock** binds to its Reality; a starting hero sits in R-01/Tier C) and
+ * each Agent's starting identity, plus — for a draw inside a settlement draft — any hero that draft has already
+ * revealed and not yet committed to the **Candidate Pool**, whom a reset for the second Agent must not deal again.
+ */
+export function resetExcludedHeroIdsOf(
+  run: EndeavorRun,
+  alreadyRevealedHeroIds: readonly CardId[] = [],
+): readonly CardId[] {
+  const excluded = new Map<string, CardId>();
+  const exclude = (identityCardId: CardId): void => {
+    excluded.set(String(identityCardId), identityCardId);
+  };
+  for (const agent of run.agents) {
+    exclude(agent.identityCardId);
+    for (const reality of REALITY_NUMBERS) {
+      for (const tier of INFLUENCE_TIERS) {
+        const recruit = agent.heroDocument[reality][tier].recruit;
+        if (recruit !== null) exclude(recruit);
+      }
+    }
+  }
+  for (const identityCardId of alreadyRevealedHeroIds) exclude(identityCardId);
+  return [...excluded.values()];
+}
+
+/** Every hero of `tier` a reset could rebuild, given the heroes it must leave out. */
+function rebuildableFromExcluded(tier: InfluenceTier, excludedHeroIds: readonly CardId[]): readonly CardId[] {
+  const excluded = new Set(excludedHeroIds.map((identityCardId) => String(identityCardId)));
+  return heroDecksByTier()[tier].filter((hero) => !excluded.has(String(hero)));
+}
+
+/**
+ * The heroes one tier's **Influence Deck Reset** would rebuild from this run: every hero of the tier neither
+ * recruited in either document nor a starting hero. Unrecruited **Candidates** of the tier are among them (they
+ * leave the pool back into the deck when the reset draws); `alreadyRevealedHeroIds` is a settlement draft's own
+ * reveals, which the reset must not deal a second time.
+ */
+export function rebuildableHeroesOf(
+  run: EndeavorRun,
+  tier: InfluenceTier,
+  alreadyRevealedHeroIds: readonly CardId[] = [],
+): readonly CardId[] {
+  return rebuildableFromExcluded(tier, resetExcludedHeroIdsOf(run, alreadyRevealedHeroIds));
+}
+
+/**
  * The award one win earns an Agent: the checkbox it filled, the tier it reveals from, and the choices the rulebook
- * allows. A reveal is forced while the target tier's deck still holds a hero and no target-tier candidate exists yet;
- * the Loot Drop alternative needs at least one collected hero influence card of that tier (a candidate in the pool).
+ * allows. A reveal is offered while the target tier's deck still holds a hero **or** its heroes can be rebuilt by an
+ * **Influence Deck Reset** (the reset itself happens later, at draw time inside the settlement draft, so this stays
+ * a pure derivation); a reveal is forced while no target-tier candidate exists yet. The Loot Drop alternative needs
+ * at least one collected hero influence card of that tier (a candidate in the pool). When neither a reveal nor a
+ * Loot Drop is possible the win earns no award at all — the box still marks, and the settlement is never refused
+ * for want of a reveal.
  */
 export function awardForWin(
   run: EndeavorRun,
@@ -203,16 +255,12 @@ export function awardForWin(
   if (!isImplementedTier(target.reality, target.tier)) return { ok: true, value: null };
   const deck = run.shared.influenceDeck.byTier[target.tier];
   const hasCandidate = run.shared.candidates.some((candidate) => candidate.tier === target.tier);
+  const canReveal = deck.length > 0 || rebuildableHeroesOf(run, target.tier).length > 0;
   let options: readonly InfluenceChoice[];
-  if (deck.length > 0 && hasCandidate) options = ["reveal", "loot"];
-  else if (deck.length > 0) options = ["reveal"];
+  if (canReveal && hasCandidate) options = ["reveal", "loot"];
+  else if (canReveal) options = ["reveal"];
   else if (hasCandidate) options = ["loot"];
-  else {
-    return refuse(
-      "influence_deck_empty",
-      `Tier ${target.tier}'s influence deck is empty and no Tier ${target.tier} hero has been collected: the deck reset is not part of this slice.`,
-    );
-  }
+  else return { ok: true, value: null };
   return {
     ok: true,
     value: {
@@ -226,11 +274,18 @@ export function awardForWin(
   };
 }
 
-/** The mutable shared state one reveal draws from (the settlement builds its draft around these). */
+/**
+ * The mutable shared state one reveal draws from (the settlement builds its draft around these). A settlement also
+ * hands over its **Candidate Pool** and the heroes a reset must leave out (`resetExcludedHeroIdsOf` of the run,
+ * plus the draft's own reveals): a non-empty deck needs neither, but an **Influence Deck Reset** at draw time does,
+ * to rebuild the tier and take its pooled candidates back out of the pool.
+ */
 export interface InfluenceDrawState {
   readonly rng: RngState;
   readonly rolls: readonly Roll[];
   readonly influenceDeck: InfluenceDeck;
+  readonly candidates?: readonly Candidate[];
+  readonly resetExcludedHeroIds?: readonly CardId[];
 }
 
 export interface InfluenceDraw {
@@ -239,8 +294,19 @@ export interface InfluenceDraw {
 }
 
 /**
- * Draws a forced reveal: one weighted draw over the target tier's deck, logged as `influence:reveal:<tier>`, and removes
- * the hero from the deck at once so the second Agent's draw cannot pick it. Nothing else advances the stream.
+ * Draws a reveal: one weighted draw over the target tier's deck, logged as `influence:reveal:<tier>`, and removes
+ * the hero from the deck at once so the second Agent's draw cannot pick it.
+ *
+ * When the tier's deck is empty at draw time — including emptied mid-settlement by the first Agent's reveal — the
+ * tier is first rebuilt by an **Influence Deck Reset**: every hero of the tier neither recruited nor a starting
+ * hero (and none the caller excluded: a draft's own reveals) is shuffled back in, pooled candidates of the tier
+ * among them, and those candidates leave the pool with the returned state, so the commit adds this draft's reveals
+ * to a pool they have already left — exactly once, and `returnUnchosen` can never return them a second time. The
+ * shuffle draws from the run's own stream through `drawPosition` and logs one roll per draw as
+ * `influence:reset:<tier>` naming the rebuilt size, so stream and log stay in step even for a one-hero rebuild
+ * (the trivial last shuffle position still draws, as `rolls.ts` requires of every draw). Other tiers' decks and
+ * candidates are untouched. A deck that is empty with nothing rebuildable still refuses here; the settlement
+ * turns that into no award for the Agent rather than a refused settlement.
  */
 export function drawInfluence(
   state: InfluenceDrawState,
@@ -251,13 +317,37 @@ export function drawInfluence(
   if (target === null) {
     return refuse("influence_deck_empty", `Reality ${award.reality} has no next cell.`);
   }
-  const deck = state.influenceDeck.byTier[target.tier];
+  let deck: readonly CardId[] = state.influenceDeck.byTier[target.tier];
+  let rng = state.rng;
+  let rolls = state.rolls;
+  let candidates = state.candidates;
   if (deck.length === 0) {
-    return refuse("influence_deck_empty", `Tier ${target.tier}'s influence deck is empty.`);
+    const rebuilt = rebuildableFromExcluded(target.tier, state.resetExcludedHeroIds ?? []);
+    if (rebuilt.length === 0) {
+      return refuse(
+        "influence_deck_empty",
+        `Tier ${target.tier}'s influence deck is empty and no Tier ${target.tier} hero can be rebuilt into it.`,
+      );
+    }
+    const shuffled = [...rebuilt];
+    for (let index = shuffled.length - 1; index >= 0; index -= 1) {
+      const [swapWith, nextRng] = drawPosition(rng, index + 1);
+      rng = nextRng;
+      rolls = withRoll(rolls, {
+        purpose: `influence:reset:${target.tier}`,
+        value: swapWith,
+        result: `Tier ${target.tier} influence deck reset: rebuilt ${shuffled.length} hero${shuffled.length === 1 ? "" : "es"}`,
+      });
+      const held = shuffled[index]!;
+      shuffled[index] = shuffled[swapWith]!;
+      shuffled[swapWith] = held;
+    }
+    deck = shuffled;
+    candidates = candidates?.filter((candidate) => candidate.tier !== target.tier);
   }
-  const [position, rng] = drawPosition(state.rng, deck.length);
+  const [position, afterReveal] = drawPosition(rng, deck.length);
   const identityCardId = deck[position]!;
-  const rolls = withRoll(state.rolls, {
+  rolls = withRoll(rolls, {
     purpose: `influence:reveal:${target.tier}`,
     value: position,
     result: `${heroNameOf(identityCardId, pool)} (Tier ${target.tier})`,
@@ -270,7 +360,7 @@ export function drawInfluence(
         resolution: { kind: "reveal", identityCardId, deckIndex: position },
       },
       state: {
-        rng,
+        rng: afterReveal,
         rolls,
         influenceDeck: {
           byTier: {
@@ -278,6 +368,8 @@ export function drawInfluence(
             [target.tier]: deck.filter((_hero, index) => index !== position),
           },
         },
+        ...(candidates !== undefined ? { candidates } : {}),
+        ...(state.resetExcludedHeroIds !== undefined ? { resetExcludedHeroIds: state.resetExcludedHeroIds } : {}),
       },
     },
   };

@@ -103,7 +103,7 @@ export type InfluenceProblemCode =
   | "influence_slot_not_marked"
   /** The Agent has no award on this draft, or an option the award does not offer. */
   | "influence_choice_not_offered"
-  /** The target tier's influence deck holds no hero (the reset is not part of this slice). */
+  /** The target tier's influence deck is empty and no hero of that tier can be rebuilt into it. */
   | "influence_deck_empty"
   /** The named hero is not in the shared Candidate Pool. */
   | "candidate_not_available"
