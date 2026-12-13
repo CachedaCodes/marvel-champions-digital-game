@@ -178,8 +178,8 @@ describe("the Reality map", () => {
     expect(model.realities[3]!.cells[5]!.lockedLabel).toBe("Heroic — not in this build");
 
     state.openDz = { reality: 3, dz: 6 };
-    state.encounterId = "brotherhood-of-badoon";
-    state.rewardSetIds = defaultRewardSetIdsOf("brotherhood-of-badoon");
+    state.encounterId = "rhino";
+    state.rewardSetIds = defaultRewardSetIdsOf("rhino");
     state.heroIds = defaultHeroIdsOf(run, 3);
     const dialog = mapPageModelOf({ frame, state, glyph: null }).dialog!;
     expect(dialog.heading).toBe("Reality 03 · DZ-6");
@@ -280,7 +280,10 @@ describe("repeat plays", () => {
     // All three printed sets are offered, so the player can switch which two come.
     expect(dialog.modulars.map((option) => option.id)).toEqual(["hydra_assault", "weap_master", "legions_of_hydra"]);
     expect(dialog.modulars.every((option) => !option.locked)).toBe(true);
-    expect(dialog.modulars.filter((option) => option.rewardSet).map((option) => option.id)).toEqual(state.rewardSetIds);
+    // The defaults are selected (order is the dialog's printed order, not the selection's tier ranking).
+    expect([...dialog.modulars.filter((option) => option.rewardSet).map((option) => option.id)].sort()).toEqual(
+      [...state.rewardSetIds].sort(),
+    );
   });
 
   it("keeps a first play's module list fixed and its reward pair editable", () => {
