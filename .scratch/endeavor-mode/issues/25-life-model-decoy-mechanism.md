@@ -4,7 +4,7 @@
 
 **Blocked by:** 20 (access and Advanced state exist to trigger from).
 
-**Status:** ready-for-agent
+**Status:** resolved (2026-12-13) — route proven by prototype on branch `t25-lmd-spike` (not merged; ticket 26 builds production on it).
 
 - [ ] Evaluate the candidate mechanisms against the fork's hard rule (no `packages/engine` or `packages/content` edits; design §11/D2): the SHIELD Tech precedent in the campaign-card machinery first, then Endeavor-registered campaign content, then anything else the codebase offers.
 - [ ] Prototype the best route far enough to prove an in-game, once-per-Encounter, per-Agent activation with a choice of effect (+HP to a hero, or −threat on a scheme) can fire in a real Encounter and be recorded in its log.
