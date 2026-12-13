@@ -152,6 +152,10 @@ interface Replay {
   readonly collected: Record<PoolAspect, Set<string>>;
   readonly firsts: Record<AgentId, AchievementFirsts>;
   readonly boxes: Record<number, Record<InfluenceTier, boolean[]>>;
+  /** Per Agent: a Life Model Decoy was called in a standing settlement (ticket 26). */
+  readonly lmdUse: Record<AgentId, boolean>;
+  /** Per Agent: an Advanced call stood in a won settlement. */
+  readonly lmdAdvancedWin: Record<AgentId, boolean>;
 }
 
 const emptyFirsts = (): AchievementFirsts => ({
@@ -197,6 +201,8 @@ function replay(run: EndeavorRun, hypotheticalWin?: AchievementWinFact): Replay 
     justice: new Set(),
   };
   const firsts: Record<AgentId, AchievementFirsts> = { A1: emptyFirsts(), A2: emptyFirsts() };
+  const lmdUse: Record<AgentId, boolean> = { A1: false, A2: false };
+  const lmdAdvancedWin: Record<AgentId, boolean> = { A1: false, A2: false };
   const boxes: Record<number, Record<InfluenceTier, boolean[]>> = {};
   for (const reality of [1, 2, 3, 4, 5, 6]) {
     boxes[reality] = {
@@ -268,6 +274,12 @@ function replay(run: EndeavorRun, hypotheticalWin?: AchievementWinFact): Replay 
         const detail = event.detail as SettlementDetail;
         for (const agent of BOTH_AGENTS) {
           for (const asset of detail.cards?.[agent] ?? []) collectAsset(asset);
+          // The call was made in this game whatever the outcome (ticket 26); the Advanced line also needs the win.
+          const call = detail.lmdCalls?.[agent] ?? null;
+          if (call !== null) {
+            lmdUse[agent] = true;
+            if ((call === "heal-7" || call === "threat-7") && detail.outcome === "win") lmdAdvancedWin[agent] = true;
+          }
         }
         if (detail.outcome === "win") {
           wins.push({
@@ -309,7 +321,7 @@ function replay(run: EndeavorRun, hypotheticalWin?: AchievementWinFact): Replay 
     }
   }
 
-  return { encounter, modularWon, collected, firsts, boxes };
+  return { encounter, modularWon, collected, firsts, boxes, lmdUse, lmdAdvancedWin };
 }
 
 /** The Realities a replay has completed: the last playable tier's boxes all marked. */
@@ -350,8 +362,15 @@ function completeLinesOf(replayState: Replay): readonly CompletedAchievement[] {
         break;
       }
       case "use-lmd":
+        for (const agent of BOTH_AGENTS) {
+          if (replayState.lmdUse[agent]) completed.push({ lineId: line.id, block: line.block, agents: [agent] });
+        }
+        break;
       case "use-advanced-lmd-and-win":
-        // No Life Model Decoy use is recorded until ticket 26: these lines simply cannot complete yet.
+        for (const agent of BOTH_AGENTS) {
+          if (replayState.lmdAdvancedWin[agent])
+            completed.push({ lineId: line.id, block: line.block, agents: [agent] });
+        }
         break;
       case "collect-all-aspect": {
         if (replayState.collected[goal.aspect].size >= POOL_COUNT_BY_ASPECT[goal.aspect])

@@ -4,13 +4,13 @@
 
 **Blocked by:** 25 (the proven mechanism); access and Advanced state come from 20 through it.
 
-**Status:** ready-for-agent
+**Status:** resolved (2026-12-13)
 
 - [x] Build the activation on the route ticket 25 proved, without editing the engine or content packages.
 - [x] Once per Encounter per Agent, at a legal moment the mechanism allows: choose the replaced hero and the LMD's form (+HP to that hero, or −threat on one scheme), at standard or advanced values per the Agent's access.
 - [x] The Encounter settles with its real outcome. On a team **win**, a calling Agent is treated as replaced: the Loss Rewards (loss-row XP/Loot for the row's difficulty) and the loss Tech lifecycle for that Encounter instead of the win rewards, while the Drop Zone's influence slot still marks for both Agents and the caller still receives their influence award; the other Agent settles normally. On a team **loss**, settlement is an ordinary loss for both, call or not. (Owner decision, 2026-12-13; supersedes this bullet's earlier loss-plus-influence reading.)
 - [x] The call, its form and its values are recorded with the Encounter's own log, so its settlement replays identically: per-seat `lmdCall` campaign writes in the game, `lmdCalls` on the Settlement draft and the settle event.
-- [ ] Achievements that read "Use a Life Model Decoy" / "Use an Advanced LMD and Win" (ticket 21) complete from this record. The record ticket 21 reads is in place (`lmdCalls` per Agent on the draft and the settle detail, values `heal-5`/`threat-5`/`heal-7`/`threat-7`, beside the real outcome); the achievement lines themselves are ticket 21's to build.
+- [x] Achievements that read "Use a Life Model Decoy" / "Use an Advanced LMD and Win" (ticket 21) complete from this record. The record ticket 21 reads is in place (`lmdCalls` per Agent on the draft and the settle detail, values `heal-5`/`threat-5`/`heal-7`/`threat-7`, beside the real outcome); the achievement lines themselves are ticket 21's to build.
 
 ## Settled decisions
 

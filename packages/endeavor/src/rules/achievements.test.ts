@@ -71,6 +71,7 @@ function fabricatedWin(
   scenarioId: string,
   modularSetIds: readonly string[] = [],
   cards: SettlementDetail["cards"] = { A1: [], A2: [] },
+  extras: Partial<SettlementDetail> = {},
 ): EndeavorRun {
   const detail: SettlementDetail = {
     nodeId: `fabricated-${run.history.length + 1}`,
@@ -89,6 +90,7 @@ function fabricatedWin(
     techAfter: { A1: null, A2: null },
     lossStreakBefore: { A1: 0, A2: 0 },
     modularSetIds,
+    ...extras,
   };
   return pushEvent(run, { at: NOW, kind: "settle", agent: "shared", result: "fabricated", detail });
 }
@@ -464,7 +466,7 @@ describe("payments at the completing cause", () => {
     expect(achievementPaymentsOf(claimed.run)).toEqual([]);
   });
 
-  it("never completes the LMD lines before ticket 26, and earns no Solo decoration without them", () => {
+  it("leaves the LMD lines incomplete without a recorded call, and earns no Solo decoration without them", () => {
     let run = baseRun();
     run = fabricatedPurchase(withXp(run, "A1", 5000), "A1", BASIC_S);
     run = pushEvent(run, {
@@ -499,6 +501,61 @@ describe("payments at the completing cause", () => {
     expect(decorationsOf(paid, "A1")).toEqual([]);
     expect(completedIdsOf(paid)).not.toEqual(expect.arrayContaining(["use-a-lmd", "use-an-advanced-lmd-and-win"]));
     expect(queuedAchievementDropsOf(paid).map((drop) => drop.lootTier)).toEqual(["L-3", "L-4", "L-4", "L-4", "L-4"]);
+  });
+
+  it("completes the LMD lines from standing settlements that record a call", () => {
+    let run = fabricatedWin(
+      baseRun(),
+      1,
+      1,
+      "rhino",
+      [],
+      { A1: [], A2: [] },
+      {
+        lmdCalls: { A1: "heal-5", A2: "threat-7" },
+      },
+    );
+    const completed = completedAchievementsOf(run);
+    expect(completed.filter((entry) => entry.lineId === "use-a-lmd").map((entry) => entry.agents)).toEqual([
+      ["A1"],
+      ["A2"],
+    ]);
+    // Only the Advanced call in a won Encounter completes the Advanced line, for that Agent alone.
+    expect(
+      completed.filter((entry) => entry.lineId === "use-an-advanced-lmd-and-win").map((entry) => entry.agents),
+    ).toEqual([["A2"]]);
+
+    // An Advanced call in a lost Encounter is still a use, but not the Advanced-and-Win line.
+    run = fabricatedWin(
+      run,
+      1,
+      2,
+      "rhino",
+      [],
+      { A1: [], A2: [] },
+      {
+        outcome: "loss",
+        lmdCalls: { A1: "heal-7", A2: null },
+      },
+    );
+    expect(completedAchievementsOf(run).filter((entry) => entry.lineId === "use-an-advanced-lmd-and-win")).toHaveLength(
+      1,
+    );
+
+    // Undoing the winning settlement uncounts both lines again, exactly as its win unmarks.
+    const winN = run.history
+      .filter((event) => event.kind === "settle" && (event.detail as SettlementDetail).outcome === "win")
+      .at(-1)!.n;
+    run = pushEvent(run, {
+      at: NOW,
+      kind: "undo",
+      agent: "shared",
+      result: "fabricated undo",
+      detail: { settlement: winN },
+    });
+    const afterUndo = completedAchievementsOf(run);
+    expect(afterUndo.filter((entry) => entry.lineId === "use-an-advanced-lmd-and-win")).toEqual([]);
+    expect(afterUndo.filter((entry) => entry.lineId === "use-a-lmd").map((entry) => entry.agents)).toEqual([["A1"]]);
   });
 
   it("queues hub Drops FIFO and drops them out of the queue as a settlement resolves them", () => {

@@ -321,6 +321,10 @@ models in `view/` and colocated tests. The screens are Lit pages over the canvas
     upstream:** it is additive (a new kind, no existing kind changed).
 11. `packages/client/src/save-data/save-file.ts` (+ its tests) — an Endeavor run named in the save summary, and
     `packages/client/package.json` / `pnpm-lock.yaml` for the workspace dependency.
+12. `packages/cards/src/endeavor/life-model-decoy.ts` (+ its test) and its export from `packages/cards/src/index.ts`
+    — the Life Model Decoy's synthetic campaign card and abilities, scripted there because abilities live in
+    `@mc/cards`, but **not** merged into `PLAYABLE_ABILITIES`: the client attaches them only through a synthesized
+    pack on Endeavor launch sessions whose seat carries the card (tickets 25–26), so ordinary games never see them.
 
 Everything else — rules, data, decks, settlement, screens, storage — lives in `packages/endeavor` and
 `packages/client/src/views/endeavor/**`.
