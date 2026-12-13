@@ -253,7 +253,7 @@ function deployRowOf(run: EndeavorRun, agent: AgentId, reality: number, heroId: 
   const deck =
     current === undefined || chosen === null
       ? current?.deck
-      : deployedAgentOf(current, chosen as CardId, undefined, loadoutOf(run, agent)).deck;
+      : deployedAgentOf(current, chosen as CardId, loadoutOf(run, agent)).deck;
   return {
     agent,
     label: currentAgentLabelOf(agent),

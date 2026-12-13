@@ -338,7 +338,7 @@ describe("swapping learned Aspects", () => {
     const equipped = equipAsset(learnedRun.run, "A2", LEADERSHIP_ASSET, NOW);
     if (!equipped.ok) throw new Error(equipped.problems.map((problem) => problem.message).join("; "));
     const ready = equipped.run;
-    expect(validateRunDeck(agentOf(ready, "A2")).ok).toBe(true);
+    expect(validateRunDeck(agentOf(ready, "A2"), []).ok).toBe(true);
 
     const check = swapAspectsCheck(ready);
     expect(check.ok).toBe(false);
@@ -362,7 +362,7 @@ describe("swapping learned Aspects", () => {
     // the same deck strands under him at the next launch. The swap must therefore refuse.
     const beast: OwnedAsset = { cardId: cardId("33011"), cardTier: "B", source: "pool" };
     let run = withAgent(RUN, "A2", { ...agentOf(RUN, "A2"), xp: 5000, generalAssets: [beast, MED_TEAM_ASSET] });
-    run = withAgent(run, "A2", deployedAgentOf(agentOf(run, "A2"), cardId("33001a")));
+    run = withAgent(run, "A2", deployedAgentOf(agentOf(run, "A2"), cardId("33001a"), []));
     run = withUnlocked(run, "A1", ["basic", "aggression", "justice"]);
     expect(playableHeroesOf(run, "A2", 1)).toEqual([cardId("10001a")]);
 
@@ -376,8 +376,8 @@ describe("swapping learned Aspects", () => {
 
     // The premise, hero by hero under the post-swap unlocks (A2 would hold Justice from A1): Cyclops passes, Hulk fails.
     const postSwapA2 = { ...agentOf(ready, "A2"), unlockedAspects: ["basic", "protection", "justice"] };
-    expect(validateRunDeck(deployedAgentOf(postSwapA2, cardId("33001a"))).ok).toBe(true);
-    expect(validateRunDeck(deployedAgentOf(postSwapA2, cardId("10001a"))).ok).toBe(false);
+    expect(validateRunDeck(deployedAgentOf(postSwapA2, cardId("33001a"), []), []).ok).toBe(true);
+    expect(validateRunDeck(deployedAgentOf(postSwapA2, cardId("10001a"), []), []).ok).toBe(false);
 
     const check = swapAspectsCheck(ready);
     expect(check.ok).toBe(false);

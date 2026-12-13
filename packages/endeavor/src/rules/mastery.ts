@@ -17,8 +17,10 @@
  * Agents, costs no XP and no capacity. **Equipping is what Units gate**: each Agent's loadout sums to at most
  * their Units, changes only between Encounters on the deck screen, and belongs to the Agent — not to the hero
  * they deploy or the Reality of the Encounter. Equipped cards join the deployed deck at launch and count toward
- * its 40–50 like any other card (ticket 02's seat validation, unchanged); whether the joined deck fits the range
- * is the launch's to judge, so equipping itself checks capacity only.
+ * its 40–50 like any other card (ticket 02's seat validation, unchanged). Equipping and unequipping validate the
+ * prospective stored deck exactly as an ordinary move does — capacity first, then the deck's own legality — so a
+ * loadout change never strands the stored run at 39 or 51; the launch still re-judges the deployed deck, where a
+ * 16-card hero can push a legal stored 50 to an illegal 51.
  *
  * Nothing here is stored beyond the history: `mastery-take`, `mastery-equip` and `mastery-unequip` events derive
  * who possesses what and what each Agent has equipped, exactly as Clearance derives its document (ticket 20) —
@@ -38,9 +40,9 @@ import {
   decorationsOf,
 } from "./achievements.js";
 import { masteryUnitsFromClearanceOf } from "./clearance.js";
-import { deckOf } from "./deck.js";
+import { deckOf, validateRunDeck } from "./deck.js";
 import { withEvent } from "./events.js";
-import type { EndeavorProblem, MasteryProblemCode } from "./problems.js";
+import type { EndeavorProblem, MasteryProblemCode, RunDeckProblemCode } from "./problems.js";
 
 /** The other Agent: every rule here is about the pair, so the refusal can always name who holds a card. */
 const otherAgentOf = (agentId: AgentId): AgentId => (agentId === "A1" ? "A2" : "A1");
@@ -186,7 +188,7 @@ export function masteryUnitsOf(run: EndeavorRun, agentId: AgentId): number {
 const refuse = (
   code: MasteryProblemCode,
   message: string,
-): { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode>[] } => ({
+): { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode | RunDeckProblemCode>[] } => ({
   ok: false,
   problems: [{ code, message }],
 });
@@ -194,14 +196,14 @@ const refuse = (
 const attemptMessage = "An Encounter is in progress. The Helicarrier's actions wait until it is settled.";
 
 /** The between-Encounters gate every Mastery move shares: no launched Encounter, no Settlement awaiting its Aftermath. */
-const attemptProblem = (run: EndeavorRun): EndeavorProblem<MasteryProblemCode> | null =>
+const attemptProblem = (run: EndeavorRun): EndeavorProblem<MasteryProblemCode | RunDeckProblemCode> | null =>
   run.activeAttempt !== null || run.pendingSettlement !== null
     ? { code: "attempt_in_progress", message: attemptMessage }
     : null;
 
 export type MasteryOutcome =
   | { readonly ok: true; readonly run: EndeavorRun }
-  | { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode>[] };
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode | RunDeckProblemCode>[] };
 
 export type TakeMasteryCheck =
   | {
@@ -210,7 +212,7 @@ export type TakeMasteryCheck =
       readonly index: number;
       readonly entry: MasteryCardEntry;
     }
-  | { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode>[] };
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode | RunDeckProblemCode>[] };
 
 /**
  * Whether one card may be taken from the shared Mastery deck: between Encounters, a card of the deck, and its one
@@ -274,16 +276,21 @@ export type EquipMasteryCheck =
       readonly agent: EndeavorAgent;
       readonly index: number;
       readonly entry: MasteryCardEntry;
+      /** The prospective loadout, with the card in it — what the stored deck is rebuilt from. */
       readonly loadout: readonly CardId[];
       readonly loadoutCost: number;
       readonly units: number;
+      /** The Agent as the equip would store it: the prospective deck, already judged legal. */
+      readonly candidate: EndeavorAgent;
     }
-  | { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode>[] };
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode | RunDeckProblemCode>[] };
 
 /**
- * Whether one possessed card may join this Agent's loadout: between Encounters, possessed by this Agent, not
- * already equipped, and its Unit Cost inside the balance the derived Units leave — the one gate equipping has.
- * The joined deck's 40–50 range is the launch's to judge, not this check's.
+ * Whether one possessed card may join this Agent's loadout, in this order: between Encounters, a card of the
+ * Mastery deck, possessed by this Agent and not already equipped, its Unit Cost inside the balance the derived
+ * Units leave, and — last, as an ordinary equip judges its resulting deck — the prospective stored deck legal
+ * under the package's own deck rules, so the move never strands the run at 51 counted cards. A capacity refusal
+ * therefore always speaks before a size refusal when both would fire.
  */
 export function equipMasteryCardCheck(
   run: EndeavorRun,
@@ -328,12 +335,16 @@ export function equipMasteryCardCheck(
       `${agentLabelOf(agent)}'s Mastery loadout costs ${loadoutCost} Unit${loadoutCost === 1 ? "" : "s"}; equipping ${entry.name} (+${entry.unitCost}) would exceed ${agentLabelOf(agent)}'s ${units} Mastery Units.`,
     );
   }
-  return { ok: true, agent, index, entry, loadout, loadoutCost, units };
+  const prospective = [...loadout, entry.cardId];
+  const candidate: EndeavorAgent = { ...agent, deck: deckOf(agent, prospective, pool) };
+  const verdict = validateRunDeck(candidate, prospective, pool);
+  if (!verdict.ok) return { ok: false, problems: verdict.problems };
+  return { ok: true, agent, index, entry, loadout: prospective, loadoutCost, units, candidate };
 }
 
 /**
  * Equips the card: one `mastery-equip` event, and the Agent's stored deck rewritten with the new loadout as its
- * cache. The owned Assets do not move — the loadout is not an Asset — and no deck-size range is judged here.
+ * cache — the very candidate the check judged. The owned Assets do not move: the loadout is not an Asset.
  */
 export function equipMasteryCard(
   run: EndeavorRun,
@@ -344,9 +355,7 @@ export function equipMasteryCard(
 ): MasteryOutcome {
   const checked = equipMasteryCardCheck(run, agentId, cardId, pool);
   if (!checked.ok) return checked;
-  const { agent, index, entry } = checked;
-  const loadout = [...loadoutOf(run, agentId), entry.cardId];
-  const next: EndeavorAgent = { ...agent, deck: deckOf(agent, pool, loadout) };
+  const { agent, index, entry, candidate: next } = checked;
   const history = withEvent(run.history, {
     at,
     kind: "mastery-equip",
@@ -364,10 +373,16 @@ export type UnequipMasteryCheck =
       readonly agent: EndeavorAgent;
       readonly index: number;
       readonly entry: MasteryCardEntry;
+      /** The Agent as the unequip would store it: the prospective deck, already judged legal. */
+      readonly candidate: EndeavorAgent;
     }
-  | { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode>[] };
+  | { readonly ok: false; readonly problems: readonly EndeavorProblem<MasteryProblemCode | RunDeckProblemCode>[] };
 
-/** Whether one equipped card may leave this Agent's loadout: between Encounters, and in the loadout to leave. */
+/**
+ * Whether one equipped card may leave this Agent's loadout: between Encounters, in the loadout to leave, and
+ * the deck without it still legal — an ordinary unequip's own guard, so the move never strands the run at 39
+ * counted cards. (Cutting an ordinary Asset first, or equipping another card, is how a loadout at the floor swaps.)
+ */
 export function unequipMasteryCardCheck(
   run: EndeavorRun,
   agentId: AgentId,
@@ -384,10 +399,15 @@ export function unequipMasteryCardCheck(
       `${cardNameOf(cardId, pool)} is not a Mastery Card: the Mastery deck is the Galaxy's Most Wanted Market cards, leaving out the Milano mods.`,
     );
   }
-  if (!loadoutOf(run, agentId).some((held) => sameCard(held, cardId))) {
+  const current = loadoutOf(run, agentId);
+  const prospective = current.filter((held) => !sameCard(held, entry.cardId));
+  if (prospective.length === current.length) {
     return refuse("not_equipped", `${entry.name} is not in ${agentLabelOf(agent)}'s Mastery loadout.`);
   }
-  return { ok: true, agent, index, entry };
+  const candidate: EndeavorAgent = { ...agent, deck: deckOf(agent, prospective, pool) };
+  const verdict = validateRunDeck(candidate, prospective, pool);
+  if (!verdict.ok) return { ok: false, problems: verdict.problems };
+  return { ok: true, agent, index, entry, candidate };
 }
 
 /** Unequips the card back into this Agent's possession: one `mastery-unequip` event and the deck cache rewritten. */
@@ -400,9 +420,7 @@ export function unequipMasteryCard(
 ): MasteryOutcome {
   const checked = unequipMasteryCardCheck(run, agentId, cardId, pool);
   if (!checked.ok) return checked;
-  const { agent, index, entry } = checked;
-  const loadout = loadoutOf(run, agentId).filter((held) => !sameCard(held, entry.cardId));
-  const next: EndeavorAgent = { ...agent, deck: deckOf(agent, pool, loadout) };
+  const { agent, index, entry, candidate: next } = checked;
   const history = withEvent(run.history, {
     at,
     kind: "mastery-unequip",

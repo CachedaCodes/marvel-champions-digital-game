@@ -309,8 +309,8 @@ export function swapAspectsCheck(run: EndeavorRun, pool: CardPool = PLAYABLE_CAR
       // The Agent's Mastery loadout deploys with every hero (ticket 23), so each judged seat carries it counted —
       // a swap that is legal bare can still strand the 51-card seat under a 16-card identity set.
       const loadout = loadoutOf(run, agent.id);
-      const deployed = deployedAgentOf(agent, heroId, pool, loadout);
-      const atRunLevel = validateRunDeck(deployed, pool, loadout);
+      const deployed = deployedAgentOf(agent, heroId, loadout, pool);
+      const atRunLevel = validateRunDeck(deployed, loadout, pool);
       const messages = atRunLevel.ok
         ? engineDeckProblems(deployed, seatOf(deployed, pool), pool)
         : atRunLevel.problems.map((problem) => problem.message);

@@ -86,15 +86,7 @@ export function masteryDeckOf(pool: CardPool = PLAYABLE_CARDS): readonly Mastery
     .map(withoutMod);
 }
 
-/** The Mastery deck of the whole catalogue: the shared deck both Agents take from (one copy of each card). */
-export const MASTERY_DECK: readonly MasteryCardEntry[] = masteryDeckOf();
-
 /** One Mastery Card by id, with its printed Unit Cost; undefined for a Milano mod or any other card. */
 export function masteryCardOf(cardId: CardId, pool: CardPool = PLAYABLE_CARDS): MasteryCardEntry | undefined {
   return masteryDeckOf(pool).find((entry) => String(entry.cardId) === String(cardId));
-}
-
-/** Whether a card is one of the Mastery deck. */
-export function isMasteryCard(cardId: CardId, pool: CardPool = PLAYABLE_CARDS): boolean {
-  return masteryCardOf(cardId, pool) !== undefined;
 }

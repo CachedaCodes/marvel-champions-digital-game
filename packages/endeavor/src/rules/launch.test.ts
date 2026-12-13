@@ -379,7 +379,7 @@ describe("a held SHIELD Tech card at launch", () => {
       const agents = base.agents.map((agent) => {
         if (agent.id !== "A1") return agent;
         const next: EndeavorAgent = { ...agent, shieldTech: { cardId: TECH, enhanced } };
-        return { ...next, deck: { ...deckOf(next) } };
+        return { ...next, deck: { ...deckOf(next, []) } };
       }) as [EndeavorAgent, EndeavorAgent];
       return { ...base, agents };
     };

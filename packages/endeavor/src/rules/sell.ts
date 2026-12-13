@@ -6,7 +6,6 @@
  * The sale is a decision, not a draw: unlike a Loot Drop it never touches the run's stream. Selling from the deck is a
  * deck change, so it runs the same validation an equip does and is refused with that rule's own sentence.
  */
-import { PLAYABLE_CARDS } from "@mc/content";
 import { ASSET_POOL_ENTRIES, type PoolEntry } from "../data/assetPool.js";
 import type { AgentId, EndeavorAgent, EndeavorRun, OwnedAsset } from "../run/types.js";
 import { deckOf, indexOfOwnedAsset, validateRunDeck } from "./deck.js";
@@ -95,10 +94,10 @@ export function sellAsset(run: EndeavorRun, agentId: AgentId, asset: OwnedAsset,
   // The stored deck is rebuilt with the Agent's Mastery loadout as its cache (ticket 23), so the sale's deck
   // keeps the equipped cards the loadout derives — they were never Assets this sale could reach.
   const loadout = loadoutOf(run, agentId);
-  const sold: EndeavorAgent = { ...next, deck: deckOf(next, PLAYABLE_CARDS, loadout) };
+  const sold: EndeavorAgent = { ...next, deck: deckOf(next, loadout) };
   // Selling from the deck changes it; from General Assets there is no deck change to judge.
   if (inDeck >= 0) {
-    const verdict = validateRunDeck(sold, PLAYABLE_CARDS, loadout);
+    const verdict = validateRunDeck(sold, loadout);
     if (!verdict.ok) return { ok: false, problems: verdict.problems };
   }
 

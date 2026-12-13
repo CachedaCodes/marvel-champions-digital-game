@@ -25,7 +25,9 @@ import {
   swapAspectsCheck,
   takeMasteryCard,
   tierCHeroesOf,
+  unequipAsset,
   unequipMasteryCard,
+  validateRunDeck,
   withAchievementPayments,
   withUndoEvent,
   type AchievementPaymentDetail,
@@ -433,6 +435,73 @@ describe("the loadout", () => {
     expect(codesOf(unequipMasteryCard(runWithUnits(), "A1", BRAINSTORM, NOW))).toEqual(["not_equipped"]);
   });
 
+  it("refuses to equip over the 50-card ceiling and writes nothing; equipping to exactly 50 succeeds", () => {
+    const atCeiling = equipSpareBasics(runWithUnits(), 10);
+    expect(countedCardsOf(agentOf(atCeiling, "A1").deck)).toBe(50);
+    const taken = takeMasteryCard(atCeiling, "A1", BRAINSTORM, NOW);
+    if (!taken.ok) throw new Error("unreachable");
+    const refused = equipMasteryCard(taken.run, "A1", BRAINSTORM, NOW);
+    expect(codesOf(refused)).toEqual(["deck_too_large"]);
+    expect("run" in refused).toBe(false);
+    expect(loadoutOf(taken.run, "A1")).toEqual([]);
+    expect(countedCardsOf(agentOf(taken.run, "A1").deck)).toBe(50);
+
+    const justBelow = equipSpareBasics(runWithUnits(), 9);
+    const takenBelow = takeMasteryCard(justBelow, "A1", BRAINSTORM, NOW);
+    if (!takenBelow.ok) throw new Error("unreachable");
+    const equipped = equipMasteryCard(takenBelow.run, "A1", BRAINSTORM, NOW);
+    expect(equipped.ok).toBe(true);
+    if (!equipped.ok) return;
+    expect(countedCardsOf(agentOf(equipped.run, "A1").deck)).toBe(50);
+    expect(loadoutOf(equipped.run, "A1")).toEqual([BRAINSTORM]);
+  });
+
+  it("speaks capacity before deck size when both would refuse the equip", () => {
+    // One Unit (Clearance rank 09), spent on Brainstorm with the deck at the ceiling: equipping Calculate
+    // (cost 2) breaks the Units and the 50-card ceiling alike — the capacity refusal is the one reported.
+    let run = equipSpareBasics(withClearanceUnit(aRun(), "A1", "commander", 9), 9);
+    const taken = takeMasteryCard(run, "A1", BRAINSTORM, NOW);
+    if (!taken.ok) throw new Error("unreachable");
+    const equipped = equipMasteryCard(taken.run, "A1", BRAINSTORM, NOW);
+    if (!equipped.ok) throw new Error("unreachable");
+    run = equipped.run;
+    expect(countedCardsOf(agentOf(run, "A1").deck)).toBe(50);
+
+    const second = takeMasteryCard(run, "A1", CALCULATE, NOW);
+    if (!second.ok) throw new Error("unreachable");
+    expect(codesOf(equipMasteryCard(second.run, "A1", CALCULATE, NOW))).toEqual(["mastery_capacity_exceeded"]);
+  });
+
+  it("refuses to unequip below the 40-card floor, and unequips freely above it", () => {
+    let run = runWithUnits();
+    const taken = takeMasteryCard(run, "A1", BRAINSTORM, NOW);
+    if (!taken.ok) throw new Error("unreachable");
+    const equipped = equipMasteryCard(taken.run, "A1", BRAINSTORM, NOW);
+    if (!equipped.ok) throw new Error("unreachable");
+    run = equipped.run;
+
+    // Cut an ordinary package card: 39 ordinary + Brainstorm = the 40-card floor, loadout still equipped.
+    const pack = agentOf(run, "A1").deckAssets.find((asset) => asset.source === "package")!;
+    const trimmed = unequipAsset(run, "A1", pack, NOW);
+    expect(trimmed.ok).toBe(true);
+    if (!trimmed.ok) return;
+    expect(countedCardsOf(agentOf(trimmed.run, "A1").deck)).toBe(40);
+
+    const refused = unequipMasteryCard(trimmed.run, "A1", BRAINSTORM, NOW);
+    expect(codesOf(refused)).toEqual(["deck_too_small"]);
+    expect("run" in refused).toBe(false);
+    expect(loadoutOf(trimmed.run, "A1")).toEqual([BRAINSTORM]);
+
+    // One ordinary card back in, and the card leaves the loadout freely.
+    const restored = equipSpareBasics(trimmed.run, 1);
+    expect(countedCardsOf(agentOf(restored, "A1").deck)).toBe(41);
+    const dropped = unequipMasteryCard(restored, "A1", BRAINSTORM, NOW);
+    expect(dropped.ok).toBe(true);
+    if (!dropped.ok) return;
+    expect(loadoutOf(dropped.run, "A1")).toEqual([]);
+    expect(countedCardsOf(agentOf(dropped.run, "A1").deck)).toBe(40);
+  });
+
   it("keeps the equipped cards in the stored deck cache across an ordinary equip", () => {
     let run = runWithUnits();
     const taken = takeMasteryCard(run, "A1", BRAINSTORM, NOW);
@@ -499,31 +568,35 @@ describe("Mastery at launch", () => {
     const rebuilt = deployedAgentOf(
       first.run.agents[0],
       first.run.agents[0].identityCardId,
-      PLAYABLE_CARDS,
       loadoutOf(first.run, "A1"),
     );
     expect(countedCardsOf(rebuilt.deck)).toBe(42);
     expect(rebuilt.deck.cards.find((line) => String(line.cardId) === "16150")?.quantity).toBe(1);
   });
 
-  it("discriminates at 51: a 50-card ordinary deck plus an equipped Mastery Card refuses the launch, and fits again without it", () => {
-    let run = equipSpareBasics(runWithUnits(), 10);
-    expect(countedCardsOf(agentOf(run, "A1").deck)).toBe(50);
+  it("cannot omit the loadout into a legal mistake: the deployed 51 refuses where the bare 50 passes", () => {
+    // 49 ordinary cards plus Brainstorm equipped is a legal stored 50 under Black Widow. Deployed under
+    // Valkyrie's 16-card identity set, the loadout every public builder must now name rules the seat to 51;
+    // stating an empty loadout explicitly is the legal bare 50. Omitting the argument no longer compiles.
+    let run = equipSpareBasics(runWithUnits(), 9);
     const taken = takeMasteryCard(run, "A1", BRAINSTORM, NOW);
     if (!taken.ok) throw new Error("unreachable");
     const equipped = equipMasteryCard(taken.run, "A1", BRAINSTORM, NOW);
-    expect(equipped.ok).toBe(true); // capacity is A's Units; the 40–50 range is the launch's to judge
-    if (!equipped.ok) return;
+    if (!equipped.ok) throw new Error("unreachable");
+    run = withRecruit(equipped.run, VALKYRIE);
+    const agent = agentOf(run, "A1");
+    const loadout = loadoutOf(run, "A1");
+    expect(loadout).toEqual([BRAINSTORM]);
 
-    const check = launchCheck(equipped.run, RHINO);
-    expect(check.ok).toBe(false);
-    if (check.ok) return;
-    expect(check.problems[0]).toMatchObject({ code: "deck_illegal" });
-    expect(check.problems[0]!.message).toContain("51 counted cards");
+    const withLoadout = deployedAgentOf(agent, VALKYRIE, loadout);
+    expect(countedCardsOf(withLoadout.deck)).toBe(51);
+    const judged = validateRunDeck(withLoadout, loadout);
+    expect(judged.ok).toBe(false);
+    if (!judged.ok) expect(judged.problems.map((problem) => problem.code)).toContain("deck_too_large");
 
-    const dropped = unequipMasteryCard(equipped.run, "A1", BRAINSTORM, NOW);
-    if (!dropped.ok) throw new Error("unreachable");
-    expect(launchCheck(dropped.run, RHINO)).toEqual({ ok: true });
+    const bare = deployedAgentOf(agent, VALKYRIE, []);
+    expect(countedCardsOf(bare.deck)).toBe(50);
+    expect(validateRunDeck(bare, [])).toEqual({ ok: true });
   });
 
   it("belongs to the Agent, not the hero: it deploys with a 16-card identity set, counted", () => {

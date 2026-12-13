@@ -84,17 +84,18 @@ export interface EndeavorLaunchChoice {
  * One Agent as it would be deployed with a chosen hero: the same owned Assets, that hero's identity set. The deck is
  * rebuilt because the identity set is derived, never stored; nothing else about the Agent moves (ticket 14). The
  * Agent's Mastery loadout rides along whatever the hero or Reality (ticket 23): the caller derives it from the
- * run's history and names it here, and the rebuild — signature plus Assets plus loadout, never the stored deck —
- * counts each equipped card exactly once however the stored cache already reads.
+ * run's history and names it here — required, so a deployed deck can never silently drop it — and the rebuild —
+ * signature plus Assets plus loadout, never the stored deck — counts each equipped card exactly once however the
+ * stored cache already reads.
  */
 export function deployedAgentOf(
   agent: EndeavorAgent,
   heroCardId: CardId,
+  masteryCardIds: readonly CardId[],
   pool: CardPool = PLAYABLE_CARDS,
-  masteryCardIds: readonly CardId[] = [],
 ): EndeavorAgent {
   const deployed: EndeavorAgent = { ...agent, identityCardId: heroCardId };
-  return { ...deployed, deck: deckOf(deployed, pool, masteryCardIds) };
+  return { ...deployed, deck: deckOf(deployed, masteryCardIds, pool) };
 }
 
 /** One Agent as a campaign seat: identity, expanded deck, and the off-Aspect copies the engine must grant. */
@@ -432,8 +433,8 @@ export function launchCheck(
     // The seat is judged with the chosen hero's identity set, because that is the deck the game will be deployed with.
     // The Agent's Mastery loadout joins it counted (ticket 23), so the 40–50 range judges the deck as launched.
     const loadout = loadoutOf(run, agent.id);
-    const deployed = deployedAgentOf(agent, hero, pool, loadout);
-    const atRunLevel = validateRunDeck(deployed, pool, loadout);
+    const deployed = deployedAgentOf(agent, hero, loadout, pool);
+    const atRunLevel = validateRunDeck(deployed, loadout, pool);
     if (!atRunLevel.ok) {
       return {
         ok: false,
@@ -522,8 +523,8 @@ export function launchEncounter(
   }
   const heroes = [firstHero, secondHero] as const;
   const deployedAgents = [
-    deployedAgentOf(run.agents[0], heroes[0], pool, loadoutOf(run, "A1")),
-    deployedAgentOf(run.agents[1], heroes[1], pool, loadoutOf(run, "A2")),
+    deployedAgentOf(run.agents[0], heroes[0], loadoutOf(run, "A1"), pool),
+    deployedAgentOf(run.agents[1], heroes[1], loadoutOf(run, "A2"), pool),
   ] as const;
   const [seed, rng] = nextUint32(run.shared.rng);
   const seats = [seatOf(deployedAgents[0], pool), seatOf(deployedAgents[1], pool)] as const;

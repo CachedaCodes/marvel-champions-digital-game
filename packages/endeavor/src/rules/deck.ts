@@ -9,10 +9,12 @@
  *
  * Three invariants hold after every write, and each is pinned by a test:
  *
- * 1. `deckOf(agent, pool, loadout)` equals `agent.deck` for the loadout its stored deck was built with. The deck is
+ * 1. `deckOf(agent, loadout, pool)` equals `agent.deck` for the loadout its stored deck was built with. The deck is
  *    stored, not derived at play time, so a game reads one `DeckContents`; every move rewrites it from `deckAssets`
  *    plus the Agent's Mastery loadout (ticket 23), which lives in the history events, never in `deckAssets` — the
- *    stored deck is its cache, rebuilt from those two sources so a rebuild can never count a card twice.
+ *    stored deck is its cache, rebuilt from those two sources so a rebuild can never count a card twice. The loadout
+ *    is a required argument everywhere a deck is built or judged: a caller who has not derived it cannot silently
+ *    build a deck without it (`[]` is a statement that the Agent truly has none).
  * 2. Every owned Asset is in exactly one of `deckAssets` and `generalAssets`. Nothing is owned by being in the deck alone.
  * 3. No move touches the run's RNG: purchases and deck edits are decisions, and Restock stays the only draw.
  */
@@ -36,11 +38,11 @@ import {
   uniqueLabel,
   type CardPool,
 } from "@mc/engine";
-import { masteryCardOf } from "../data/mastery.js";
 import type { AgentId, EndeavorAgent, EndeavorRun, OwnedAsset } from "../run/types.js";
 import type { DeckMoveProblemCode, EndeavorProblem, RunDeckProblemCode } from "./problems.js";
 import { signatureCardsOf } from "./startingDeck.js";
 import { withEvent } from "./events.js";
+import { loadoutOf } from "./mastery.js";
 
 /** Every card in a pool, by id, whichever shape the pool is given in. A pool is never edited once built, so it is
  * indexed once and reused by every row of the deck screen (`#223`'s lesson in the engine's own deck index). */
@@ -68,12 +70,13 @@ const choosableUnlocks = (agent: EndeavorAgent): readonly CoreAspect[] =>
 /**
  * The Agent's deck as it must be stored: the identity set at its printed quantities, then one line per owned Asset in the
  * deck, aggregated by card id in first-appearance order. Suit-Up and every move go through this, so the stored deck and the
- * Assets cannot disagree.
+ * Assets cannot disagree. `masteryCardIds` is required — the Agent's derived loadout, or `[]` where there is none —
+ * so no caller can build a deck that silently drops equipped Mastery Cards.
  */
 export function deckOf(
   agent: EndeavorAgent,
+  masteryCardIds: readonly CardId[],
   pool: CardPool = PLAYABLE_CARDS,
-  masteryCardIds: readonly CardId[] = [],
 ): DeckContents {
   const lines = new Map<string, DeckCardEntry>();
   const add = (cardId: CardId, quantity: number): void => {
@@ -132,12 +135,13 @@ function copyLimitOf(cards: readonly AnyCard[]): number | null {
 /**
  * Whether an Agent's deck is legal under the rules ticket 02 settled: owned, on an allowed Aspect, the identity set at its
  * printed quantities, 40–50 counted cards, and at most three copies of any title. Every problem is reported, not just the
- * first, so a screen can say everything that is wrong at once.
+ * first, so a screen can say everything that is wrong at once. `masteryCardIds` is required — the Agent's derived
+ * loadout, or `[]` where there is none — so a deck carrying equipped Mastery Cards is never judged without them.
  */
 export function validateRunDeck(
   agent: EndeavorAgent,
+  masteryCardIds: readonly CardId[],
   pool: CardPool = PLAYABLE_CARDS,
-  masteryCardIds: readonly CardId[] = [],
 ): RunDeckValidation {
   const cards = poolIndex(pool);
   const identity = cards.get(String(agent.identityCardId));
@@ -280,17 +284,6 @@ export const indexOfOwnedAsset = (assets: readonly OwnedAsset[], asset: OwnedAss
 const without = (assets: readonly OwnedAsset[], index: number): readonly OwnedAsset[] =>
   assets.filter((_asset, at) => at !== index);
 
-/**
- * The Mastery Cards the Agent's stored deck already caches (ticket 23): the loadout lines in it, recognized by
- * the pool. An ordinary move rebuilds the deck from `deckAssets`, so it carries these over — the loadout itself
- * is derived from the history by `rules/mastery.ts`; this only keeps the cache coherent across the move.
- */
-function cachedMasteryCardIds(agent: EndeavorAgent, pool: CardPool): readonly CardId[] {
-  return agent.deck.cards.flatMap((line) =>
-    masteryCardOf(line.cardId, pool) !== undefined ? Array.from({ length: line.quantity }, () => line.cardId) : [],
-  );
-}
-
 /** The run with one Agent replaced (and, when given, a new event log). */
 function withAgent(
   run: EndeavorRun,
@@ -344,9 +337,11 @@ export function equipAsset(
     deckAssets: [...agent.deckAssets, agent.generalAssets[placed]!],
     generalAssets: without(agent.generalAssets, placed),
   };
-  const masteryCardIds = cachedMasteryCardIds(agent, pool);
-  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, pool, masteryCardIds) };
-  const verdict = validateRunDeck(candidate, pool, masteryCardIds);
+  // The loadout derives from the history, the one source every rebuild in the package reads (ticket 23) — never
+  // reconstructed from the stored deck cache this move is about to rewrite.
+  const masteryCardIds = loadoutOf(run, agentId);
+  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, masteryCardIds, pool) };
+  const verdict = validateRunDeck(candidate, masteryCardIds, pool);
   if (!verdict.ok) return { ok: false, problems: verdict.problems };
 
   const history = withEvent(run.history, {
@@ -390,9 +385,9 @@ export function unequipAsset(
     deckAssets: without(agent.deckAssets, placed),
     generalAssets: [...agent.generalAssets, agent.deckAssets[placed]!],
   };
-  const masteryCardIds = cachedMasteryCardIds(agent, pool);
-  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, pool, masteryCardIds) };
-  const verdict = validateRunDeck(candidate, pool, masteryCardIds);
+  const masteryCardIds = loadoutOf(run, agentId);
+  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, masteryCardIds, pool) };
+  const verdict = validateRunDeck(candidate, masteryCardIds, pool);
   if (!verdict.ok) return { ok: false, problems: verdict.problems };
 
   const history = withEvent(run.history, {

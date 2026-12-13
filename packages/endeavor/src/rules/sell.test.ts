@@ -128,7 +128,7 @@ describe("selling", () => {
     const asset = assetOf(entry);
     const agent = agentOf(RUN);
     const fourOne: EndeavorAgent = { ...agent, deckAssets: [...agent.deckAssets, asset] };
-    const run = withAgent(RUN, "A1", { ...fourOne, deck: deckOf(fourOne) });
+    const run = withAgent(RUN, "A1", { ...fourOne, deck: deckOf(fourOne, []) });
     expect(countedCardsOf(agentOf(run).deck)).toBe(41);
 
     const next = sold(run, asset);
@@ -143,7 +143,7 @@ describe("selling", () => {
     const agent = agentOf(RUN);
     // Swap one package card for the bought one: the deck stays at 40, so selling it is the move that breaks it.
     const trimmed: EndeavorAgent = { ...agent, deckAssets: [...agent.deckAssets.slice(1), asset] };
-    const run = withAgent(RUN, "A1", { ...trimmed, deck: deckOf(trimmed) });
+    const run = withAgent(RUN, "A1", { ...trimmed, deck: deckOf(trimmed, []) });
     expect(countedCardsOf(agentOf(run).deck)).toBe(40);
 
     expect(refusalOf(run, asset).map((problem) => problem.code)).toContain("deck_too_small");

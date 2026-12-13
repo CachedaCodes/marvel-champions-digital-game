@@ -78,8 +78,6 @@ export { SHAWARMA_CARD_ID, SHAWARMA_SUPPLY } from "./data/shawarma.js";
 export { LOSS_ROWS, lossRowOf, type LossRow } from "./data/lossRewards.js";
 export { TECH_DISPLAY, isTechCard } from "./data/tech.js";
 export {
-  MASTERY_DECK,
-  isMasteryCard,
   marketCardsOf,
   masteryCardOf,
   masteryDeckOf,

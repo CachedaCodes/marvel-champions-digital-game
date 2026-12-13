@@ -6,7 +6,7 @@
  * throwaway copy — `equipAsset` / `unequipAsset` and the Mastery take/equip/unequip are pure and return the run they
  * would write — so the reason a button is dimmed is always the reason the write would give, never a second rule here.
  */
-import { PLAYABLE_CARDS, type AnyCard } from "@mc/content";
+import type { AnyCard } from "@mc/content";
 import {
   countedCardsOf,
   equipAsset,
@@ -235,7 +235,7 @@ function masteryRowsOf(
 
 function agentModelOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLeases): EndeavorDeckAgentModel {
   const loadout = loadoutOf(run, agent.id);
-  const verdict = validateRunDeck(agent, PLAYABLE_CARDS, loadout);
+  const verdict = validateRunDeck(agent, loadout);
   const deck = deckRowsOf(run, agent, leases);
   const general = generalRowsOf(run, agent, leases);
   return {
