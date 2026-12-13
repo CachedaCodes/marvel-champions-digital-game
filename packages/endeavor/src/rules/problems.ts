@@ -69,6 +69,21 @@ export type LearnProblemCode =
   /** The Agent cannot pay the 2,500 XP. */
   | "not_enough_xp";
 
+/** Why a Clearance step was refused (ticket 20): the Helicarrier actions of printed pp. 11–12, in the order asked. */
+export type ClearanceProblemCode =
+  /** An Encounter is in progress (or its Settlement still pending): the Helicarrier's actions wait (printed p. 11). */
+  | "attempt_in_progress"
+  /** The other Agent currently follows this Specialization: the two Agents' Specializations always differ. */
+  | "specialization_held_by_other_agent"
+  /** Choosing the Specialization this Agent already follows changes nothing. */
+  | "specialization_already_current"
+  /** This (column, rank) — or this Agent's crossing of rank 05 in this column — is already claimed. */
+  | "rank_already_claimed"
+  /** Ranks are claimed downward in order: this rank is ahead of the column's first rank this Agent may claim. */
+  | "rank_not_next"
+  /** The Agent cannot pay the rank's printed XP price. */
+  | "not_enough_xp";
+
 /** Why launching an Encounter was refused. */
 export type LaunchProblemCode =
   /** The Reality × DZ pair is not on the rewards chart. */

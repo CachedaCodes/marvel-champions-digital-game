@@ -55,6 +55,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       resources: [
         { id: "xp", text: "XP 0" },
         { id: "assets", text: "Assets 25" },
+        { id: "clearance", text: "Commander 02" },
       ],
     },
     {
@@ -68,6 +69,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       resources: [
         { id: "xp", text: "XP 0" },
         { id: "assets", text: "Assets 30" },
+        { id: "clearance", text: "No specialization" },
       ],
     },
   ],
@@ -106,6 +108,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
   choice: null,
   decks: { label: "Decks" },
   hero: { label: "H.E.R.O. document" },
+  clearance: { label: "Clearance" },
   log: { label: "Run log" },
   deleteRun: { label: "Delete run" },
   confirmingDelete: false,
@@ -149,6 +152,7 @@ describe("mc-endeavor-hub-page", () => {
       "choose-aspect:S",
       "map",
       "hero",
+      "clearance",
       "decks",
       "restock",
       "delete-run",
@@ -182,6 +186,7 @@ describe("mc-endeavor-hub-page", () => {
       "log",
       "show-aftermath",
       "hero",
+      "clearance",
       "decks",
       "delete-run",
     ]);
@@ -223,12 +228,14 @@ describe("mc-endeavor-hub-page", () => {
     expect(findAll(el, "mc-stat-tile").map((tile) => (tile as HTMLElement & { text: string }).text)).toEqual([
       "XP 0",
       "Assets 25",
+      "Commander 02",
       "XP 0",
       "Assets 30",
+      "No specialization",
     ]);
     // The plate is one button: its accessible name carries the strip's words, or a screen reader hears only the deck.
     expect(findAll(el, ".agent")[0]?.getAttribute("aria-label")).toBe(
-      "Agent 1: Black Widow. XP 0, Assets 25. Open the deck",
+      "Agent 1: Black Widow. XP 0, Assets 25, Commander 02. Open the deck",
     );
 
     const seen: EndeavorHubEvent[] = [];
@@ -265,6 +272,7 @@ describe("mc-endeavor-hub-page", () => {
       "choose-aspect:S",
       "map",
       "hero",
+      "clearance",
       "decks",
       "restock",
       "delete-run",
@@ -310,6 +318,7 @@ describe("mc-endeavor-hub-page", () => {
       "choose-aspect:S",
       "map",
       "hero",
+      "clearance",
       "decks",
       "restock",
       "delete-run",
@@ -474,12 +483,14 @@ describe("mc-endeavor-hub-page", () => {
     heard(el, seen);
     findAll(el, "[data-stop='choose-aspect:S']")[0]!.click();
     findAll(el, "[data-stop='log']")[0]!.click();
+    findAll(el, "[data-stop='clearance']")[0]!.click();
     findAll(el, "[data-stop='restock']")[0]!.click();
     findAll(el, "[data-stop='delete-run']")[0]!.click();
     findAll(el, "[data-stop='back']")[0]!.click();
     expect(seen).toEqual([
       { type: "choose-aspect", tier: "S" },
       { type: "log" },
+      { type: "clearance" },
       { type: "restock" },
       { type: "delete-run" },
       { type: "back" },

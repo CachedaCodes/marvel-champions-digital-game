@@ -281,6 +281,8 @@ export function startEndeavorHubScreen(
         return void go(SCENES.endeavorMap, { runId: data.runId });
       case "hero":
         return void go(SCENES.endeavorHero, { runId: data.runId });
+      case "clearance":
+        return void go(SCENES.endeavorClearance, { runId: data.runId });
       case "log":
         // Read-only: no draft, debrief or delete question has anything to guard.
         return void go(SCENES.endeavorLog, { runId: data.runId });

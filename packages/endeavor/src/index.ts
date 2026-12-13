@@ -78,6 +78,20 @@ export { SHAWARMA_CARD_ID, SHAWARMA_SUPPLY } from "./data/shawarma.js";
 export { LOSS_ROWS, lossRowOf, type LossRow } from "./data/lossRewards.js";
 export { TECH_DISPLAY, isTechCard } from "./data/tech.js";
 export {
+  CLEARANCE_RANKS,
+  CLEARANCE_RANK_COSTS,
+  CLEARANCE_SET_ASIDE_CARDS,
+  SPECIALIZATIONS,
+  clearanceCostOf,
+  clearanceRewardOf,
+  specializationAspectOf,
+  type ClearanceRank,
+  type ClearanceReward,
+  type ClearanceSetAsideCard,
+  type LmdAccess,
+  type Specialization,
+} from "./data/clearance.js";
+export {
   ALL_BUCKET_KEYS,
   PRINTED_BUCKET_KEYS,
   bucketKeyOf,
@@ -161,6 +175,26 @@ export {
   type SellOutcome,
 } from "./rules/sell.js";
 export {
+  chooseSpecialization,
+  chooseSpecializationCheck,
+  claimClearanceRank,
+  clearanceCheck,
+  clearanceStateOf,
+  clearanceTileOf,
+  highestClaimedRankOf,
+  lmdAccessOf,
+  masteryUnitsFromClearanceOf,
+  nextClearanceRankOf,
+  specializationOf,
+  type ChooseSpecializationCheck,
+  type ChooseSpecializationOutcome,
+  type ClearanceCheck,
+  type ClearanceClaim,
+  type ClearanceOutcome,
+  type ClearanceState,
+  type ClearanceTile,
+} from "./rules/clearance.js";
+export {
   LEARNABLE_ASPECTS,
   LEARN_ASPECT_COST,
   LEARN_ASPECT_PACK,
@@ -199,6 +233,7 @@ export {
 } from "./rules/influence.js";
 export type {
   BuyProblemCode,
+  ClearanceProblemCode,
   DeckMoveProblemCode,
   EndeavorProblem,
   InfluenceProblemCode,
@@ -270,6 +305,8 @@ export {
   type AgentId,
   type AssetSource,
   type Candidate,
+  type ClearanceClaimDetail,
+  type ClearanceSpecializationDetail,
   type Debrief,
   type DropSource,
   type EndeavorAgent,

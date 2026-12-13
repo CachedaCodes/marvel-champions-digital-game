@@ -438,6 +438,16 @@ export class McEndeavorHubPage extends LitElement {
           : nothing
       }
       ${
+        m.clearance
+          ? html`<mc-button
+              kind="secondary"
+              data-stop="clearance"
+              .label=${m.clearance.label}
+              @mc-press=${() => this.#say({ type: "clearance" })}
+            ></mc-button>`
+          : nothing
+      }
+      ${
         m.decks
           ? html`<mc-button
               kind="secondary"

@@ -34,6 +34,7 @@ import { encounterArtOf, outcomeArtOf } from "../../../view/endeavor-art.js";
 import { encounterNameOf } from "../../../view/endeavor-map-model.js";
 import { runDateLabel } from "../../../view/endeavor-shelf-model.js";
 import {
+  clearanceLabelOf,
   currentAgentLabelOf,
   ownedAssetsLabelOf,
   shopBuyLabelOf,
@@ -108,7 +109,7 @@ export interface EndeavorHubGlyphs {
   readonly restock: HintGlyph | null;
 }
 
-function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgentCardModel {
+function agentCardOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLeases): EndeavorAgentCardModel {
   const identity = currentCardsById().get(String(agent.identityCardId));
   // The hero's own artwork, not the roster tile: the card is a character plate, so it draws the large picture.
   const hero = heroPictureOf(identity, leases, "large");
@@ -121,10 +122,11 @@ function agentCardOf(agent: EndeavorAgent, leases: PictureLeases): EndeavorAgent
       hero.src === null ? null : { src: hero.src, cover: hero.cover, ...(hero.retry ? { retry: hero.retry } : {}) },
     aspect: { id: agent.startingAspect, label: startingAspectLabelOf(agent.startingAspect) },
     // The resource strip ticket 09 asked for (ticket 17): spendable XP and every Asset owned, decked or General.
-    // Clearance has no rank in the record yet, so its tile arrives with the clearance milestone, not as a made-up zero.
+    // Ticket 20 adds the third tile: the Agent's Clearance standing, derived from the history by the package.
     resources: [
       { id: "xp", text: xpLabelOf(agent.xp) },
       { id: "assets", text: ownedAssetsLabelOf(agent) },
+      { id: "clearance", text: clearanceLabelOf(run, agent.id) },
     ],
     openDeck: t("endeavor.hub.agentDeck", { agent: currentAgentLabelOf(agent.id) }),
   };
@@ -335,7 +337,7 @@ export function hubPageModelOf(input: {
     kicker: t("endeavor.hub.kicker"),
     world: run ? worldLabelOf(run) : "",
     agentsHeading: t("endeavor.hub.agents"),
-    agents: run ? run.agents.map((agent) => agentCardOf(agent, leases)) : [],
+    agents: run ? run.agents.map((agent) => agentCardOf(run, agent, leases)) : [],
     // Between Encounters, and not behind the delete question: the Helicarrier's own actions (printed p. 10).
     learn: run && !pending && !debrief && !state.confirmingDelete ? learnModelOf(run, state) : null,
     // A pending Settlement draft takes the shop's place, and so does an owed debrief: the run cannot buy, restock or
@@ -383,6 +385,8 @@ export function hubPageModelOf(input: {
     map: run && !pending && !debrief ? { label: t("endeavor.map.mapButton") } : null,
     // The document stays reachable between Encounters, even while a debrief is owed: it is where a recruit is recorded.
     hero: run ? { label: t("endeavor.hub.heroAction") } : null,
+    // The shared Clearance document, likewise reachable as a document; its actions refuse while an Encounter runs.
+    clearance: run ? { label: t("endeavor.hub.clearanceAction") } : null,
     // Read-only, so it stays reachable whatever the run is waiting on: the log is how a player explains the state.
     log: run ? { label: t("endeavor.hub.log") } : null,
     deleteRun: run ? { label: t("endeavor.hub.deleteRun") } : null,

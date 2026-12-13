@@ -7,6 +7,7 @@
 import type { CardId, DeckContents } from "@mc/content";
 import type { RngState } from "@mc/engine";
 import type { BucketKey, CardTier, PoolAspect } from "../data/assetPool.js";
+import type { ClearanceRank, Specialization } from "../data/clearance.js";
 import type { EndeavorDifficulty, InfluenceTier, LootTier, RealityNumber } from "../data/realities.js";
 import type { ModularTier } from "../data/modularSets.js";
 import type { AssetPool } from "../rules/pool.js";
@@ -22,7 +23,9 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * supply. Version 6 (ticket 07) added the held SHIELD Tech card and the loss streak to each Agent, the run's owed
  * debrief, the settlement's own outcome and XP lines, and the `undo` history event. Version 7 (ticket 08) added each
  * Agent's H.E.R.O. document, the shared influence decks and Candidate Pool, and the settlement's influence awards.
- * Version 8 (ticket 14) added the launched Encounter's seated heroes.
+ * Version 8 (ticket 14) added the launched Encounter's seated heroes. Ticket 20 does not move it: Clearance
+ * state is derived from `clearance-claim` and `clearance-specialization` history events and stored nowhere else,
+ * and an older record simply holds no such events yet, so no field changed meaning.
  */
 export const ENDEAVOR_RECORD_SCHEMA = 8;
 
@@ -47,9 +50,10 @@ export const seatIndexOf = (agent: AgentId): 0 | 1 => (agent === "A1" ? 0 : 1);
  * Where an Agent's copy of a card came from. A pool Asset names the bucket it was taken from; a package card was dealt
  * with the starter package, so no bucket ever held it and it must never be returned to one. A looted card came out of a
  * pool bucket as a Loot Drop's pick (and does return to one if sold); a Shawarma copy is the special reward card, which
- * no bucket holds. Clearance joins this union in a later milestone.
+ * no bucket holds. A Clearance card is the set-aside copy a rank granted (ticket 20): like a package copy it was never
+ * in a bucket — the pool page's quantities are already post-set-aside — so it is never sold back either.
  */
-export type AssetSource = "package" | "pool" | "loot" | "shawarma";
+export type AssetSource = "package" | "pool" | "loot" | "shawarma" | "clearance";
 
 /**
  * What one Loot Drop's D6 came to (printed p. 5): nothing, a Tier-C Basic card, a Tier B/A/S card roll, or Shawarma.
@@ -162,6 +166,26 @@ export interface LearnAspectDetail {
   readonly cards: readonly OwnedAsset[];
   /** How many of the 15 draws the Supply could not fill; the XP was still paid. */
   readonly shortfall: number;
+}
+
+/**
+ * What claiming a Clearance rank changed (ticket 20): the column and rank, what it cost, and its grant — the
+ * set-aside card that entered the claimer's General Assets, a Mastery Unit at ranks 09–10, or neither at rank 05
+ * (the Life Model Decoy access that claim earned is derived from the rank-05 claims themselves; see `rules/clearance.ts`).
+ */
+export interface ClearanceClaimDetail {
+  readonly specialization: Specialization;
+  readonly rank: ClearanceRank;
+  readonly cost: number;
+  /** The set-aside copy granted, in the Inventory it entered; null at the LMD rank and the Mastery ranks. */
+  readonly card: OwnedAsset | null;
+  /** Ranks 09 and 10 grant a Mastery Unit, not a card. */
+  readonly masteryUnit: boolean;
+}
+
+/** What choosing (or switching to) a Specialization changed (ticket 20): the column the Agent now follows. Free. */
+export interface ClearanceSpecializationDetail {
+  readonly specialization: Specialization;
 }
 
 /**
@@ -437,6 +461,8 @@ export interface RunEvent {
     | "purchase"
     | "sell"
     | "learn-aspect"
+    | "clearance-claim"
+    | "clearance-specialization"
     | "equip"
     | "unequip"
     | "launch"
@@ -454,6 +480,8 @@ export interface RunEvent {
     | PurchaseDetail
     | SellDetail
     | LearnAspectDetail
+    | ClearanceClaimDetail
+    | ClearanceSpecializationDetail
     | MoveDetail
     | LaunchDetail
     | SettlementDetail
