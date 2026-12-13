@@ -243,15 +243,18 @@ export const McEndeavorHubPageStyles = css`
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
+  /* Block stacking, not a flex column: the header, the Asset list and the XP row take the card's full width in turn,
+     so nothing inside can be shrunk side-by-side into a narrow column. */
   .trade-agent {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    min-width: 0;
     box-sizing: border-box;
     padding: 10px 12px;
     background: var(--mc-fill-parchment);
     outline: 2px solid var(--mc-line-ink);
     outline-offset: -2px;
+  }
+  .trade-agent > * + * {
+    margin-top: 8px;
   }
   .trade-assets-heading,
   .trade-xp-label {
@@ -270,11 +273,14 @@ export const McEndeavorHubPageStyles = css`
   .trade-asset-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
+    width: 100%;
   }
+  /* The name takes whatever the row leaves the fixed-width button: it grows and wraps at word boundaries, and its
+     min-content is its longest word — never one letter per line. */
   .trade-asset-words {
     margin: 0;
+    flex: 1 1 auto;
     min-width: 0;
     display: flex;
     align-items: baseline;
@@ -284,7 +290,7 @@ export const McEndeavorHubPageStyles = css`
   .trade-asset-label {
     font-weight: 800;
     font-size: var(--mc-small-12);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .trade-asset-meta {
     font-weight: 700;
@@ -294,7 +300,7 @@ export const McEndeavorHubPageStyles = css`
   }
   .trade-asset-row mc-button {
     flex: none;
-    min-width: 128px;
+    width: 168px;
     height: 40px;
     --mc-button-size: 11px;
   }
@@ -308,11 +314,11 @@ export const McEndeavorHubPageStyles = css`
     display: flex;
     align-items: flex-end;
     gap: 8px;
-    margin-top: 2px;
   }
+  /* The field flexes to fill what the fixed-width button leaves, but never below a usable written amount. */
   .trade-xp-field {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: 150px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -329,7 +335,7 @@ export const McEndeavorHubPageStyles = css`
   }
   .trade-xp-button {
     flex: none;
-    min-width: 150px;
+    width: 190px;
     height: 44px;
     --mc-button-size: 11px;
   }
@@ -761,6 +767,16 @@ export const McEndeavorHubPageStyles = css`
   :host([phone]) .research-agents,
   :host([phone]) .trade-agents {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* Phone Trade rows: narrower fixed buttons leave the name and the amount field the room they need. */
+  :host([phone]) .trade-asset-row mc-button {
+    width: 150px;
+  }
+  :host([phone]) .trade-xp-field {
+    min-width: 110px;
+  }
+  :host([phone]) .trade-xp-button {
+    width: 158px;
   }
   :host([phone]) .hero {
     font-size: 23px;
