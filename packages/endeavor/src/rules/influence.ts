@@ -514,6 +514,34 @@ export function returnUnchosen(
   };
 }
 
+/** One recruited hero cell an Agent may send **On Leave** (ticket 22): the hero and the cell it was recruited into. */
+export interface LeaveEligibleHero {
+  readonly identityCardId: CardId;
+  readonly reality: RealityNumber;
+  readonly tier: InfluenceTier;
+}
+
+/**
+ * The heroes an Agent may send On Leave: their own **recruited** heroes from any Reality or tier of their document
+ * (owner, 2026-12-13 — not only the just-completed Reality's), in document order. A **starting hero** is never
+ * eligible: the Reality 01 Tier-C cell has no derived refill path, so emptying it would break the document.
+ */
+export function eligibleLeaveHeroesOf(run: EndeavorRun, agent: AgentId): readonly LeaveEligibleHero[] {
+  const seated = run.agents.find((candidate) => candidate.id === agent);
+  if (!seated) return [];
+  const eligible: LeaveEligibleHero[] = [];
+  for (const reality of REALITY_NUMBERS) {
+    for (const tier of INFLUENCE_TIERS) {
+      const recruit = seated.heroDocument[reality][tier].recruit;
+      if (recruit === null) continue;
+      if (reality === 1 && tier === "C") continue;
+      if (String(recruit) === String(seated.identityCardId)) continue;
+      eligible.push({ identityCardId: recruit, reality, tier });
+    }
+  }
+  return eligible;
+}
+
 /** Every hero an Agent has in that Reality's cells: the starting hero and each recruit, tier by tier. */
 export function playableHeroesOf(run: EndeavorRun, agent: AgentId, reality: RealityNumber): readonly CardId[] {
   const seated = run.agents.find((candidate) => candidate.id === agent);

@@ -26,8 +26,8 @@
  *   Drop Zone is printed as allowed, p. 8); "All" lines count distinct encounters of the group — every encounter
  *   the row offers, the DZ-5 group's optional Ronan the Accuser included, because it is launchable there.
  *
- * The Reality lines pay their printed choice — a hero On Leave or the Loot Drop (ticket 22 answers it in the
- * settlement draft; ticket 21 records the completion and pays the Drop). Reality 06's line is flavour: no row of
+ * The Reality lines pay their printed choice — a hero On Leave or the Loot Drop (ticket 22 answers it per Agent in
+ * the completing settlement's draft and records it on the payment). Reality 06's line is flavour: no row of
  * this build completes it. The two Solo Operations LMD lines are data with no completion path until ticket 26
  * records a Life Model Decoy use.
  */

@@ -29,6 +29,8 @@ import type { StartingAspect } from "../data/starterPackages.js";
  * simply holds no such events (record validation reads only the schema and mode versions, so an older record stays readable).
  * Ticket 21's `achievement` payment events and the settlement's additive achievement fields join the same way: progress
  * is derived from the record and stored nowhere else, Loot Drop queue included, so an older record stays readable.
+ * Ticket 22's `leaves` (the settlement draft's, its detail's and its achievement payment's) join the same way: additive
+ * optional fields only, verified against this validation (schema and mode versions alone), so no bump.
  */
 export const ENDEAVOR_RECORD_SCHEMA = 8;
 
@@ -393,6 +395,45 @@ export interface SettlementAchievementAward {
   readonly reality?: RealityNumber;
 }
 
+/**
+ * What an Agent may answer a Reality completion's choice with (ticket 22, printed p. 13): send one of their own
+ * recruited heroes On Leave, or take the printed Loot Drop instead. There is no third option and no banking the choice.
+ */
+export type LeaveChoice = { readonly kind: "drop" } | { readonly kind: "leave"; readonly identityCardId: CardId };
+
+/**
+ * A Reality completion's choice as answered on the draft. A leave names the hero and the exact document cell it sat
+ * in, so the commit empties that cell and undo restores precisely it; a drop that resolved in the draft names its tier.
+ */
+export type LeaveResolution =
+  | { readonly kind: "drop"; readonly lootTier: LootTier }
+  | {
+      readonly kind: "leave";
+      readonly identityCardId: CardId;
+      /** The Reality of the cell the hero was recruited into (not necessarily the completed Reality). */
+      readonly reality: RealityNumber;
+      /** The tier of that cell, which is the tier whose Influence Deck the hero returns to. */
+      readonly tier: InfluenceTier;
+    };
+
+/**
+ * One Agent's share of a Reality completion's printed choice (ticket 22): per Agent inside the completing
+ * settlement's draft, like an influence award. `options` is `["leave", "drop"]` while the Agent has a recruited
+ * hero to send, and `["drop"]` with the Drop already resolved when they have none — the Drop is then forced.
+ * Reality #06 prints no Drop and no choice, so it never carries one of these.
+ */
+export interface LeaveAward {
+  readonly agent: AgentId;
+  /** The printed Realities line that completed (`reality-01-complete` … `reality-05-complete`). */
+  readonly lineId: string;
+  /** The Reality this completion finished. */
+  readonly reality: RealityNumber;
+  /** The Loot Tier of the Drop the choice is taken instead of. */
+  readonly lootTier: LootTier;
+  readonly options: readonly ("leave" | "drop")[];
+  readonly resolution: LeaveResolution | null;
+}
+
 /** What a recruit wrote: the hero, the completed cell and the cell it went into. */
 export interface RecruitDetail {
   readonly reality: RealityNumber;
@@ -434,6 +475,9 @@ export interface EndeavorSettlement {
   readonly influence: readonly InfluenceAward[];
   /** The achievement lines this victory completes (wins only; absent on drafts written before ticket 21). */
   readonly achievements?: readonly SettlementAchievementAward[];
+  /** The Reality completion's On Leave-or-Drop choices this victory earned, per Agent (ticket 22; absent on
+   * drafts written before it, and on drafts whose victory completed no Reality with a printed Drop). */
+  readonly leaves?: readonly LeaveAward[];
   /** Pooled Candidates an Influence Deck Reset returned to its tier's deck while this draft was drawn, in pool
    * order, so the commit can record them on its settle event for undo. Absent when no reset returned any. */
   readonly influenceResetReturns?: readonly Candidate[];
@@ -519,6 +563,9 @@ export interface SettlementDetail {
   readonly achievementLines?: readonly string[];
   /** Queued achievement payments this settlement's draft resolved, by payment event `n` (ticket 21). */
   readonly achievementDropsResolved?: readonly number[];
+  /** The Reality completion choices this settlement committed, per Agent (ticket 22): what undo reads to put a
+   * sent hero back in its cell and lift it out of its tier's deck. Absent on settlements written before ticket 22. */
+  readonly leaves?: readonly LeaveAward[];
 }
 
 /**
@@ -547,6 +594,9 @@ export interface AchievementPaymentDetail {
   readonly masteryUnits?: number;
   /** The Reality completed, where the line is a Realities line. */
   readonly reality?: RealityNumber;
+  /** Each receiving Agent's On Leave-or-Drop choice for a Realities line (ticket 22), where the completing
+   * settlement's draft offered one. Absent on payments written before ticket 22 and on back-paid catch-all lines. */
+  readonly leaves?: readonly LeaveAward[];
 }
 
 /** Undoing a settlement: the event it reverses. */

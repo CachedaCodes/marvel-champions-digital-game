@@ -236,6 +236,110 @@ describe("a win's influence award", () => {
   });
 });
 
+describe("a Reality completion's On Leave choice", () => {
+  /** Writes a recruited hero into one Agent's document cell; Agent 1's starting hero stays in Reality 01 Tier C. */
+  function withRecruit(
+    run: EndeavorRun,
+    agent: "A1" | "A2",
+    reality: 1 | 2,
+    tier: "B" | "A",
+    hero: string,
+  ): EndeavorRun {
+    return {
+      ...run,
+      agents: run.agents.map((seated) =>
+        seated.id === agent
+          ? {
+              ...seated,
+              heroDocument: {
+                ...seated.heroDocument,
+                [reality]: { ...seated.heroDocument[reality], [tier]: { recruit: cardId(hero) } },
+              },
+            }
+          : seated,
+      ) as unknown as EndeavorRun["agents"],
+    };
+  }
+
+  const leaveDraft = (run: EndeavorRun, resolved: boolean): EndeavorRun => {
+    const attempt = run.activeAttempt!;
+    const draft: EndeavorSettlement = {
+      nodeId: attempt.nodeId,
+      attempt,
+      outcome: "win",
+      reason: "villainDefeated",
+      settledAt: NOW,
+      xp: [
+        { agent: "A1", source: "dz", amount: 200 },
+        { agent: "A2", source: "dz", amount: 200 },
+      ],
+      drops: [],
+      tech: [],
+      unbandedMinions: [],
+      influence: [],
+      leaves: [
+        {
+          agent: "A1",
+          lineId: "reality-01-complete",
+          reality: 1,
+          lootTier: "L-6",
+          options: ["leave", "drop"],
+          resolution: resolved ? { kind: "leave", identityCardId: cardId("01001a"), reality: 1, tier: "B" } : null,
+        },
+        {
+          agent: "A2",
+          lineId: "reality-01-complete",
+          reality: 1,
+          lootTier: "L-6",
+          options: ["drop"],
+          resolution: { kind: "drop", lootTier: "L-6" },
+        },
+      ],
+      rolls: null,
+    };
+    return { ...run, pendingSettlement: draft };
+  };
+
+  it("presents each Agent their choice: the Drop, or their own recruited heroes with names, cells and art", () => {
+    let run = withRecruit(launchedRun(), "A1", 1, "B", "01001a");
+    run = withRecruit(run, "A1", 2, "A", "01029a");
+    const model = modelOf(state(leaveDraft(run, false)));
+    expect(model.leavesHeading).toBe("On Leave");
+    expect(model.leaves).toHaveLength(2);
+    expect(model.leaves[0]).toMatchObject({
+      agent: "A1",
+      title: "Agent 1",
+      heading: "Reality 01 complete",
+      dropLabel: "Take the L-6 Drop",
+      chosen: null,
+    });
+    expect(model.leaves[0]!.heroes.map((hero) => [hero.cardId, hero.cell])).toEqual([
+      ["01001a", "Reality 01 · Tier B"],
+      ["01029a", "Reality 02 · Tier A"],
+    ]);
+    expect(model.leaves[0]!.heroes[0]!.name).toContain("Spider-Man");
+    expect(model.leaves[0]!.heroes[1]!.name).toBe("Iron Man");
+    expect(model.leaves[0]!.heroes[0]).toHaveProperty("picture");
+    // Agent 2 recruited nobody, so the Drop was forced at draft time: no heroes to name, choice already standing.
+    expect(model.leaves[1]).toMatchObject({ agent: "A2", title: "Agent 2", heading: "Reality 01 complete" });
+    expect(model.leaves[1]!.heroes).toEqual([]);
+    expect(model.leaves[1]!.chosen).toBe("L-6 Drop");
+    expect(model.leave.enabled).toBe(false);
+    expect(model.leave.reason).toBe("Choose On Leave or the Loot Drop first.");
+  });
+
+  it("words the choices once answered, and opens the exit", () => {
+    let run = withRecruit(launchedRun(), "A1", 1, "B", "01001a");
+    run = withRecruit(run, "A1", 2, "A", "01029a");
+    const model = modelOf(state(leaveDraft(run, true)));
+    expect(model.leaves[0]!.chosen).toContain("Spider-Man");
+    expect(model.leaves[0]!.chosen).toContain("sent On Leave");
+    expect(model.leaves[1]!.chosen).toBe("L-6 Drop");
+    expect(model.leave.enabled).toBe(true);
+    expect(model.leave.reason).toBeNull();
+  });
+});
+
 describe("an achievement in the Aftermath", () => {
   it("words achievement XP lines with their printed line, and a queued achievement Drop with its source", () => {
     const run = launchedRun();
