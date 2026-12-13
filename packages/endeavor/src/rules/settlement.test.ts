@@ -16,6 +16,7 @@ import {
   chooseTech,
   commitSettlement,
   completedAchievementsOf,
+  eligibleEntries,
   emptyAssetPool,
   entriesOfBucket,
   latestSettlement,
@@ -991,9 +992,14 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     };
     return pushEvent(run, { at: NOW, kind: "settle", agent: "shared", result: "fabricated", detail });
   };
-  /** Buys Agent 1's first asset through a hand-set Tier-B space, queueing its Solo Operations Drop. */
+  /**
+   * Buys Agent 1's first asset through a hand-set Tier-B space, queueing its Solo Operations Drop. The card is
+   * the first Basic Tier-C entry this run's pool still holds: a settled Encounter's picks may already have
+   * taken bucket[0]'s only printed copy (Athletic Conditioning prints one), and a blind offer would refuse.
+   */
   const buyFirstAsset = (run: EndeavorRun): EndeavorRun => {
-    const entry = entriesOfBucket("C", "basic")[0]!;
+    const entry = eligibleEntries(run.shared.assetPool, "C", "basic")[0];
+    if (!entry) throw new Error("the fixture pool holds no Basic Tier-C copy left to buy");
     const offered: EndeavorRun = {
       ...withXp(run, 5000),
       shared: {
@@ -1001,7 +1007,7 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
         shop: {
           spaces: {
             ...run.shared.shop.spaces,
-            B: { tier: "B", state: "offered", aspect: "basic", cardId: entry.cardId, cardTier: "C" },
+            B: { tier: "B", state: "offered", aspect: "basic", cardId: entry.cardId, cardTier: entry.cardTier },
           },
         },
       },
