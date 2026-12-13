@@ -194,16 +194,16 @@ describe("launchCheck", () => {
     expect(launchCheck(run, choiceFor(3, "klaw"))).toEqual({ ok: true });
   });
 
-  it("refuses a DZ the chart does not print, and one the slice cannot run", () => {
+  it("refuses a DZ the chart does not print, and ones this build does not implement", () => {
     const run = aRun();
     expect(launchCheck(run, { ...RHINO, reality: 9 })).toMatchObject({
       ok: false,
       problems: [{ code: "unknown_drop_zone" }],
     });
     for (const [reality, dz] of [
-      [1, 4],
-      [1, 10],
-      [2, 1],
+      [4, 6],
+      [5, 1],
+      [6, 10],
     ] as const) {
       expect(launchCheck(run, { ...RHINO, reality, dz })).toMatchObject({
         ok: false,
@@ -353,9 +353,12 @@ describe("the launch itself", () => {
 
   it("refuses an illegal deck before drawing anything", () => {
     const run = aRun();
+    // The launch judges the deployed deck rebuilt from signature + deckAssets, so corrupt the Assets it rebuilds from:
+    // four copies of one Asset breaks the three-copy limit in the rebuilt deck.
+    const duplicated = run.agents[0].deckAssets[0]!;
     const agent: EndeavorAgent = {
       ...run.agents[0],
-      deck: { ...run.agents[0].deck, cards: [{ cardId: cardId("01001a") as CardId, quantity: 1 }] },
+      deckAssets: [...run.agents[0].deckAssets, duplicated, duplicated, duplicated],
     };
     const broken: EndeavorRun = { ...run, agents: [agent, run.agents[1]] };
     const check = launchCheck(broken, RHINO);
@@ -640,15 +643,22 @@ describe("seating a recruited hero", () => {
     const run = aRun();
     expect(signatureCountOf(run.agents[0].identityCardId)).toBe(15);
 
-    // Ten distinct Basic Assets take A1's deck from 40 to the 50-card ceiling, one legal move at a time.
+    // Ten distinct Basic Assets take A1's deck from 40 to the 50-card ceiling, one legal move at a time. Held by
+    // title, not id: a unique card reprinted under a second code still duplicates the title already in the deck.
+    const heldIds = new Set([
+      ...signatureCardsOf(run.agents[0].identityCardId).map(String),
+      ...run.agents[0].deckAssets.map((asset) => String(asset.cardId)),
+    ]);
+    const heldTitles = new Set(PLAYABLE_CARDS.filter((card) => heldIds.has(String(card.id))).map((card) => card.name));
     const basics = PLAYABLE_CARDS.filter(
       (card) =>
         card.type !== "hero_identity" &&
         "aspect" in card &&
         card.aspect === "basic" &&
         !("specificTo" in card) &&
-        !run.agents[0].deckAssets.some((asset) => String(asset.cardId) === String(card.id)),
+        !heldTitles.has(card.name),
     )
+      .filter((card, index, cards) => cards.findIndex((candidate) => candidate.name === card.name) === index)
       .slice(0, 10)
       .map((card) => card.id);
     let atCeiling = run;
@@ -744,9 +754,9 @@ describe("Reality progression", () => {
       {
         reality: 3,
         dz: 6,
-        scenarioId: "brotherhood-of-badoon",
-        modularSetIds: ["band_of_badoon"],
-        rewardModularSetIds: ["band_of_badoon"],
+        scenarioId: "rhino",
+        modularSetIds: ["bomb_scare"],
+        rewardModularSetIds: ["bomb_scare"],
       },
       NOW,
     );
