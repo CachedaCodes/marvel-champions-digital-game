@@ -1158,6 +1158,91 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     ]);
   });
 
+  it("pays a settlement's achievement exactly once more after undo and re-settlement, hub payments standing throughout", () => {
+    const once = commitWin(waitingAt(1, 1));
+    const bought = buyFirstAsset(once);
+    const purchasePayment = achievementPaymentsOf(bought).at(-1)!.event;
+    const xpAfterPurchase = bought.agents.map((agent) => agent.xp);
+    expect(queuedAchievementDropsOf(bought)).toEqual([
+      { payment: purchasePayment, lineId: "first-purchase", agent: "A1", lootTier: "L-3" },
+    ]);
+
+    const draftedSecond = settle(relaunched(bought, 1, 1, 2));
+    expect(draftedSecond.draft.achievements).toEqual([
+      { lineId: "standard-any-2-dz-1", agents: ["A1", "A2"], xp: 150, lootTier: null },
+    ]);
+    const committedSecond = commitSettlement(resolveEveryDrop(answerInfluence(draftedSecond.run)), NOW);
+    if (!committedSecond.ok) throw new Error(committedSecond.problems.map((problem) => problem.message).join(" "));
+    const settleSecond = committedSecond.run.history.filter((event) => event.kind === "settle").at(-1)!;
+    expect(
+      achievementPaymentsOf(committedSecond.run).map((payment) => [payment.detail.lineId, payment.detail.settlement]),
+    ).toEqual([
+      ["first-purchase", undefined],
+      ["standard-any-2-dz-1", settleSecond.n],
+    ]);
+    expect(queuedAchievementDropsOf(committedSecond.run)).toEqual([]);
+
+    const undone = undoLatestSettlement(committedSecond.run, NOW);
+    if (!undone.ok) throw new Error(undone.problems.map((problem) => problem.message).join(" "));
+    // Standing derivation after the undo: the settlement's payment is reverted (still in the raw history), the
+    // hub payment before it stands untouched, and the queued Drop it resolved is owed again.
+    expect(undone.run.agents.map((agent) => agent.xp)).toEqual(xpAfterPurchase);
+    expect(achievementPaymentsOf(undone.run).map((payment) => payment.detail.lineId)).toEqual(["first-purchase"]);
+    expect(queuedAchievementDropsOf(undone.run)).toEqual([
+      { payment: purchasePayment, lineId: "first-purchase", agent: "A1", lootTier: "L-3" },
+    ]);
+
+    // Re-settling the same win recompletes the line: the draft predicts it again (the reverted payment does not
+    // count as paid at draft or commit), the queued hub Drop rides this draft again, and it pays exactly once more.
+    const draftedThird = settle(relaunched(undone.run, 1, 1, 3));
+    expect(draftedThird.draft.influence).toEqual([]);
+    expect(draftedThird.draft.achievements).toEqual([
+      { lineId: "standard-any-2-dz-1", agents: ["A1", "A2"], xp: 150, lootTier: null },
+    ]);
+    expect(draftedThird.draft.xp.filter((line) => line.source === "achievement")).toEqual([
+      { agent: "A1", source: "achievement", amount: 150, achievementLineId: "standard-any-2-dz-1" },
+      { agent: "A2", source: "achievement", amount: 150, achievementLineId: "standard-any-2-dz-1" },
+    ]);
+    expect(
+      draftedThird.draft.drops
+        .filter((entry) => entry.source === "achievement")
+        .map((entry) => [entry.agent, entry.lootTier, entry.achievementPayment, entry.achievementLineId]),
+    ).toEqual([["A1", "L-3", purchasePayment, "first-purchase"]]);
+
+    const readyThird = resolveEveryDrop(answerInfluence(draftedThird.run));
+    const compensationThird = (agent: "A1" | "A2"): number =>
+      readyThird
+        .pendingSettlement!.drops.filter((entry) => entry.agent === agent)
+        .reduce((sum, entry) => sum + (entry.compensation ?? 0), 0);
+    const committedThird = commitSettlement(readyThird, NOW);
+    if (!committedThird.ok) throw new Error(committedThird.problems.map((problem) => problem.message).join(" "));
+    const settleThird = committedThird.run.history.filter((event) => event.kind === "settle").at(-1)!;
+    const detailThird = settleThird.detail as SettlementDetail;
+    expect(detailThird).toMatchObject({
+      xp: { A1: 350 + compensationThird("A1"), A2: 350 + compensationThird("A2") },
+      achievementLines: ["standard-any-2-dz-1"],
+      achievementDropsResolved: [purchasePayment],
+    });
+    expect(committedThird.run.agents.map((agent, index) => agent.xp - xpAfterPurchase[index]!)).toEqual([
+      detailThird.xp.A1,
+      detailThird.xp.A2,
+    ]);
+    // Three achievement events sit in the raw history (hub, reverted settlement, new settlement); exactly the
+    // hub payment and the new settlement payment stand, and the queue is empty again.
+    expect(committedThird.run.history.filter((event) => event.kind === "achievement")).toHaveLength(3);
+    expect(
+      achievementPaymentsOf(committedThird.run).map((payment) => [
+        payment.event,
+        payment.detail.lineId,
+        payment.detail.settlement,
+      ]),
+    ).toEqual([
+      [purchasePayment, "first-purchase", undefined],
+      [settleThird.n + 1, "standard-any-2-dz-1", settleThird.n],
+    ]);
+    expect(queuedAchievementDropsOf(committedThird.run)).toEqual([]);
+  });
+
   it("pays a collection the settlement's own picks complete at the commit, not in the draft's lines", () => {
     const lastBasic = entriesOfBucket("C", "basic")[0]!;
     let run = waitingAt(1, 1);
@@ -1196,6 +1281,36 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
           settlement: committed.run.history.find((event) => event.kind === "settle")!.n,
         },
       },
+    ]);
+
+    // Undoing that settlement unpays the catch-all collection (its pick leaves the standing grants, and the
+    // payment's settlement link reverts it wherever it sits); re-settling the same picks pays it once at the
+    // new commit — the reverted payment still in the raw history does not count as paid.
+    const undone = undoLatestSettlement(committed.run, NOW);
+    if (!undone.ok) throw new Error(undone.problems.map((problem) => problem.message).join(" "));
+    expect(undone.run.agents.map((agent) => agent.xp)).toEqual([0, 0]);
+    expect(achievementPaymentsOf(undone.run)).toEqual([]);
+    expect(completedAchievementsOf(undone.run).map((entry) => entry.lineId)).not.toContain("collect-all-basic-assets");
+
+    const redrafted = withDraft(relaunched(undone.run, 1, 1, 2), [
+      drop(1, "A1", "L-2", "tier-c-basic", {
+        state: "resolved",
+        aspect: "basic",
+        rewardTier: "C",
+        pick: { cardId: lastBasic.cardId, cardTier: "C", source: "loot" },
+      }),
+    ]);
+    const recommitted = commitSettlement(redrafted, NOW);
+    if (!recommitted.ok) throw new Error(recommitted.problems.map((problem) => problem.message).join(" "));
+    expect(recommitted.run.agents.map((agent) => agent.xp)).toEqual([1200, 1200]);
+    const settleAgain = recommitted.run.history.filter((event) => event.kind === "settle").at(-1)!;
+    expect(settleAgain.detail).toMatchObject({
+      xp: { A1: 1200, A2: 1200 },
+      achievementLines: ["collect-all-basic-assets"],
+    });
+    expect(achievementPaymentsOf(recommitted.run)).toHaveLength(1);
+    expect(achievementPaymentsOf(recommitted.run)).toMatchObject([
+      { detail: { lineId: "collect-all-basic-assets", xp: 1000, settlement: settleAgain.n } },
     ]);
   });
 });
