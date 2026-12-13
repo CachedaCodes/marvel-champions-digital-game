@@ -425,6 +425,12 @@ export const McEndeavorHubPageStyles = css`
     width: 100%;
     margin-top: auto;
   }
+  /* At tablet widths the plates stay halved, so the third tile wraps by the wider minimum instead of clipping. */
+  @media (min-width: 721px) and (max-width: 1100px) {
+    .resources {
+      --mc-stat-tile-min: 84px;
+    }
+  }
 
   .settlement {
     display: flex;
@@ -752,7 +758,7 @@ export const McEndeavorHubPageStyles = css`
   :host([phone]) .agents,
   :host([phone]) .shop,
   :host([phone]) .learn-agents,
-  :host([phone]) .research-agents {
+  :host([phone]) .research-agents,
   :host([phone]) .trade-agents {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -778,7 +784,7 @@ export const McEndeavorHubPageStyles = css`
       grid-template-columns: minmax(0, 1fr);
     }
     .learn-agents,
-    .research-agents {
+    .research-agents,
     .trade-agents {
       grid-template-columns: minmax(0, 1fr);
     }
