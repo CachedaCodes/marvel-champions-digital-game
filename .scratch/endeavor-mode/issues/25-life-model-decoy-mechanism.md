@@ -173,3 +173,36 @@ by the spike (the main agent runs them and reports back).
 - Table rendering/hover for a synthesized card with no art (item 4 above).
 - Online rooms are out of scope (D4: local two-Agent sessions); the pack rides `SessionConfig` for local
   play and resume, which is all Endeavor launches today.
+
+### Spike fix: id shapes, `specificTo`, and art (main agent's run + follow-up checks)
+
+The first run failed at module load: `x.endeavor.lmd.action: not a <cardCode>.<slug> ability id`. The
+validator is `ABILITY_ID = /^\d{5}[a-z]?\.[a-z0-9-]+$/` in `packages/cards/src/dsl/validate.ts:2407`, applied
+by `defineAbilities` on import (`validate.ts:2426`). The spike now uses code **`99701`** — verified unused by
+every real card and every test fixture in `packages/` (`99001`/`99002` are the fixtures' codes) — with the
+Tech a/b face convention: card `99701a`, abilities `99701a.lmd-action` / `99701b.lmd-advanced-action`. The
+pack-loader shape (`x.<pack>.<number>.<slug>`, `packages/mod-sdk/src/define.ts:5`) cannot be used here: it is
+authored through the mod SDK, which imports `@mc/cards` (`define.ts:1`), never the reverse. The card id
+itself needs only to be non-empty (`validateCard`, `packages/content/src/schema/validation.ts:356`; `cardId()`
+is an unchecked cast, `schema/ids.ts:22`) and unique in the merged pool (`cardPoolWithPacks`). One caveat for
+ticket 26: this numeric shape is correct **because** the route synthesizes the pack in client code and
+bypasses the pack loader; if ticket 26 instead shipped an installable pack JSON, the loader would require
+`x.<pack>.<number>` card codes and `x.…` ability ids (`packages/mod-sdk/src/validate.ts:197,282`) and the
+abilities would move to `definePackAbilities`.
+
+Two flagged risks are now settled from the code, and ticket 26's work shrinks accordingly:
+
+- **`specificTo: campaign` needs no encounter-set record.** The deck validator only checks the id string
+  against the campaign's set ids (`packages/engine/src/deck.ts:894`), and setup derives those ids from the
+  granted cards themselves (`campaignDeckContextOf`, `packages/engine/src/setup.ts:130` — the engine never
+  names a box); Endeavor's launch second opinion mirrors that derivation (`launch.ts:277`). The spike test
+  now proves all three arms (standalone → `campaign_card`, ungranted → `campaign_card_not_granted`, granted
+  once → legal), mirroring `sm-campaign-cards-availability.test.ts`. No set stub.
+- **No art is a designed path, not a crash.** `artFor` resolves through optional chains, so a card with no
+  `images` yields no source (`packages/client/src/art/art-source.ts:385`); the baked face spec's null-art
+  form is the "plain parchment window" (`packages/client/src/art/card-face.ts:47`), and table tiles fall
+  back to parchment plus the card's wrapped name (`packages/client/src/scenes/board/hand.ts:453`). Pack
+  fixture cards already ship with no `images` field. Ticket 26 needs only screenshot verification of the
+  in-play face and hover (hover text comes from the record), not an art asset.
+
+No other conclusion changes.
