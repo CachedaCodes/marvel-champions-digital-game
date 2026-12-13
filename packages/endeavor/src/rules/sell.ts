@@ -71,7 +71,9 @@ export function sellAsset(run: EndeavorRun, agentId: AgentId, asset: OwnedAsset,
       "asset_not_sellable",
       asset.source === "package"
         ? "A starter-package card is not part of the Supply and cannot be sold."
-        : "Shawarma is a reward card, not part of the Supply, and cannot be sold.",
+        : asset.source === "clearance"
+          ? "A Clearance card came from the set-aside deck, not the Supply, and cannot be sold."
+          : "Shawarma is a reward card, not part of the Supply, and cannot be sold.",
     );
   }
   if (entry === null) {

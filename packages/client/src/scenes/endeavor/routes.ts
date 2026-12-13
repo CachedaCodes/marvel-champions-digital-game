@@ -44,6 +44,11 @@ export interface EndeavorHeroData {
   readonly runId: string;
 }
 
+/** `/endeavor/clearance`. The run whose shared Clearance document is shown and claimed from. */
+export interface EndeavorClearanceData {
+  readonly runId: string;
+}
+
 /** `/endeavor/log`. One run's event and roll log, read-only by id like every other Endeavor screen. */
 export interface EndeavorLogData {
   readonly runId: string;

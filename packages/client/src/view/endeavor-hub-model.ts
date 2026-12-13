@@ -3,7 +3,8 @@
  * Helicarrier's tier, cost and state words. The run record is the authority for all of it; nothing here decides a rule.
  */
 import type { DeckContents } from "@mc/content";
-import type { AgentId, EndeavorAgent, ShopSpace, ShopTier } from "@mc/endeavor";
+import { clearanceTileOf } from "@mc/endeavor";
+import type { AgentId, EndeavorAgent, EndeavorRun, ShopSpace, ShopTier } from "@mc/endeavor";
 import { t } from "../i18n/translate.js";
 import { formatCount } from "./number-format.js";
 
@@ -30,6 +31,20 @@ export function xpLabelOf(xp: number): string {
 /** "Assets 25": every Asset an Agent owns, in the deck and in General Assets together. */
 export function ownedAssetsLabelOf(agent: Pick<EndeavorAgent, "deckAssets" | "generalAssets">): string {
   return t("endeavor.hub.assets", { count: formatCount(agent.deckAssets.length + agent.generalAssets.length) });
+}
+
+/**
+ * The Agent's Clearance tile: their current Specialization and highest rank claimed in it, floored at 01
+ * ("Commander 04"), or that no Specialization has been chosen yet. The rank and follower come from the
+ * package's own derivation over the history (`clearanceTileOf`); this only words them.
+ */
+export function clearanceLabelOf(run: EndeavorRun, agentId: AgentId): string {
+  const tile = clearanceTileOf(run, agentId);
+  if (tile.specialization === null) return t("endeavor.hub.clearanceNone");
+  return t("endeavor.hub.clearance", {
+    specialization: t(`endeavor.clearance.spec.${tile.specialization}`),
+    rank: String(tile.rank).padStart(2, "0"),
+  });
 }
 
 /** "Tier B": a shop space's Card Tier as the rulebook names it. */

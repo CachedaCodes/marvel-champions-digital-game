@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { cardId } from "@mc/content";
 import {
+  chooseSpecialization,
+  claimClearanceRank,
   emptyAssetPool,
   shopViewOf,
   suitUp,
@@ -116,18 +118,34 @@ describe("the Helicarrier page model", () => {
       { id: "protection", label: "Protection" },
     ]);
     // The resource strip (ticket 17): XP balance and every Asset owned, decked or General, as boxed counts.
-    // A fresh Suit-Up is 25 Assets: the package in the deck, nothing General yet.
+    // A fresh Suit-Up is 25 Assets: the package in the deck, nothing General yet. Ticket 20's third tile reads
+    // "No specialization" until an Agent chooses a track: nobody has claimed toward a rank yet.
     expect(model.agents.map((agent) => agent.resources)).toEqual([
       [
         { id: "xp", text: "XP 0" },
         { id: "assets", text: "Assets 25" },
+        { id: "clearance", text: "No specialization" },
       ],
       [
         { id: "xp", text: "XP 0" },
         { id: "assets", text: "Assets 25" },
+        { id: "clearance", text: "No specialization" },
       ],
     ]);
+    expect(model.clearance).toEqual({ label: "Clearance" });
     for (const agent of model.agents) expect(agent.picture).not.toBeNull();
+  });
+
+  it("words the Clearance tile from the Agent's standing: chosen at 01, claimed at its highest rank", () => {
+    const now = "2026-12-13T12:00:00.000Z";
+    const funded: EndeavorRun = { ...RUN, agents: [{ ...RUN.agents[0], xp: 5000 }, RUN.agents[1]] };
+    const claimed = claimClearanceRank(funded, "A1", "commander", 2, now);
+    if (!claimed.ok) throw new Error(claimed.problems[0]?.message);
+    const chosen = chooseSpecialization(claimed.run, "A2", "cavalry", now);
+    if (!chosen.ok) throw new Error(chosen.problems[0]?.message);
+    const model = modelOf(state(chosen.run));
+    expect(model.agents[0]?.resources[2]).toEqual({ id: "clearance", text: "Commander 02" });
+    expect(model.agents[1]?.resources[2]).toEqual({ id: "clearance", text: "Cavalry 01" });
   });
 
   it("shows three unrestocked spaces, in the order a restock rolls them, with what each costs", () => {

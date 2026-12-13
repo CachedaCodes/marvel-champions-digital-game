@@ -88,9 +88,10 @@ function pictureOf(leases: PictureLeases, card: AnyCard | undefined): PictureSou
   return { src: held.src, missing: t("inspect.noScan"), ...(held.retry !== undefined ? { retry: held.retry } : {}) };
 }
 
-/** "Package card", or "Basic · Tier C" for a bought Asset: where the copy came from, and where it belongs. */
+/** "Package card", "Clearance card", or "Basic · Tier C": where the copy came from, and where it belongs. */
 function noteOf(asset: OwnedAsset): string {
   if (asset.source === "package") return t("endeavor.deck.package");
+  if (asset.source === "clearance") return t("endeavor.deck.clearance");
   const card = cardOf(String(asset.cardId));
   const aspect = card !== undefined && "aspect" in card && typeof card.aspect === "string" ? card.aspect : "";
   return t("endeavor.deck.pool", {

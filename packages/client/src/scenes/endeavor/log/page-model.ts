@@ -39,6 +39,8 @@ const KIND_LABEL: Readonly<Record<RunEvent["kind"], MessageKey>> = {
   sell: "endeavor.log.kind.sell",
   "learn-aspect": "endeavor.log.kind.learnAspect",
   "research-and-development": "endeavor.log.kind.researchAndDevelopment",
+  "clearance-claim": "endeavor.log.kind.clearanceClaim",
+  "clearance-specialization": "endeavor.log.kind.clearanceSpecialization",
   equip: "endeavor.log.kind.equip",
   unequip: "endeavor.log.kind.unequip",
   launch: "endeavor.log.kind.launch",

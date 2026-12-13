@@ -23,7 +23,7 @@ export interface EndeavorAgentCardModel {
   readonly picture: PictureSource | null;
   /** The Agent's starting Aspect: its id (the chip's own colour) and its word. */
   readonly aspect: { readonly id: PoolAspect; readonly label: string };
-  /** The Agent's resources as boxed counts: XP balance and Assets owned. Clearance joins this strip with its milestone (ticket 17). */
+  /** The Agent's resources as boxed counts: XP balance, Assets owned, and Clearance standing (ticket 20). */
   readonly resources: readonly StatTile[];
   /** "Open Agent 1's deck": what a press on the plate says, and its accessible name. */
   readonly openDeck: string;
@@ -252,6 +252,8 @@ export interface EndeavorHubPageModel {
   readonly map: { readonly label: string } | null;
   /** The action that opens the H.E.R.O. document; null until the run is read. */
   readonly hero: { readonly label: string } | null;
+  /** The action that opens the shared Clearance document; null until the run is read. */
+  readonly clearance: { readonly label: string } | null;
   /** The read-only action that opens the run log, below the Agent plates; null until the run is read. */
   readonly log: { readonly label: string } | null;
   readonly deleteRun: { readonly label: string } | null;
@@ -287,6 +289,7 @@ export type EndeavorHubEvent =
   | { readonly type: "decks"; readonly agent?: AgentId }
   | { readonly type: "map" }
   | { readonly type: "hero" }
+  | { readonly type: "clearance" }
   | { readonly type: "log" }
   | { readonly type: "learn"; readonly agent: AgentId; readonly aspect: PoolAspect }
   | { readonly type: "keep-learn" }

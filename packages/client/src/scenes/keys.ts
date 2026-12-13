@@ -52,6 +52,7 @@ export const SCENES = {
   endeavorMap: "EndeavorMap",
   endeavorAftermath: "EndeavorAftermath",
   endeavorHero: "EndeavorHero",
+  endeavorClearance: "EndeavorClearance",
   endeavorLog: "EndeavorLog",
   /** Extras (`scenes/extras.ts`): the comics, artwork, hero and villain files and the soundtrack, opened by play. */
   extras: "Extras",
