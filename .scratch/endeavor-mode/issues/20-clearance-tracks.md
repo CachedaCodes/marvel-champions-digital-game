@@ -1,12 +1,10 @@
 # 20: Clearance tracks, the set-aside deck and Life Model Decoy access
 
-**What to build:** The shared Clearance document (printed pp. 11–12): four Aspect specializations, ten ranks bought with
-XP inside the Helicarrier, the fixed card each rank grants from the set-aside Clearance deck, the Mastery Units at ranks
-09–10, and Life Model Decoy access at rank 05.
+**What to build:** The shared Clearance document (printed pp. 11–12): four Aspect specializations, ten ranks bought with XP inside the Helicarrier, the fixed card each rank grants from the set-aside Clearance deck, the Mastery Units at ranks 09–10, and Life Model Decoy access at rank 05.
 
-**Blocked by:** none (order only). Its in-Encounter _use_ is ticket 24.
+**Blocked by:** None (can start immediately).
 
-**Status:** open
+**Status:** ready-for-agent
 
 - [ ] Transcribe pp. 11–12 exactly: the 24-card set-aside deck (Basics 7, Leadership 5, Justice 8, Protection 3, Aggression 1), each column's fixed card per rank, and the rank costs (02: 250, 03: 500, 04: 750, 05–08: 1,000, 09–10: 10,000 XP; 01 START).
 - [ ] The document is shared: each (column, rank) is claimed once between both Agents, proceeding down a column; a claimed card enters the claimer's Inventory.
@@ -18,16 +16,9 @@ XP inside the Helicarrier, the fixed card each rank grants from the set-aside Cl
 - [ ] The hub's resource strip gains the Clearance tile: the Agent's current specialization name and highest rank claimed in it ("Commander 04").
 - [ ] Clearance state is derived from claim events in the history (claimed ranks, each Agent's current specialization as the last chosen/claimed track, LMD access and tier); no schema bump unless derivation proves impossible.
 
-## Plan
+## Settled decisions
 
-| Question                        | Source                                    | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Track shape                     | rulebook v2.2, printed pp. 11–12          | 10 ranks × 4 specializations named by Aspect colour: THE COMMANDER (Leadership), THE CAVALRY (Protection), THE INFILTRATOR (Justice), THE TACTICIAN (Aggression). "Each asset may only be unlocked once" across the shared document.                                                                                                                                                                                                                                                                                   |
-| Switching specializations       | rulebook v2.2 p. 11; owner, 2026-12-13    | Free between Encounters to a specialization the other Agent does not hold; claimed ranks and cards are kept. The pre-first-claim commitment alternative was rejected as unprinted.                                                                                                                                                                                                                                                                                                                                     |
-| Set-aside deck vs the pool page | rulebook pp. 2, 11, 14; owner, 2026-12-13 | The deck has **24** named cards with one copy set aside each (p. 11). The p. 14 pool page shows 18 zero entries: only 15 are clearance cards (their sole copy is set aside), 9 clearance cards keep pool copies because multiples exist, and Helicarrier/Brother Voodoo/Brawn are zero for other reasons (starter decks). Reading p. 14's quantities as the post-set-aside supply (p. 2: "not added to the asset pool (unless multiples exist)") makes the two pages agree; claiming therefore never touches a bucket. |
-| Life Model Decoy                | rulebook pp. 11–12                        | Rank 05 is the convergence point of the four columns; each Agent crosses off their own checkbox. Advanced (second arrival) replaces standard: the advanced values strictly dominate, so coexistence would change no decision. Its in-Encounter use is ticket 24.                                                                                                                                                                                                                                                       |
-| Where is the state kept?        | —                                         | Derived from claim events, like the influence checkboxes; schema stays 8.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-
-## What landed
-
-(Filled when the ticket is resolved.)
+- Track shape is printed (pp. 11–12): 10 ranks × 4 specializations named by Aspect colour — THE COMMANDER (Leadership), THE CAVALRY (Protection), THE INFILTRATOR (Justice), THE TACTICIAN (Aggression); "each asset may only be unlocked once" across the shared document.
+- Switching (printed p. 11; owner, 2026-12-13): free between Encounters to a specialization the other Agent does not hold; claimed ranks and cards are kept. The pre-first-claim commitment alternative was rejected as unprinted.
+- Set-aside vs pool page (owner, 2026-12-13): the deck has 24 named cards, one copy set aside each (p. 11). The p. 14 pool page shows 18 zero entries: only 15 are clearance cards whose sole copy is set aside, 9 clearance cards keep pool copies because multiples exist, and Helicarrier/Brother Voodoo/Brawn are zero for other reasons (starter decks). Reading p. 14 quantities as the post-set-aside supply (p. 2) makes the pages agree; claiming therefore never touches a bucket.
+- Life Model Decoy (pp. 11–12): rank 05 is where the four columns converge; each Agent crosses off their own checkbox. Advanced replaces standard, because its values strictly dominate and coexistence would change no decision. Using it in an Encounter is tickets 25–26.
