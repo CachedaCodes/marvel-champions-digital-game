@@ -172,6 +172,11 @@ A Galaxy's Most Wanted Market card (never Milano-specific) an **Agent** possesse
 deck, their total cost bounded by the **Agent**'s **Mastery Units**.
 _Avoid_: mastery unit (that is the capacity, not the card)
 
+**Loadout**:
+The **Mastery Cards** an **Agent** currently equips from those they possess. Equipping is per Agent and changes only
+between Encounters; the loadout follows the Agent into every **Deploy**, whatever hero leads.
+_Avoid_: build (that is the whole deck)
+
 **Clearance track**:
 One of four columns of the shared 10-rank Clearance document, claimed downward one rank at a time with XP; each rank is
 claimed once between both **Agents**, and the two Agents follow different **Specializations** at any moment.
