@@ -66,6 +66,7 @@ import { latestSettlement, withEvent, withUndoEvent } from "./events.js";
 import { drawDie, withRoll } from "./rolls.js";
 import { ASPECT_OF_ROLL } from "./shop.js";
 import { deckOf } from "./deck.js";
+import { loadoutOf } from "./mastery.js";
 import {
   achievementAwardsForWin,
   achievementPaymentResultOf,
@@ -1208,7 +1209,8 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
       lossesInARow: settledAsLoss(agent.id) ? agent.lossesInARow + 1 : 0,
     };
     // `deckOf` is the one place the Tech card joins or leaves the deck, so the stored deck and the held card agree.
-    return { ...next, deck: deckOf(next) };
+    // The Mastery loadout joins the same way (ticket 23): derived from this run's history, cached in the deck.
+    return { ...next, deck: deckOf(next, loadoutOf(run, agent.id)) };
   });
   const [firstUpdated, secondUpdated] = updated;
   if (!firstUpdated || !secondUpdated) throw new Error("unreachable: a run always seats two Agents");
@@ -1398,7 +1400,7 @@ export function undoLatestSettlement(run: EndeavorRun, at: string): UndoOutcome 
       shieldTech: detail.techBefore[agent.id],
       lossesInARow: detail.lossStreakBefore[agent.id],
     };
-    return { ...next, deck: deckOf(next) };
+    return { ...next, deck: deckOf(next, loadoutOf(run, agent.id)) };
   });
   const [first, second] = agents;
   if (!first || !second) throw new Error("unreachable: a run always seats two Agents");

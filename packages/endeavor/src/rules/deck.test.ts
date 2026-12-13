@@ -122,11 +122,11 @@ describe("the starting package as owned Assets", () => {
       for (const aspect of ["aggression", "protection"] as const) {
         const run = runWithHero(hero, aspect, other);
         for (const agent of run.agents) {
-          expect(deckOf(agent), `${hero} ${aspect} ${agent.id}`).toEqual(agent.deck);
+          expect(deckOf(agent, []), `${hero} ${aspect} ${agent.id}`).toEqual(agent.deck);
           // 25 package cards plus a signature set of 15, or 16 for Valkyrie, whose kit prints one more.
           const expected = String(agent.identityCardId) === "25001a" ? 41 : 40;
           expect(countedCardsOf(agent.deck), `${hero} ${aspect} ${agent.id}`).toBe(expected);
-          expect(validateRunDeck(agent), `${hero} ${aspect} ${agent.id}`).toEqual({ ok: true });
+          expect(validateRunDeck(agent, []), `${hero} ${aspect} ${agent.id}`).toEqual({ ok: true });
         }
       }
     }
@@ -148,7 +148,7 @@ describe("moving an Asset between General Assets and the deck", () => {
     const agent = agentOf(outcome.run);
     expect(agent.generalAssets).toEqual([]);
     expect(agent.deckAssets).toEqual([...agentOf(run).deckAssets, asset]);
-    expect(deckOf(agent)).toEqual(agent.deck);
+    expect(deckOf(agent, [])).toEqual(agent.deck);
     expect(countedCardsOf(agent.deck)).toBe(41);
     expect(outcome.run.history).toHaveLength(1);
     expect(outcome.run.history[0]).toMatchObject({
@@ -213,15 +213,18 @@ describe("moving an Asset between General Assets and the deck", () => {
     const signature = agent.deck.cards.find(
       (line) => !agent.deckAssets.some((asset) => String(asset.cardId) === String(line.cardId)),
     )!;
-    const verdict = validateRunDeck({
-      ...agent,
-      deck: {
-        ...agent.deck,
-        cards: agent.deck.cards
-          .map((line) => (line === signature ? { ...line, quantity: line.quantity - 1 } : line))
-          .filter((line) => line.quantity > 0),
+    const verdict = validateRunDeck(
+      {
+        ...agent,
+        deck: {
+          ...agent.deck,
+          cards: agent.deck.cards
+            .map((line) => (line === signature ? { ...line, quantity: line.quantity - 1 } : line))
+            .filter((line) => line.quantity > 0),
+        },
       },
-    });
+      [],
+    );
     expect(verdict.ok).toBe(false);
     if (verdict.ok) return;
     expect(verdict.problems.map((problem) => problem.code)).toContain("identity_set_mismatch");
@@ -305,10 +308,13 @@ describe("moving an Asset between General Assets and the deck", () => {
         entry.aspect === "basic" &&
         !agent.deck.cards.some((line) => String(line.cardId) === String(entry.cardId)),
     )!;
-    const verdict = validateRunDeck({
-      ...agent,
-      deck: { ...agent.deck, cards: [...agent.deck.cards, { cardId: stranger.cardId, quantity: 1 }] },
-    });
+    const verdict = validateRunDeck(
+      {
+        ...agent,
+        deck: { ...agent.deck, cards: [...agent.deck.cards, { cardId: stranger.cardId, quantity: 1 }] },
+      },
+      [],
+    );
     expect(verdict.ok).toBe(false);
     if (verdict.ok) return;
     expect(verdict.problems.map((problem) => problem.code)).toContain("not_owned");
@@ -339,9 +345,9 @@ describe("copies by title", () => {
       deckAssets: [...agentOf(RUN).deckAssets, ...assets],
       generalAssets: [],
     };
-    const decked: EndeavorAgent = { ...agent, deck: deckOf(agent) };
+    const decked: EndeavorAgent = { ...agent, deck: deckOf(agent, []) };
     expect(countedCardsOf(decked.deck)).toBe(44);
-    const verdict = validateRunDeck(decked);
+    const verdict = validateRunDeck(decked, []);
     expect(verdict.ok).toBe(false);
     if (verdict.ok) return;
     // An id-keyed cap would see two copies of each id and pass; the title is what the rules count.
@@ -361,8 +367,8 @@ describe("copies by title", () => {
       deckAssets: [...agentOf(RUN).deckAssets, ...copies],
       generalAssets: [],
     };
-    const decked: EndeavorAgent = { ...agent, deck: deckOf(agent) };
-    const verdict = validateRunDeck(decked);
+    const decked: EndeavorAgent = { ...agent, deck: deckOf(agent, []) };
+    const verdict = validateRunDeck(decked, []);
     expect(verdict.ok).toBe(false);
     if (verdict.ok) return;
     expect(verdict.problems.map((problem) => problem.code)).toEqual(["too_many_copies"]);
@@ -387,7 +393,7 @@ describe("the three Haymakers", () => {
     const agent = agentOf(second.run);
     expect(agent.deckAssets.filter((asset) => String(asset.cardId) === "01087")).toHaveLength(3);
     expect(agent.deck.cards.find((line) => String(line.cardId) === "01087")?.quantity).toBe(3);
-    expect(validateRunDeck(agent)).toEqual({ ok: true });
+    expect(validateRunDeck(agent, [])).toEqual({ ok: true });
 
     // A third pool copy would be the fourth by title.
     const extra = withAgent(second.run, "A1", { ...agent, generalAssets: [poolCopy] });

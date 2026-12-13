@@ -9,8 +9,12 @@
  *
  * Three invariants hold after every write, and each is pinned by a test:
  *
- * 1. `deckOf(agent)` equals `agent.deck`. The deck is stored, not derived at play time, so a game reads one
- *    `DeckContents`; every move rewrites it from `deckAssets`.
+ * 1. `deckOf(agent, loadout, pool)` equals `agent.deck` for the loadout its stored deck was built with. The deck is
+ *    stored, not derived at play time, so a game reads one `DeckContents`; every move rewrites it from `deckAssets`
+ *    plus the Agent's Mastery loadout (ticket 23), which lives in the history events, never in `deckAssets` — the
+ *    stored deck is its cache, rebuilt from those two sources so a rebuild can never count a card twice. The loadout
+ *    is a required argument everywhere a deck is built or judged: a caller who has not derived it cannot silently
+ *    build a deck without it (`[]` is a statement that the Agent truly has none).
  * 2. Every owned Asset is in exactly one of `deckAssets` and `generalAssets`. Nothing is owned by being in the deck alone.
  * 3. No move touches the run's RNG: purchases and deck edits are decisions, and Restock stays the only draw.
  */
@@ -38,6 +42,7 @@ import type { AgentId, EndeavorAgent, EndeavorRun, OwnedAsset } from "../run/typ
 import type { DeckMoveProblemCode, EndeavorProblem, RunDeckProblemCode } from "./problems.js";
 import { signatureCardsOf } from "./startingDeck.js";
 import { withEvent } from "./events.js";
+import { loadoutOf } from "./mastery.js";
 
 /** Every card in a pool, by id, whichever shape the pool is given in. A pool is never edited once built, so it is
  * indexed once and reused by every row of the deck screen (`#223`'s lesson in the engine's own deck index). */
@@ -65,9 +70,14 @@ const choosableUnlocks = (agent: EndeavorAgent): readonly CoreAspect[] =>
 /**
  * The Agent's deck as it must be stored: the identity set at its printed quantities, then one line per owned Asset in the
  * deck, aggregated by card id in first-appearance order. Suit-Up and every move go through this, so the stored deck and the
- * Assets cannot disagree.
+ * Assets cannot disagree. `masteryCardIds` is required — the Agent's derived loadout, or `[]` where there is none —
+ * so no caller can build a deck that silently drops equipped Mastery Cards.
  */
-export function deckOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): DeckContents {
+export function deckOf(
+  agent: EndeavorAgent,
+  masteryCardIds: readonly CardId[],
+  pool: CardPool = PLAYABLE_CARDS,
+): DeckContents {
   const lines = new Map<string, DeckCardEntry>();
   const add = (cardId: CardId, quantity: number): void => {
     const key = String(cardId);
@@ -76,6 +86,9 @@ export function deckOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): D
   };
   for (const entry of signatureCardsOf(agent.identityCardId, pool)) add(entry.cardId, entry.quantity);
   for (const asset of agent.deckAssets) add(asset.cardId, 1);
+  // The equipped Mastery Cards (ticket 23): derived from the run's history by the caller, never owned Assets, so
+  // they join the deck here and only here — a rebuild from these sources counts each exactly once.
+  for (const cardId of masteryCardIds) add(cardId, 1);
   // The held SHIELD Tech card is campaign state, not an Asset: it joins the deck here and leaves it the same way, so no
   // owned-Asset list ever holds it and no sell or return-to-pool path can reach it (ticket 07).
   if (agent.shieldTech) add(agent.shieldTech.cardId, 1);
@@ -122,9 +135,14 @@ function copyLimitOf(cards: readonly AnyCard[]): number | null {
 /**
  * Whether an Agent's deck is legal under the rules ticket 02 settled: owned, on an allowed Aspect, the identity set at its
  * printed quantities, 40–50 counted cards, and at most three copies of any title. Every problem is reported, not just the
- * first, so a screen can say everything that is wrong at once.
+ * first, so a screen can say everything that is wrong at once. `masteryCardIds` is required — the Agent's derived
+ * loadout, or `[]` where there is none — so a deck carrying equipped Mastery Cards is never judged without them.
  */
-export function validateRunDeck(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): RunDeckValidation {
+export function validateRunDeck(
+  agent: EndeavorAgent,
+  masteryCardIds: readonly CardId[],
+  pool: CardPool = PLAYABLE_CARDS,
+): RunDeckValidation {
   const cards = poolIndex(pool);
   const identity = cards.get(String(agent.identityCardId));
   if (!identity || identity.type !== "hero_identity") {
@@ -138,7 +156,7 @@ export function validateRunDeck(agent: EndeavorAgent, pool: CardPool = PLAYABLE_
       ],
     };
   }
-  return validateAgainst(agent, identity, cards, pool);
+  return validateAgainst(agent, identity, cards, pool, masteryCardIds);
 }
 
 function validateAgainst(
@@ -146,6 +164,7 @@ function validateAgainst(
   identity: HeroIdentityCard,
   cards: ReadonlyMap<string, AnyCard>,
   pool: CardPool,
+  masteryCardIds: readonly CardId[],
 ): RunDeckValidation {
   const problems: EndeavorProblem<RunDeckProblemCode>[] = [];
   const signature = signatureCardsOf(agent.identityCardId, pool);
@@ -155,7 +174,11 @@ function validateAgainst(
     ...agent.generalAssets.map((asset) => String(asset.cardId)),
     // The held Tech card is owned by being held: it is in the deck without being an Asset (ticket 07).
     ...(agent.shieldTech ? [String(agent.shieldTech.cardId)] : []),
+    // The equipped Mastery Cards are held the same way (ticket 23): derived from the history, in the deck
+    // without being Assets, so the caller names the Agent's loadout here.
+    ...masteryCardIds.map((cardId) => String(cardId)),
   ]);
+  const masteryIds = new Set(masteryCardIds.map((cardId) => String(cardId)));
 
   // 1. Ownership: a deck line is one the Agent may have, never a card conjured into the list.
   const unowned = agent.deck.cards
@@ -177,6 +200,9 @@ function validateAgainst(
       // The held SHIELD Tech card is a campaign grant: `specificTo` an encounter set, so the ordinary offer rule
       // refuses it, while the campaign is exactly what makes it legal (RRG v1.8 p. 11; ticket 07).
       if (agent.shieldTech && String(line.cardId) === String(agent.shieldTech.cardId)) return false;
+      // An equipped Mastery Card likewise joins by the campaign's own rule (ticket 23), whatever its Aspect or
+      // campaign set: the loadout, not the deckbuilding offer, is what admits it.
+      if (masteryIds.has(String(line.cardId))) return false;
       const card = cards.get(String(line.cardId));
       return card !== undefined && !cardOfferedToDeck(card, identity, chosen).offered;
     })
@@ -311,8 +337,11 @@ export function equipAsset(
     deckAssets: [...agent.deckAssets, agent.generalAssets[placed]!],
     generalAssets: without(agent.generalAssets, placed),
   };
-  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, pool) };
-  const verdict = validateRunDeck(candidate, pool);
+  // The loadout derives from the history, the one source every rebuild in the package reads (ticket 23) — never
+  // reconstructed from the stored deck cache this move is about to rewrite.
+  const masteryCardIds = loadoutOf(run, agentId);
+  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, masteryCardIds, pool) };
+  const verdict = validateRunDeck(candidate, masteryCardIds, pool);
   if (!verdict.ok) return { ok: false, problems: verdict.problems };
 
   const history = withEvent(run.history, {
@@ -356,8 +385,9 @@ export function unequipAsset(
     deckAssets: without(agent.deckAssets, placed),
     generalAssets: [...agent.generalAssets, agent.deckAssets[placed]!],
   };
-  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, pool) };
-  const verdict = validateRunDeck(candidate, pool);
+  const masteryCardIds = loadoutOf(run, agentId);
+  const candidate: EndeavorAgent = { ...next, deck: deckOf(next, masteryCardIds, pool) };
+  const verdict = validateRunDeck(candidate, masteryCardIds, pool);
   if (!verdict.ok) return { ok: false, problems: verdict.problems };
 
   const history = withEvent(run.history, {

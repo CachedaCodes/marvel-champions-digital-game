@@ -3,13 +3,16 @@ import { describe, expect, it } from "vitest";
 import { cardId } from "@mc/content";
 import {
   ASSET_POOL_ENTRIES,
+  equipMasteryCard,
   signatureCardsOf,
   suitUp,
+  takeMasteryCard,
   type AgentId,
   type CardTier,
   type EndeavorAgent,
   type EndeavorRun,
   type OwnedAsset,
+  type RunEvent,
 } from "@mc/endeavor";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
@@ -168,5 +171,83 @@ describe("the deck page model", () => {
     expect(model.agent?.general).toHaveLength(0);
     expect(model.agent?.deck.some((row) => row.note === "Basic · Tier C")).toBe(false);
     void a2;
+  });
+});
+
+describe("the Mastery loadout section", () => {
+  const NOW = "2026-12-13T10:00:00.000Z";
+
+  /** A1 with one Clearance Unit, Brainstorm (cost 1) equipped and Calculate the Odds (cost 2) merely possessed. */
+  function masteryRun(): EndeavorRun {
+    const claim: RunEvent = {
+      n: 1,
+      at: NOW,
+      kind: "clearance-claim",
+      agent: "A1",
+      result: "fabricated claim",
+      detail: { specialization: "commander", rank: 9, cost: 10000, card: null, masteryUnit: true },
+    };
+    const taken = takeMasteryCard({ ...RUN, history: [claim] }, "A1", cardId("16150"), NOW);
+    if (!taken.ok) throw new Error("unreachable");
+    const equipped = equipMasteryCard(taken.run, "A1", cardId("16150"), NOW);
+    if (!equipped.ok) throw new Error("unreachable");
+    const possessed = takeMasteryCard(equipped.run, "A1", cardId("16154"), NOW);
+    if (!possessed.ok) throw new Error("unreachable");
+    return possessed.run;
+  }
+
+  it("shows the capacity, the equipped card and the possessed card, each with the package's own answer", () => {
+    const agent = modelOf(state(masteryRun())).agent!;
+    expect(agent.masteryHeading).toBe("Mastery loadout");
+    expect(agent.masteryCapacity).toBe("Mastery loadout: 1 of 1 Units");
+    expect(agent.mastery).toHaveLength(20);
+
+    const equipped = agent.mastery.find((row) => row.cardId === "16150")!;
+    expect(equipped).toMatchObject({
+      name: "Brainstorm",
+      unitCost: 1,
+      note: "Unit Cost 1",
+      state: "equipped",
+      action: { label: "Unequip", move: "unequip-mastery", disabled: null },
+    });
+
+    const possessed = agent.mastery.find((row) => row.cardId === "16154")!;
+    expect(possessed).toMatchObject({
+      name: "Calculate the Odds",
+      unitCost: 2,
+      note: "Unit Cost 2",
+      state: "possessed",
+      action: { label: "Equip", move: "equip-mastery" },
+    });
+    // One Unit is spent and the card costs two: the package's refusal, dimming the button.
+    expect(possessed.action?.disabled).toContain("Mastery Units");
+  });
+
+  it("offers a card still in the shared deck for the taking, free", () => {
+    const agent = modelOf(state(masteryRun())).agent!;
+    const available = agent.mastery.find((row) => row.cardId === "16174")!;
+    expect(available).toMatchObject({
+      name: "Grand Strategy",
+      unitCost: 7,
+      state: "available",
+      action: { label: "Take", move: "take-mastery", disabled: null },
+    });
+  });
+
+  it("keeps Mastery Cards out of the ordinary deck and General Assets sections", () => {
+    const agent = modelOf(state(masteryRun())).agent!;
+    expect(agent.deck.some((row) => row.cardId === "16150")).toBe(false);
+    expect(agent.general.some((row) => row.cardId === "16150")).toBe(false);
+    // The stored deck cache still counts the equipped card toward the deck's size.
+    expect(agent.size).toContain("41 counted cards");
+  });
+
+  it("shows the other Agent's possession as taken, with the package's reason", () => {
+    const agent = modelOf(state(masteryRun(), { agent: "A2" })).agent!;
+    expect(agent.masteryCapacity).toBe("Mastery loadout: 0 of 0 Units");
+    const held = agent.mastery.find((row) => row.cardId === "16150")!;
+    expect(held.state).toBe("other-agent");
+    expect(held.action?.move).toBe("take-mastery");
+    expect(held.action?.disabled).toContain("Agent 1");
   });
 });

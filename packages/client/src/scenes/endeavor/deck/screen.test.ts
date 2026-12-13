@@ -4,6 +4,7 @@
  * refusal that writes nothing, and a conflict that reloads instead of overwriting.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cardId } from "@mc/content";
 import type { EndeavorRun } from "@mc/endeavor";
 import type { EndeavorDeckPageModel } from "../../../views/endeavor/mc-endeavor-deck-page/mc-endeavor-deck-page.types.js";
 
@@ -37,7 +38,15 @@ vi.mock("../../../ui/transitions.js", () => ({
   },
 }));
 
-const { ASSET_POOL_ENTRIES, countedCardsOf, starterPackageOf, suitUp, tierCHeroesOf } = await import("@mc/endeavor");
+const {
+  ASSET_POOL_ENTRIES,
+  countedCardsOf,
+  equipMasteryCard,
+  starterPackageOf,
+  suitUp,
+  takeMasteryCard,
+  tierCHeroesOf,
+} = await import("@mc/endeavor");
 const { RouteVisit } = await import("../../../router/route-visit.js");
 const { RoutedCampaignHost } = await import("../../../views/campaign/mc-campaign-route/campaign-route-host.js");
 const { PictureLeases } = await import("../../../dom/picture-leases.js");
@@ -238,5 +247,71 @@ describe("the deck screen", () => {
     press({ type: "back" });
     await flush();
     expect(h.requests).toEqual([{ key: "EndeavorHub", data: { runId: "run-1" } }]);
+  });
+
+  it("takes a Mastery Card from the shared deck for free: one write, and the row becomes possessed", async () => {
+    const before = h.loaded as EndeavorRun;
+    const { model, press } = open();
+    await flush();
+    press({ type: "take-mastery", cardId: "16150" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.history.map((event) => event.kind)).toEqual(["mastery-take"]);
+    expect(saved.agents[0].xp).toBe(before.agents[0].xp);
+    const row = model().agent?.mastery.find((candidate) => candidate.cardId === "16150");
+    expect(row?.state).toBe("possessed");
+    // At zero Units the equip press is dimmed with the package's reason.
+    expect(row?.action.move).toBe("equip-mastery");
+    expect(row?.action.disabled).toContain("Mastery Units");
+  });
+
+  it("refuses an equip over capacity as the package words it, and writes nothing", async () => {
+    const { model, press } = open();
+    await flush();
+    press({ type: "take-mastery", cardId: "16150" });
+    await flush();
+    press({ type: "equip-mastery", cardId: "16150" });
+    await flush();
+    expect(h.saves).toHaveLength(1); // the take only
+    expect(model().error).toContain("Mastery Units");
+    expect(model().agent?.mastery.find((candidate) => candidate.cardId === "16150")?.state).toBe("possessed");
+  });
+
+  it("unequips an equipped Mastery Card in one write, back to possessed", async () => {
+    const withUnit: EndeavorRun = {
+      ...aRun(),
+      history: [
+        {
+          n: 1,
+          at: "2026-12-08T12:00:00.000Z",
+          kind: "clearance-claim",
+          agent: "A1",
+          result: "fabricated claim",
+          detail: { specialization: "commander", rank: 9, cost: 10000, card: null, masteryUnit: true },
+        },
+      ],
+    };
+    const taken = takeMasteryCard(withUnit, "A1", cardId("16150"), "2026-12-08T12:00:00.000Z");
+    if (!taken.ok) throw new Error("unreachable");
+    const equipped = equipMasteryCard(taken.run, "A1", cardId("16150"), "2026-12-08T12:00:00.000Z");
+    if (!equipped.ok) throw new Error("unreachable");
+    h.loaded = deepFreeze(equipped.run);
+
+    const { model, press } = open();
+    await flush();
+    expect(model().agent?.mastery.find((candidate) => candidate.cardId === "16150")?.state).toBe("equipped");
+    press({ type: "unequip-mastery", cardId: "16150" });
+    await flush();
+    expect(h.saves).toHaveLength(1);
+    const saved = h.saves[0] as EndeavorRun;
+    expect(saved.history.map((event) => event.kind)).toEqual([
+      "clearance-claim",
+      "mastery-take",
+      "mastery-equip",
+      "mastery-unequip",
+    ]);
+    expect(model().agent?.mastery.find((candidate) => candidate.cardId === "16150")?.state).toBe("possessed");
+    expect(model().agent?.masteryCapacity).toBe("Mastery loadout: 0 of 1 Units");
   });
 });

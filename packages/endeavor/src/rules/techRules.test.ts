@@ -37,7 +37,7 @@ function holding(run: EndeavorRun, agent: "A1" | "A2", held: HeldTech | null): E
   const agents = run.agents.map((current) => {
     if (current.id !== agent) return current;
     const next = { ...current, shieldTech: held };
-    return { ...next, deck: deckOf(next) };
+    return { ...next, deck: deckOf(next, []) };
   }) as [(typeof run.agents)[0], (typeof run.agents)[1]];
   return { ...run, agents };
 }
@@ -192,12 +192,12 @@ describe("a held Tech card in the deck", () => {
     expect(agent.deck.cards.some((line) => String(line.cardId) === String(TECH_DISPLAY[0]))).toBe(true);
     expect(agent.deckAssets.some((asset) => String(asset.cardId) === String(TECH_DISPLAY[0]))).toBe(false);
     expect(agent.generalAssets.some((asset) => String(asset.cardId) === String(TECH_DISPLAY[0]))).toBe(false);
-    expect(validateRunDeck(agent).ok).toBe(true);
+    expect(validateRunDeck(agent, []).ok).toBe(true);
   });
 
   it("is one card at most, even if storage somehow holds a duplicate line", () => {
     const run = holding(baseRun(), "A1", { cardId: TECH_DISPLAY[0]!, enhanced: false });
-    const deck = deckOf(run.agents[0]);
+    const deck = deckOf(run.agents[0], []);
     expect(deck.cards.filter((line) => String(line.cardId) === String(TECH_DISPLAY[0]))).toHaveLength(1);
   });
 });

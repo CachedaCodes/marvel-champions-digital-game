@@ -383,7 +383,7 @@ describe("a held SHIELD Tech card at launch", () => {
       const agents = base.agents.map((agent) => {
         if (agent.id !== "A1") return agent;
         const next: EndeavorAgent = { ...agent, shieldTech: { cardId: TECH, enhanced } };
-        return { ...next, deck: { ...deckOf(next) } };
+        return { ...next, deck: { ...deckOf(next, []) } };
       }) as [EndeavorAgent, EndeavorAgent];
       return { ...base, agents };
     };
@@ -461,7 +461,7 @@ describe("a Life Model Decoy at launch", () => {
 
   it("judges the seat-shaped deck: a second LMD copy in the seat is a problem the stored deck alone would miss", () => {
     const run = withLmd(aRun(), "A1", ["commander"]);
-    const deployed = deployedAgentOf(run.agents[0], run.agents[0].identityCardId);
+    const deployed = deployedAgentOf(run.agents[0], run.agents[0].identityCardId, []);
     const seat = seatOf(deployed, undefined, "standard");
     expect(engineDeckProblems(deployed, seat, PLAYABLE_CARDS)).toEqual([]);
     const doubled = { ...seat, deck: [...seat.deck, ENDEAVOR_LMD_CARD_ID] };

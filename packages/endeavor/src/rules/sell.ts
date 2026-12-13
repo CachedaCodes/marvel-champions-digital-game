@@ -10,6 +10,7 @@ import { ASSET_POOL_ENTRIES, type PoolEntry } from "../data/assetPool.js";
 import type { AgentId, EndeavorAgent, EndeavorRun, OwnedAsset } from "../run/types.js";
 import { deckOf, indexOfOwnedAsset, validateRunDeck } from "./deck.js";
 import { withEvent } from "./events.js";
+import { loadoutOf } from "./mastery.js";
 import { returnToBucket } from "./pool.js";
 import type { EndeavorProblem, SellProblemCode } from "./problems.js";
 
@@ -90,10 +91,13 @@ export function sellAsset(run: EndeavorRun, agentId: AgentId, asset: OwnedAsset,
     generalAssets: inGeneral >= 0 ? without(agent.generalAssets, inGeneral) : agent.generalAssets,
     xp: agent.xp + xp,
   };
-  const sold: EndeavorAgent = { ...next, deck: deckOf(next) };
+  // The stored deck is rebuilt with the Agent's Mastery loadout as its cache (ticket 23), so the sale's deck
+  // keeps the equipped cards the loadout derives — they were never Assets this sale could reach.
+  const loadout = loadoutOf(run, agentId);
+  const sold: EndeavorAgent = { ...next, deck: deckOf(next, loadout) };
   // Selling from the deck changes it; from General Assets there is no deck change to judge.
   if (inDeck >= 0) {
-    const verdict = validateRunDeck(sold);
+    const verdict = validateRunDeck(sold, loadout);
     if (!verdict.ok) return { ok: false, problems: verdict.problems };
   }
 

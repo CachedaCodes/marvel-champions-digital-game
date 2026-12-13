@@ -9,16 +9,18 @@ import { McEndeavorDeckPageStyles } from "./mc-endeavor-deck-page.styles.js";
 import {
   ENDEAVOR_DECK_EVENT,
   type EndeavorDeckEvent,
+  type EndeavorDeckMasteryRowModel,
   type EndeavorDeckPageModel,
   type EndeavorDeckRowModel,
 } from "./mc-endeavor-deck-page.types.js";
 
 /**
  * # Endeavor decks (page)
- * One run's two decks, one Agent at a time: a tab per Agent, "In the deck" (the identity set, then the owned Assets in it)
- * and "General Assets", each row a card face, its name, how many copies and one action — Equip or Unequip. A live counted
- * size and one legality line sit over the deck. An action that would be refused is dimmed and carries its reason; the
- * identity set has no action at all.
+ * One run's two decks, one Agent at a time: a tab per Agent, "In the deck" (the identity set, then the owned Assets in it),
+ * "General Assets", and the Mastery loadout — every card of the shared Mastery deck with its Unit Cost, taken,
+ * equipped and unequipped between Encounters — each row a card face, its name, how many copies and one action. A live
+ * counted size and one legality line sit over the deck, and the loadout's capacity over its section. An action that
+ * would be refused is dimmed and carries its reason; the identity set has no action at all.
  *
  * Nothing here judges a deck: the screen runs the package's own rules and hands the page a model.
  *
@@ -125,6 +127,35 @@ export class McEndeavorDeckPage extends LitElement {
     </article>`;
   }
 
+  #masteryRow(row: EndeavorDeckMasteryRowModel) {
+    const action = row.action;
+    return html`<article class="card" data-row=${`mastery:${row.key}`} aria-label=${`${row.name}. ${row.note}`}>
+      <div class="face">
+        <mc-picture-tile
+          card-id=${row.cardId}
+          .picture=${row.picture ?? { src: null, missing: "" }}
+          .frame=${0}
+          ground="parchment"
+        ></mc-picture-tile>
+      </div>
+      <div class="foot">
+        <div class="foot-row">
+          <p class="quantity">×1</p>
+          <p class="mastery-note">${row.note}</p>
+        </div>
+        <mc-button
+          class="action mastery-action"
+          kind=${action.move === "take-mastery" ? "primary" : "secondary"}
+          data-stop=${`${action.move}:${row.key}`}
+          .label=${action.label}
+          .disabled=${action.disabled !== null}
+          .reason=${action.disabled ?? ""}
+          @mc-press=${() => this.#say({ type: action.move, cardId: row.cardId })}
+        ></mc-button>
+      </div>
+    </article>`;
+  }
+
   #content(m: EndeavorDeckPageModel): TemplateResult {
     if (m.failed)
       return html`<mc-campaign-status
@@ -159,6 +190,7 @@ export class McEndeavorDeckPage extends LitElement {
           ? html`<div class="summary">
                 <p class="size">${agent.size}</p>
                 <p class=${agent.legal ? "legality ok" : "legality bad"} role="status">${agent.legality}</p>
+                <p class="mastery-capacity">${agent.masteryCapacity}</p>
               </div>
               ${
                 m.confirm
@@ -202,6 +234,17 @@ export class McEndeavorDeckPage extends LitElement {
                   )}
                 </div>
                 ${agent.generalEmpty ? html`<p class="empty">${agent.generalEmpty}</p>` : nothing}
+              </section>
+              <section class="section" aria-label=${agent.masteryHeading}>
+                <p class="heading">${agent.masteryHeading}</p>
+                <p class="mastery-capacity">${agent.masteryCapacity}</p>
+                <div class="rows">
+                  ${repeat(
+                    agent.mastery,
+                    (row) => row.key,
+                    (row) => this.#masteryRow(row),
+                  )}
+                </div>
               </section>`
           : nothing
       }`;

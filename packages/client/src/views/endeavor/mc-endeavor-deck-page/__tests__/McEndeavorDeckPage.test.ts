@@ -7,6 +7,7 @@ import "../mc-endeavor-deck-page.js";
 import {
   ENDEAVOR_DECK_EVENT,
   type EndeavorDeckEvent,
+  type EndeavorDeckMasteryRowModel,
   type EndeavorDeckPageModel,
   type EndeavorDeckRowModel,
 } from "../mc-endeavor-deck-page.types.js";
@@ -28,6 +29,18 @@ const row = (over: Partial<EndeavorDeckRowModel>): EndeavorDeckRowModel => ({
   asset: null,
   action: null,
   sell: null,
+  ...over,
+});
+
+const masteryRow = (over: Partial<EndeavorDeckMasteryRowModel>): EndeavorDeckMasteryRowModel => ({
+  key: "mastery:16150",
+  cardId: "16150",
+  name: "Brainstorm",
+  unitCost: 1,
+  picture: null,
+  note: "Unit Cost 1",
+  state: "possessed",
+  action: { label: "Equip", move: "equip-mastery", disabled: null },
   ...over,
 });
 
@@ -74,6 +87,34 @@ const model = (over: Partial<EndeavorDeckPageModel> = {}): EndeavorDeckPageModel
     ],
     deckEmpty: null,
     generalEmpty: null,
+    masteryHeading: "Mastery loadout",
+    masteryCapacity: "Mastery loadout: 1 of 3 Units",
+    mastery: [
+      masteryRow({
+        cardId: "16150",
+        name: "Brainstorm",
+        unitCost: 1,
+        note: "Unit Cost 1",
+        state: "equipped",
+        action: { label: "Unequip", move: "unequip-mastery", disabled: null },
+      }),
+      masteryRow({
+        key: "mastery:16154",
+        cardId: "16154",
+        name: "Calculate the Odds",
+        unitCost: 2,
+        note: "Unit Cost 2",
+      }),
+      masteryRow({
+        key: "mastery:16174",
+        cardId: "16174",
+        name: "Grand Strategy",
+        unitCost: 7,
+        note: "Unit Cost 7",
+        state: "available",
+        action: { label: "Take", move: "take-mastery", disabled: null },
+      }),
+    ],
   },
   confirm: null,
   error: null,
@@ -113,7 +154,51 @@ describe("mc-endeavor-deck-page", () => {
       "tab:A2",
       "unequip:deck:01087:-:package",
       "equip:general:01085:C:pool",
+      "unequip-mastery:mastery:16150",
+      "equip-mastery:mastery:16154",
+      "take-mastery:mastery:16174",
     ]);
+  });
+
+  it("shows the Mastery loadout section with its capacity and each card's Unit Cost", async () => {
+    const el = await mount("mc-endeavor-deck-page", { model: model() });
+    const words = wordsOf(el);
+    expect(words).toContain("Mastery loadout");
+    expect(words).toContain("Mastery loadout: 1 of 3 Units");
+    expect(words).toContain("Unit Cost 1");
+    expect(words).toContain("Unit Cost 7");
+    expect(findAll(el, ".card").map((card) => card.getAttribute("aria-label"))).toContain("Brainstorm. Unit Cost 1");
+  });
+
+  it("raises one typed event per Mastery press, carrying the card it names", async () => {
+    const el = await mount("mc-endeavor-deck-page", { model: model() });
+    const seen: EndeavorDeckEvent[] = [];
+    heard(el, seen);
+    findAll(el, "[data-stop='unequip-mastery:mastery:16150']")[0]!.click();
+    findAll(el, "[data-stop='equip-mastery:mastery:16154']")[0]!.click();
+    findAll(el, "[data-stop='take-mastery:mastery:16174']")[0]!.click();
+    expect(seen).toEqual([
+      { type: "unequip-mastery", cardId: "16150" },
+      { type: "equip-mastery", cardId: "16154" },
+      { type: "take-mastery", cardId: "16174" },
+    ]);
+  });
+
+  it("keeps a refused Mastery action dimmed with its reason", async () => {
+    const base = model();
+    const agent = base.agent!;
+    const mastery = agent.mastery.map((candidate) =>
+      candidate.cardId === "16154"
+        ? { ...candidate, action: { label: "Equip", move: "equip-mastery" as const, disabled: "Over capacity." } }
+        : candidate,
+    );
+    const el = await mount("mc-endeavor-deck-page", { model: { ...base, agent: { ...agent, mastery } } });
+    const button = findAll(el, "[data-stop='equip-mastery:mastery:16154']")[0] as HTMLElement & {
+      disabled: boolean;
+      reason: string;
+    };
+    expect(button.disabled).toBe(true);
+    expect(button.reason).toBe("Over capacity.");
   });
 
   it("raises one typed event per press, carrying the Asset a row names", async () => {

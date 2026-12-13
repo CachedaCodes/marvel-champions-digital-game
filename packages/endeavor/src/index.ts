@@ -88,6 +88,13 @@ export {
 export { LOSS_ROWS, lossRowOf, type LossRow } from "./data/lossRewards.js";
 export { TECH_DISPLAY, isTechCard } from "./data/tech.js";
 export {
+  marketCardsOf,
+  masteryCardOf,
+  masteryDeckOf,
+  milanoSpecificCardsOf,
+  type MasteryCardEntry,
+} from "./data/mastery.js";
+export {
   CLEARANCE_RANKS,
   CLEARANCE_RANK_COSTS,
   CLEARANCE_SET_ASIDE_CARDS,
@@ -247,6 +254,27 @@ export {
   type ClearanceTile,
 } from "./rules/clearance.js";
 export {
+  equipMasteryCard,
+  equipMasteryCardCheck,
+  loadoutCostOf,
+  loadoutOf,
+  masteryDeckRemainingOf,
+  masteryStateOf,
+  masteryUnitsBreakdownOf,
+  masteryUnitsOf,
+  possessedMasteryOf,
+  takeMasteryCard,
+  takeMasteryCardCheck,
+  unequipMasteryCard,
+  unequipMasteryCardCheck,
+  type EquipMasteryCheck,
+  type MasteryOutcome,
+  type MasteryState,
+  type MasteryUnitBreakdown,
+  type TakeMasteryCheck,
+  type UnequipMasteryCheck,
+} from "./rules/mastery.js";
+export {
   LEARNABLE_ASPECTS,
   LEARN_ASPECT_COST,
   LEARN_ASPECT_PACK,
@@ -316,6 +344,7 @@ export type {
   InfluenceProblemCode,
   LaunchProblemCode,
   LearnProblemCode,
+  MasteryProblemCode,
   ResearchProblemCode,
   RunDeckProblemCode,
   SellProblemCode,
@@ -407,6 +436,7 @@ export {
   type LeaveAward,
   type LeaveChoice,
   type LeaveResolution,
+  type MasteryDetail,
   type MoveDetail,
   type OwnedAsset,
   type PurchaseDetail,

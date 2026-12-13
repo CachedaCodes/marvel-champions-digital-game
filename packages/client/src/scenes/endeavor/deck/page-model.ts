@@ -1,19 +1,27 @@
 /**
  * One Agent's deck as the deck screen shows it: the identity set and the owned Assets in the deck, the Agent's General
- * Assets, a live counted size and one legality line.
+ * Assets, the Mastery loadout over the whole shared Mastery deck, a live counted size and one legality line.
  *
  * The run record is the authority for all of it. A row's action is enabled or refused by *running the real move* on a
- * throwaway copy — `equipAsset` / `unequipAsset` are pure and return the run they would write — so the reason a button is
- * dimmed is always the reason the write would give, never a second rule written here.
+ * throwaway copy — `equipAsset` / `unequipAsset` and the Mastery take/equip/unequip are pure and return the run they
+ * would write — so the reason a button is dimmed is always the reason the write would give, never a second rule here.
  */
 import type { AnyCard } from "@mc/content";
 import {
   countedCardsOf,
   equipAsset,
+  equipMasteryCard,
+  loadoutCostOf,
+  loadoutOf,
+  masteryDeckOf,
+  masteryStateOf,
+  masteryUnitsOf,
   sellAsset,
   sellPriceOf,
   signatureCardsOf,
+  takeMasteryCard,
   unequipAsset,
+  unequipMasteryCard,
   validateRunDeck,
   type AgentId,
   type AssetSource,
@@ -34,6 +42,7 @@ import { cardDisplayName } from "../../../view/hero-names.js";
 import type {
   EndeavorDeckAgentModel,
   EndeavorDeckConfirmModel,
+  EndeavorDeckMasteryRowModel,
   EndeavorDeckPageModel,
   EndeavorDeckRowModel,
   EndeavorDeckSellModel,
@@ -174,8 +183,59 @@ function generalRowsOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLe
   }));
 }
 
+/**
+ * Every card of the Mastery deck as this Agent stands with it: equipped (unequip), possessed by this Agent
+ * (equip, gated by the Units), still in the shared deck (take, free), or possessed by the other Agent (take
+ * refused). Each press runs the package's real move on a throwaway copy, so the dimmed reason is the write's own.
+ */
+function masteryRowsOf(
+  run: EndeavorRun,
+  agent: EndeavorAgent,
+  leases: PictureLeases,
+): readonly EndeavorDeckMasteryRowModel[] {
+  const state = masteryStateOf(run);
+  const otherId: AgentId = agent.id === "A1" ? "A2" : "A1";
+  const possessed = state.possessedByAgent[agent.id];
+  const loadout = state.loadoutByAgent[agent.id];
+  const heldByOther = state.possessedByAgent[otherId];
+  return masteryDeckOf().map((entry) => {
+    const id = String(entry.cardId);
+    const equipped = loadout.some((held) => String(held) === id);
+    const mine = possessed.some((held) => String(held) === id);
+    const theirs = heldByOther.some((held) => String(held) === id);
+    const move = equipped ? "unequip-mastery" : mine ? "equip-mastery" : "take-mastery";
+    const label =
+      move === "unequip-mastery"
+        ? t("endeavor.deck.unequip")
+        : move === "equip-mastery"
+          ? t("endeavor.deck.equip")
+          : t("endeavor.deck.takeMastery");
+    const outcome =
+      move === "take-mastery"
+        ? takeMasteryCard(run, agent.id, entry.cardId, "")
+        : move === "equip-mastery"
+          ? equipMasteryCard(run, agent.id, entry.cardId, "")
+          : unequipMasteryCard(run, agent.id, entry.cardId, "");
+    return {
+      key: `mastery:${id}`,
+      cardId: id,
+      name: cardNameOf(id),
+      unitCost: entry.unitCost,
+      picture: pictureOf(leases, cardOf(id)),
+      note: t("endeavor.deck.masteryCost", { cost: entry.unitCost }),
+      state: equipped ? "equipped" : mine ? "possessed" : theirs ? "other-agent" : "available",
+      action: {
+        label,
+        move,
+        disabled: outcome.ok ? null : (outcome.problems[0]?.message ?? t("endeavor.deck.saveFailed")),
+      },
+    };
+  });
+}
+
 function agentModelOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLeases): EndeavorDeckAgentModel {
-  const verdict = validateRunDeck(agent);
+  const loadout = loadoutOf(run, agent.id);
+  const verdict = validateRunDeck(agent, loadout);
   const deck = deckRowsOf(run, agent, leases);
   const general = generalRowsOf(run, agent, leases);
   return {
@@ -192,6 +252,12 @@ function agentModelOf(run: EndeavorRun, agent: EndeavorAgent, leases: PictureLea
     general,
     deckEmpty: deck.length === 0 ? t("endeavor.deck.deckEmpty") : null,
     generalEmpty: general.length === 0 ? t("endeavor.deck.generalEmpty") : null,
+    masteryHeading: t("endeavor.deck.masteryHeading"),
+    masteryCapacity: t("endeavor.deck.masteryCapacity", {
+      used: loadoutCostOf(run, agent.id),
+      units: masteryUnitsOf(run, agent.id),
+    }),
+    mastery: masteryRowsOf(run, agent, leases),
   };
 }
 
