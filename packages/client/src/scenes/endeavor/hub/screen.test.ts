@@ -443,6 +443,23 @@ describe("the Helicarrier screen", () => {
     expect(model().research?.confirm).toBeNull();
   });
 
+  it("refuses a stale R&D press in the package's words, without entering the researching state", async () => {
+    // Agent 1 has not unlocked Justice: a press naming it is stale (the page never offers it), so the screen asks
+    // the package before entering the researching state and says why, rather than stranding a silent dialog.
+    h.loaded = deepFreeze(aRun(undefined, 2000));
+    const { model, press } = open();
+    await flush();
+    press({ type: "research", agent: "A1", aspect: "justice" });
+    await flush();
+    expect(h.saves).toEqual([]);
+    expect(model().research?.confirm).toBeNull();
+    expect(model().error).toBe("Justice is an Aspect Agent 1 has not unlocked.");
+    // No question is up, so a confirm press answers nothing and writes nothing either.
+    press({ type: "confirm-research" });
+    await flush();
+    expect(h.saves).toEqual([]);
+  });
+
   it("opens the deck screen with the run's id", async () => {
     const { press } = open();
     await flush();

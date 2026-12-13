@@ -206,9 +206,9 @@ describe("the check", () => {
       problems: [{ code: "attempt_in_progress" }],
     });
 
+    // The pending gate in isolation: no Encounter launched (activeAttempt stays null), only the draft stands.
     const pending: EndeavorRun = {
       ...rich(runWithSeed(7)),
-      activeAttempt: attempt,
       pendingSettlement: {
         nodeId: attempt.nodeId,
         attempt,
@@ -288,7 +288,7 @@ describe("an exhausted Supply", () => {
     expect(next.shared.rolls.map((roll) => roll.purpose)).toEqual(["research-and-development:bundle"]);
     expect(next.history[next.history.length - 1]?.result).toBe(
       "Agent 1 bought an R&D bundle of Basic for 750 XP (rolled 1) and took 0 assets from the Supply. " +
-        "The Supply could not pay 3 of the 3 draws: 300 XP compensation instead.",
+        "The Supply could not pay 3 of the 3 draws, so Agent 1 was paid 300 XP compensation instead.",
     );
 
     // Basic's Tier-C copies stand full, but the R&D chain stops at B: the card still pays compensation.

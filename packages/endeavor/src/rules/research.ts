@@ -161,7 +161,7 @@ export function buyResearchBundle(run: EndeavorRun, agentId: AgentId, aspect: Po
   const compensationNote =
     shortfall === 0
       ? ""
-      : ` The Supply could not pay ${shortfall} of the ${bundle.length} draws: ${compensation} XP compensation instead.`;
+      : ` The Supply could not pay ${shortfall} of the ${bundle.length} draws, so ${agentLabel(agent)} was paid ${compensation} XP compensation instead.`;
   const taken = gained.length === 1 ? "1 asset" : `${gained.length} assets`;
   const history = withEvent(run.history, {
     at,

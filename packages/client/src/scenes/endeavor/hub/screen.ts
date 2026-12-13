@@ -385,12 +385,21 @@ export function startEndeavorHubScreen(
         return;
       case "confirm-learn":
         return learn();
-      case "research":
-        if (state.confirmingDelete || state.run?.pendingSettlement || state.run?.debrief) return;
+      case "research": {
+        if (state.confirmingDelete || !state.run || state.run.pendingSettlement || state.run.debrief) return;
+        // A stale press (the run moved on since the page drew it) must not enter the researching state the model
+        // would then silently drop: ask the package first, and say its refusal instead.
+        const check = researchCheck(state.run, detail.agent, detail.aspect);
+        if (!check.ok) {
+          state.error = check.problems.map((problem) => problem.message).join(" ") || t("endeavor.helicarrier.failed");
+          host.draw();
+          return;
+        }
         state.researching = { agent: detail.agent, aspect: detail.aspect };
         state.error = null;
         host.draw();
         return;
+      }
       case "keep-research":
         state.researching = null;
         host.draw();
