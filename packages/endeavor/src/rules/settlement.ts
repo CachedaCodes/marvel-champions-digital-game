@@ -19,11 +19,19 @@
  * - a **concession** (or a `teams` game) is a **void**: the attempt is released with one recorded line and no award, so
  *   conceding can never become the cheapest XP-and-Tech farm in the mode.
  *
+ * The Life Model Decoy call (ticket 26) mixes the first two per Agent, on the Encounter's real outcome: a team
+ * **win** in which an Agent called the LMD pays that Agent as a loss — the loss row for the Encounter's
+ * difficulty and the loss Tech lifecycle, no DZ or modular win rows — while the Drop Zone's influence slot
+ * still marks for both Agents and the calling Agent still receives their influence award. The other Agent
+ * settles as the win it was. A team **loss** is an ordinary loss for both, call or not. The calls are recorded
+ * on the draft and the settle event, so replay, undo and ticket 21's achievements read the same record.
+ *
  * The void is not a draft. A win and a loss are the same draft with different `outcome`, which is why the Aftermath never
  * needs to know which kind it opened.
  */
 import { PLAYABLE_CARDS, type CardId } from "@mc/content";
-import type { CardPool, RngState } from "@mc/engine";
+import type { CardPool, LogWrite, RngState } from "@mc/engine";
+import { isLmdCall, type LmdCall } from "../data/lmd.js";
 import { dropZoneOf, type DropZoneNumber, type LootTier, type RealityNumber } from "../data/realities.js";
 import { REWARD_CARD_TIER, needsAspectRoll, rewardTypeOf } from "../data/rewardTable.js";
 import { POOL_ASPECTS, type CardTier, type PoolAspect } from "../data/assetPool.js";
@@ -89,6 +97,9 @@ export interface SettleRequest {
   readonly minionsDefeated: Readonly<Record<AgentId, readonly CardId[]>>;
   /** Side schemes defeated this game, both seats together. */
   readonly sideSchemesDefeated: number;
+  /** The Life Model Decoy call each Agent made in this game, or null — read from the finished game's campaign
+   * writes (`lmdCallsOfWrites`). Absent means no call was recorded for that Agent. */
+  readonly lmdCalls?: Readonly<Partial<Record<AgentId, LmdCall | null>>>;
 }
 
 /**
@@ -140,6 +151,61 @@ const refuseSettle = (
 });
 
 const agentLabelOf = (agent: AgentId): string => (agent === "A1" ? "Agent 1" : "Agent 2");
+
+/** No Life Model Decoy call by either Agent: the record every absent or older input normalizes to. */
+const noLmdCalls = (): Record<AgentId, LmdCall | null> => ({ A1: null, A2: null });
+
+/**
+ * The calls a settle request carries, normalized per Agent — or null when a present value is not a call an
+ * activation can record, which the settler refuses as impossible game facts rather than paying as nothing.
+ */
+function lmdCallsOfRequest(calls: SettleRequest["lmdCalls"]): Record<AgentId, LmdCall | null> | null {
+  const normalized = noLmdCalls();
+  for (const agent of ["A1", "A2"] as const) {
+    const call = calls?.[agent];
+    if (call === undefined || call === null) continue;
+    if (!isLmdCall(call)) return null;
+    normalized[agent] = call;
+  }
+  return normalized;
+}
+
+/** The calls a stored draft or settle detail carries, normalized the same way (absent stays absent-as-null). */
+function lmdCallsOfRecord(
+  calls: Readonly<Partial<Record<AgentId, LmdCall | null>>> | undefined,
+): Record<AgentId, LmdCall | null> {
+  return {
+    A1: calls?.A1 !== undefined && isLmdCall(calls.A1) ? calls.A1 : null,
+    A2: calls?.A2 !== undefined && isLmdCall(calls.A2) ? calls.A2 : null,
+  };
+}
+
+/**
+ * The Life Model Decoy calls a finished game recorded, per Agent: the first `lmdCall` campaign write each
+ * seat made (the discard cost allows at most one), seat 1 → A1 and seat 2 → A2 as `seatOf` seats them.
+ * Anything else — another field, a shared write, an unrecognized option — is not a call and is ignored, so
+ * a game that never drew the card settles exactly as it always has.
+ */
+export function lmdCallsOfWrites(writes: readonly LogWrite[] | null | undefined): Record<AgentId, LmdCall | null> {
+  const calls = noLmdCalls();
+  for (const write of writes ?? []) {
+    if (write.field !== "lmdCall" || write.value.kind !== "choice" || !isLmdCall(write.value.option)) continue;
+    const agent: AgentId | null = write.seatNumber === 1 ? "A1" : write.seatNumber === 2 ? "A2" : null;
+    if (agent !== null && calls[agent] === null) calls[agent] = write.value.option;
+  }
+  return calls;
+}
+
+/**
+ * Whether this Agent is paid as a loss: every Agent of a lost Encounter, and — on a won one — only an Agent
+ * who called the Life Model Decoy (ticket 26). The Encounter itself still settles with its real outcome, so
+ * the Drop Zone clears and its influence slot marks for both.
+ */
+const settledAsLossOf = (
+  outcome: "win" | "loss",
+  calls: Readonly<Record<AgentId, LmdCall | null>>,
+  agent: AgentId,
+): boolean => outcome === "loss" || calls[agent] !== null;
 
 /** One line for the roll log, in the words a provenance screen can show. */
 const rewardLabelOf = (reward: RewardType): string => {
@@ -207,12 +273,13 @@ interface DrawnDrop {
 
 /**
  * The drops a draft owes, in draw order: per Agent, the DZ row's printed tiers, then the counted modular rows
- * (highest tier first), then the credited minion defeats in game order, then the loss row. A loss has no DZ or modular
- * rows and exactly one loss-row drop.
+ * (highest tier first), then the credited minion defeats in game order, then the loss row. An Agent settled
+ * as a loss (`settledAsLossOf`) has no DZ or modular rows and exactly one loss-row drop; the minion defeats
+ * are credited either way, exactly as a loss has always paid them.
  */
 function dropsToDraw(
   run: EndeavorRun,
-  outcome: "win" | "loss",
+  settledAsLoss: Readonly<Record<AgentId, boolean>>,
   request: SettleRequest,
   pool: CardPool,
 ): { readonly drops: readonly DrawnDrop[]; readonly unbanded: EndeavorSettlement["unbandedMinions"] } {
@@ -221,24 +288,21 @@ function dropsToDraw(
   const drops: DrawnDrop[] = [];
   const unbanded: { agent: AgentId; cardId: CardId; hp: number }[] = [];
 
-  const modularCounted =
-    outcome === "win"
-      ? attempt.rewardModularSetIds
-          .map((setId) => ({ setId, tier: modularTierOf(setId) }))
-          .filter((entry): entry is { setId: string; tier: ModularTier } => entry.tier !== null)
-          .sort((left, right) => Number(right.tier.slice(2)) - Number(left.tier.slice(2)))
-      : [];
+  const modularCounted = attempt.rewardModularSetIds
+    .map((setId) => ({ setId, tier: modularTierOf(setId) }))
+    .filter((entry): entry is { setId: string; tier: ModularTier } => entry.tier !== null)
+    .sort((left, right) => Number(right.tier.slice(2)) - Number(left.tier.slice(2)));
 
   for (const agent of run.agents) {
-    if (outcome === "win") {
+    if (!settledAsLoss[agent.id]) {
       const row = dropZoneOf(attempt.reality, attempt.dz);
       if (!row) throw new Error(`unreachable: ${attempt.reality}/DZ-${attempt.dz} has no printed rewards row`);
       for (const lootTier of row.loot) drops.push({ agent: agent.id, source: "dz", lootTier });
+      for (const set of modularCounted) {
+        drops.push({ agent: agent.id, source: "modular", lootTier: modularRewardOf(set.tier).loot, modularSet: set });
+      }
     } else {
       drops.push({ agent: agent.id, source: "loss", lootTier: lossRowOf(attempt.difficulty).loot });
-    }
-    for (const set of modularCounted) {
-      drops.push({ agent: agent.id, source: "modular", lootTier: modularRewardOf(set.tier).loot, modularSet: set });
     }
     for (const cardId of request.minionsDefeated[agent.id]) {
       const hp = minionHealthOf(cardId, pool);
@@ -338,25 +402,24 @@ function rollOneDrop(input: {
 
 /**
  * The XP lines a draft owes, per Agent, in payout order: the row first, then the modular sum, the side schemes,
- * then the achievement lines this victory completes (ticket 21), each naming its printed line.
+ * then the achievement lines this victory completes (ticket 21), each naming its printed line. An Agent settled
+ * as a loss (`settledAsLossOf`) takes the loss row at the Encounter's difficulty and no modular sum; the side
+ * schemes are shared either way, exactly as a loss has always paid them.
  */
 function xpLinesToPay(
   run: EndeavorRun,
-  outcome: "win" | "loss",
+  settledAsLoss: Readonly<Record<AgentId, boolean>>,
   request: SettleRequest,
   achievementAwards: readonly SettlementAchievementAward[] = [],
 ): readonly SettlementXpLine[] {
   const attempt = run.activeAttempt;
   if (!attempt) throw new Error("unreachable: a draft is worked out over a launched attempt");
   const lines: SettlementXpLine[] = [];
-  const modular =
-    outcome === "win"
-      ? attempt.rewardModularSetIds
-          .map((setId) => ({ setId, tier: modularTierOf(setId) }))
-          .filter((entry): entry is { setId: string; tier: ModularTier } => entry.tier !== null)
-      : [];
+  const modular = attempt.rewardModularSetIds
+    .map((setId) => ({ setId, tier: modularTierOf(setId) }))
+    .filter((entry): entry is { setId: string; tier: ModularTier } => entry.tier !== null);
   for (const agent of run.agents) {
-    if (outcome === "win") {
+    if (!settledAsLoss[agent.id]) {
       const row = dropZoneOf(attempt.reality, attempt.dz);
       if (!row) throw new Error(`unreachable: ${attempt.reality}/DZ-${attempt.dz} has no printed rewards row`);
       lines.push({ agent: agent.id, source: "dz", amount: row.xp });
@@ -368,7 +431,7 @@ function xpLinesToPay(
         difficulty: attempt.difficulty,
       });
     }
-    if (modular.length > 0) {
+    if (!settledAsLoss[agent.id] && modular.length > 0) {
       lines.push({
         agent: agent.id,
         source: "modular",
@@ -428,22 +491,33 @@ export function settleEncounter(
       `The game reported ${request.sideSchemesDefeated} completed side schemes; a count is a non-negative integer.`,
     );
   }
+  const lmdCalls = lmdCallsOfRequest(request.lmdCalls);
+  if (lmdCalls === null) {
+    return refuseSettle(
+      "invalid_game_facts",
+      "The game reported a Life Model Decoy call that no activation can record.",
+    );
+  }
 
   const attempt = run.activeAttempt;
   if (request.outcome.result === "conceded" || request.outcome.result === "teams") {
-    return { kind: "void", run: voidRun(run, request, at) };
+    return { kind: "void", run: voidRun(run, request, at, lmdCalls) };
   }
   const outcome = request.outcome.result === "win" ? "win" : "loss";
+  // Per Agent, on the real outcome: a loss settles both as losses; a win settles a calling Agent as a loss
+  // and the other as the win it was (ticket 26). The draft's own outcome stays the real one throughout.
+  const settledAsLoss: Record<AgentId, boolean> = {
+    A1: settledAsLossOf(outcome, lmdCalls, "A1"),
+    A2: settledAsLossOf(outcome, lmdCalls, "A2"),
+  };
 
   let drawn: { readonly drops: readonly DrawnDrop[]; readonly unbanded: EndeavorSettlement["unbandedMinions"] };
   try {
-    drawn = dropsToDraw(run, outcome, request, pool);
+    drawn = dropsToDraw(run, settledAsLoss, request, pool);
   } catch (error) {
     if (error instanceof InvalidGameFacts) return refuseSettle("invalid_game_facts", error.message);
     throw error;
   }
-  // The achievement lines this victory completes, worked out against the shipped record (ticket 21): their XP
-  // rides this draft, and a Reality completion's Drop is drawn with this Aftermath's own drops below.
   const achievementAwards =
     outcome === "win"
       ? achievementAwardsForWin(run, {
@@ -453,7 +527,7 @@ export function settleEncounter(
           modularSetIds: attempt.modularSetIds,
         })
       : [];
-  const xp = xpLinesToPay(run, outcome, request, achievementAwards);
+  const xp = xpLinesToPay(run, settledAsLoss, request, achievementAwards);
 
   // The influence checkboxes a victory filled. The award is worked out before the drops but a reveal is drawn after
   // them, so the DZ's own rewards keep their printed order and the draft's roll range covers the reveals too.
@@ -557,7 +631,10 @@ export function settleEncounter(
     settledAt: at,
     xp,
     drops,
-    tech: outcome === "loss" ? [techOfferFor(run, "A1"), techOfferFor(run, "A2")] : [],
+    // The loss Tech lifecycle, per Agent settled as a loss: both on a team loss, only the caller on a team
+    // win (ticket 26), nobody on an ordinary win.
+    tech: (["A1", "A2"] as const).filter((agent) => settledAsLoss[agent]).map((agent) => techOfferFor(run, agent)),
+    lmdCalls,
     unbandedMinions: drawn.unbanded,
     influence: awards,
     ...(achievementAwards.length > 0 ? { achievements: achievementAwards } : {}),
@@ -722,7 +799,12 @@ export function chooseInfluence(run: EndeavorRun, agent: AgentId, choice: Influe
 
 /** The void: release the attempt with one recorded line and award nothing. It never draws, so it cannot move the run's
  * RNG or its economy. */
-function voidRun(run: EndeavorRun, request: SettleRequest, at: string): EndeavorRun {
+function voidRun(
+  run: EndeavorRun,
+  request: SettleRequest,
+  at: string,
+  lmdCalls: Readonly<Record<AgentId, LmdCall | null>>,
+): EndeavorRun {
   const attempt = run.activeAttempt;
   if (!attempt) throw new Error("unreachable: a void is worked out over a launched attempt");
   const detail = {
@@ -742,6 +824,8 @@ function voidRun(run: EndeavorRun, request: SettleRequest, at: string): Endeavor
     techAfter: { A1: run.agents[0].shieldTech, A2: run.agents[1].shieldTech },
     lossStreakBefore: { A1: run.agents[0].lossesInARow, A2: run.agents[1].lossesInARow },
     modularSetIds: attempt.modularSetIds,
+    // A void pays nothing, but the call was still made in this game: record it as every settlement does.
+    lmdCalls,
   };
   return {
     ...run,
@@ -914,11 +998,18 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     A1: run.agents[0].lossesInARow,
     A2: run.agents[1].lossesInARow,
   };
-  // A victory returns the held Tech card to the display; a loss applies each Agent's choice.
+  // A victory returns the held Tech card to the display; a loss applies each Agent's choice. Per Agent
+  // (ticket 26): an Agent settled as a loss — every Agent of a lost Encounter, or the LMD caller of a won
+  // one — keeps the card its Tech lifecycle settled, and its loss streak grows; the other Agent's card
+  // returns on the win and its streak resets, exactly as an ordinary victory has always committed.
+  const lmdCalls = lmdCallsOfRecord(draft.lmdCalls);
+  const settledAsLoss = (agent: AgentId): boolean => settledAsLossOf(draft.outcome, lmdCalls, agent);
   const settled = settledTechOf(run);
   if (!settled.ok) return { ok: false, problems: settled.problems };
-  const techAfter: Record<AgentId, HeldTech | null> =
-    draft.outcome === "win" ? { A1: null, A2: null } : { A1: settled.held.A1, A2: settled.held.A2 };
+  const techAfter: Record<AgentId, HeldTech | null> = {
+    A1: settledAsLoss("A1") ? settled.held.A1 : null,
+    A2: settledAsLoss("A2") ? settled.held.A2 : null,
+  };
 
   const achievementDropsResolved = [
     ...new Set(draft.drops.flatMap((drop) => (drop.achievementPayment !== undefined ? [drop.achievementPayment] : []))),
@@ -939,6 +1030,9 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
     techBefore,
     techAfter,
     lossStreakBefore,
+    // The calls settlement paid from, per Agent (ticket 26): with `outcome` above it is the whole
+    // per-Agent treatment, so undo reverses exactly what was committed and ticket 21 reads the same record.
+    lmdCalls,
     influence: draft.influence,
     // What a reset returned from the pool during this draft, for undo; absent (as on older records) when none did.
     ...(draft.influenceResetReturns?.length ? { influenceResetReturns: draft.influenceResetReturns } : {}),
@@ -973,7 +1067,7 @@ export function commitSettlement(run: EndeavorRun, at: string): CommitOutcome {
       xp: agent.xp + xp[agent.id],
       generalAssets: [...agent.generalAssets, ...cards[agent.id]],
       shieldTech: techAfter[agent.id],
-      lossesInARow: draft.outcome === "win" ? 0 : agent.lossesInARow + 1,
+      lossesInARow: settledAsLoss(agent.id) ? agent.lossesInARow + 1 : 0,
     };
     // `deckOf` is the one place the Tech card joins or leaves the deck, so the stored deck and the held card agree.
     return { ...next, deck: deckOf(next) };
@@ -1228,6 +1322,8 @@ export interface EndeavorAftermath {
   readonly lines: readonly AftermathLine[];
   readonly drops: readonly SettlementDrop[];
   readonly tech: EndeavorSettlement["tech"];
+  /** The Life Model Decoy call each Agent made in this Encounter, or null (ticket 26). */
+  readonly lmdCalls: Readonly<Record<AgentId, LmdCall | null>>;
   /** The influence checkboxes this victory filled and what each has chosen so far (ticket 08). */
   readonly influence: readonly InfluenceAward[];
   /** The achievement lines this victory completes, as worked out for the draft (ticket 21). */
@@ -1376,6 +1472,7 @@ export function aftermathOf(run: EndeavorRun): EndeavorAftermath | null {
     lines,
     drops: draft.drops,
     tech: draft.tech,
+    lmdCalls: lmdCallsOfRecord(draft.lmdCalls),
     influence: draft.influence,
     achievements: draft.achievements ?? [],
     resolved: draft.drops.filter((drop) => drop.state === "resolved").length,

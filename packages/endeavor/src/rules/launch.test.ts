@@ -1,15 +1,19 @@
 ﻿import { describe, expect, it } from "vitest";
 import { PLAYABLE_CARDS, cardId, type CardId } from "@mc/content";
 import { ASSET_POOL_ENTRIES } from "../data/assetPool.js";
+import { ENDEAVOR_LMD_ADVANCED_FACE, ENDEAVOR_LMD_CARD_ID } from "../data/lmd.js";
+import type { Specialization } from "../data/clearance.js";
 import { ENCOUNTER_MODULAR_SETS, type RealityNumber } from "../data/realities.js";
 import { tierCHeroesOf } from "../data/heroTiers.js";
 import { suitUp } from "../run/suitUp.js";
-import type { EndeavorAgent, EndeavorRun } from "../run/types.js";
+import type { EndeavorAgent, EndeavorRun, RunEvent } from "../run/types.js";
 import { deckOf, equipAsset, countedCardsOf } from "./deck.js";
 import { withUndoEvent } from "./events.js";
 import {
   attemptNumberOf,
   defaultHeroesOf,
+  deployedAgentOf,
+  engineDeckProblems,
   gameDifficultyOf,
   isRepeatPlay,
   launchCheck,
@@ -392,6 +396,91 @@ describe("a held SHIELD Tech card at launch", () => {
 
     const flipped = seatOf(withTech(true).agents[0]);
     expect(flipped.grantFaces).toEqual([{ cardId: TECH, face: "Compact Darts" }]);
+  });
+});
+
+/** One rank-05 Clearance claim event, as the derivation reads it: access comes from these events alone. */
+function lmdClaimEvent(run: EndeavorRun, agent: "A1" | "A2", specialization: Specialization): RunEvent {
+  return {
+    n: run.history.length + 1,
+    at: NOW,
+    kind: "clearance-claim",
+    agent,
+    result: "fixture claim",
+    detail: { specialization, rank: 5, cost: 1000, card: null, masteryUnit: false },
+  };
+}
+
+/** A run whose `agent` has crossed rank 05 in each named column: standard access, advanced on the second. */
+function withLmd(run: EndeavorRun, agent: "A1" | "A2", columns: readonly Specialization[]): EndeavorRun {
+  let next = run;
+  for (const specialization of columns)
+    next = { ...next, history: [...next.history, lmdClaimEvent(next, agent, specialization)] };
+  return next;
+}
+
+describe("a Life Model Decoy at launch", () => {
+  const hasLmd = (deck: readonly CardId[]): number =>
+    deck.filter((id) => String(id) === String(ENDEAVOR_LMD_CARD_ID)).length;
+
+  it("grants the standard copy to the seat that earned access, launch-only: the stored deck never holds it", () => {
+    const run = withLmd(aRun(), "A1", ["commander"]);
+    expect(launchCheck(run, choiceFor(1, "rhino"))).toEqual({ ok: true });
+
+    const launched = launchEncounter(run, choiceFor(1, "rhino"), NOW);
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    const [first, second] = launched.plan.seats;
+    expect(hasLmd(first!.deck)).toBe(1);
+    expect(first!.grantedCardIds.map(String)).toContain(String(ENDEAVOR_LMD_CARD_ID));
+    expect(first!.grantFaces).toBeUndefined();
+    // Permanent and granted: the counted size is still the stored deck's, exactly as a Tech card behaves.
+    const stored = run.agents[0].deck.cards.reduce((count, line) => count + line.quantity, 0);
+    expect(first!.deck).toHaveLength(stored + 1);
+    // The other seat earned nothing and carries nothing.
+    expect(hasLmd(second!.deck)).toBe(0);
+    expect(second!.grantedCardIds.map(String)).not.toContain(String(ENDEAVOR_LMD_CARD_ID));
+    // Launch-only: access is derived, so neither the run's stored deck nor its Assets gain the card.
+    expect(launched.run.agents[0].deck.cards.map((line) => String(line.cardId))).not.toContain(
+      String(ENDEAVOR_LMD_CARD_ID),
+    );
+    expect(launched.run.agents[0].deckAssets).toEqual(run.agents[0].deckAssets);
+    expect(launched.run.agents[0].generalAssets).toEqual(run.agents[0].generalAssets);
+  });
+
+  it("turns an advanced copy over to its Advanced face, replacing standard rather than beside it", () => {
+    const run = withLmd(aRun(), "A2", ["commander", "cavalry"]);
+    const launched = launchEncounter(run, choiceFor(1, "rhino"), NOW);
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    const [first, second] = launched.plan.seats;
+    expect(hasLmd(first!.deck)).toBe(0);
+    expect(hasLmd(second!.deck)).toBe(1);
+    expect(second!.grantFaces).toEqual([{ cardId: ENDEAVOR_LMD_CARD_ID, face: ENDEAVOR_LMD_ADVANCED_FACE }]);
+  });
+
+  it("judges the seat-shaped deck: a second LMD copy in the seat is a problem the stored deck alone would miss", () => {
+    const run = withLmd(aRun(), "A1", ["commander"]);
+    const deployed = deployedAgentOf(run.agents[0], run.agents[0].identityCardId);
+    const seat = seatOf(deployed, undefined, "standard");
+    expect(engineDeckProblems(deployed, seat, PLAYABLE_CARDS)).toEqual([]);
+    const doubled = { ...seat, deck: [...seat.deck, ENDEAVOR_LMD_CARD_ID] };
+    expect(engineDeckProblems(deployed, doubled, PLAYABLE_CARDS).length).toBeGreaterThan(0);
+    // And the plain seat, with no access named, is the seat the stored deck describes: no copy, no grant.
+    const plain = seatOf(deployed);
+    expect(hasLmd(plain.deck)).toBe(0);
+    expect(plain.grantedCardIds.map(String)).not.toContain(String(ENDEAVOR_LMD_CARD_ID));
+  });
+
+  it("leaves a run with no access exactly as it was: no copy in any seat", () => {
+    const launched = launchEncounter(aRun(), choiceFor(1, "rhino"), NOW);
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    for (const seat of launched.plan.seats) {
+      expect(hasLmd(seat.deck)).toBe(0);
+      expect(seat.grantedCardIds.map(String)).not.toContain(String(ENDEAVOR_LMD_CARD_ID));
+      expect(seat.grantFaces).toBeUndefined();
+    }
   });
 });
 

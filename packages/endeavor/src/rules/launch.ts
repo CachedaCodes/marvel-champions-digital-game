@@ -12,7 +12,8 @@
  * `CampaignGrant` with `deckSize: "counted"`: the engine waives the Aspect restriction for those copies while still
  * counting them toward 40–50 (ticket 02's recorded seam). Identity-set cards need no grant — the engine already exempts
  * the chosen identity's own cards — and a permanent later added to the deck (SHIELD Tech, ticket 07) will be granted
- * without a size rule.
+ * without a size rule. The Life Model Decoy copy is the same shape again (ticket 26): a launch-only grant off derived
+ * Clearance access, in the seat's deck and grants but never in the stored run deck.
  *
  * Everything here is pure: the seed draw happens in `launchEncounter`, which returns the run with its stream advanced
  * and the draw logged, and the caller persists it. `launchCheck` draws nothing, so a screen may ask "could this launch?"
@@ -30,6 +31,8 @@ import {
   type PlayModes,
 } from "@mc/content";
 import { nextUint32, validateDeck, type CampaignGameInput, type CampaignSeatInput, type CardPool } from "@mc/engine";
+import type { LmdAccess } from "../data/clearance.js";
+import { ENDEAVOR_LMD_ADVANCED_FACE, ENDEAVOR_LMD_CARD, ENDEAVOR_LMD_CARD_ID } from "../data/lmd.js";
 import {
   ENCOUNTER_MODULAR_SETS,
   dropZoneOf,
@@ -47,6 +50,7 @@ import {
 import { settledEvents, withEvent } from "./events.js";
 import type { EndeavorProblem, LaunchProblemCode } from "./problems.js";
 import { withRoll } from "./rolls.js";
+import { lmdAccessOf } from "./clearance.js";
 import { deckOf, validateRunDeck } from "./deck.js";
 import { heroNameOf, playableHeroesOf, realityOpenFor } from "./influence.js";
 
@@ -219,6 +223,27 @@ function cardIndex(pool: CardPool): ReadonlyMap<string, AnyCard> {
   return new Map((Array.isArray(pool) ? pool : Object.values(pool)).map((card) => [String(card.id), card]));
 }
 
+const poolsWithLmd = new WeakMap<object, CardPool>();
+
+/**
+ * `pool` with the synthetic Life Model Decoy card added, unless it already carries that id. The card is
+ * Endeavor's own data (ticket 26), absent from every ordinary pool, so a seat that grants it can only be
+ * judged against a pool holding it — exactly the pool the client folds into the game through its
+ * synthesized pack. Augmenting here, rather than asking every caller to pass an extended pool, keeps
+ * `launchCheck`'s default-pool callers (the map screen and its page model) judging the same seat the
+ * game will be built from. Cached per pool object: a launch check is a render-time question.
+ */
+function poolWithLmd(pool: CardPool): CardPool {
+  const cached = poolsWithLmd.get(pool);
+  if (cached) return cached;
+  const cards = Array.isArray(pool) ? pool : Object.values(pool);
+  const withLmd: CardPool = cards.some((card) => String(card.id) === String(ENDEAVOR_LMD_CARD_ID))
+    ? pool
+    : [...cards, ENDEAVOR_LMD_CARD];
+  poolsWithLmd.set(pool, withLmd);
+  return withLmd;
+}
+
 /** The deck as the flat list a campaign seat carries, one entry per copy. */
 function expandedDeckOf(agent: EndeavorAgent): readonly CardId[] {
   return agent.deck.cards.flatMap((line) => Array.from({ length: line.quantity }, () => line.cardId));
@@ -240,24 +265,38 @@ function grantedCopiesOf(agent: EndeavorAgent, cards: ReadonlyMap<string, AnyCar
   });
 }
 
-/** One Agent as the campaign seat the engine judges and seats. */
-export function seatOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): EndeavorSeat {
-  const cards = cardIndex(pool);
+/**
+ * One Agent as the campaign seat the engine judges and seats. `lmdAccess` is the Agent's derived Life
+ * Model Decoy access (ticket 26): a launch-only grant, so the stored run deck never holds the card —
+ * access is derived from Clearance claims, not owned — and the seat alone carries the copy, granted
+ * without a size rule (it is permanent). Advanced access names the flip face, exactly as an Enhanced
+ * Tech card does. Omitted (the default) composes the seat the run deck alone describes, as every caller
+ * that judges a deck rather than launching one (Trade's swap check) needs.
+ */
+export function seatOf(
+  agent: EndeavorAgent,
+  pool: CardPool = PLAYABLE_CARDS,
+  lmdAccess: LmdAccess = "none",
+): EndeavorSeat {
+  const cards = cardIndex(poolWithLmd(pool));
   // The held SHIELD Tech card is granted rather than counted: it is permanent, so the 40–50 range ignores it (RRG v1.8
   // p. 49) and its campaign-only set would otherwise make the seat illegal. An Enhanced one also names its face, which
   // the engine turns the granted copy over to at setup.
   const tech = agent.shieldTech;
   const techCard = tech ? cards.get(String(tech.cardId)) : undefined;
   const aspectGrants = grantedCopiesOf(agent, cards);
-  const granted = [...aspectGrants, ...(tech ? [tech.cardId] : [])];
-  const grantFaces =
-    tech?.enhanced && techCard && "flipSide" in techCard && techCard.flipSide
+  const lmd = lmdAccess === "none" ? null : ENDEAVOR_LMD_CARD_ID;
+  const granted = [...aspectGrants, ...(tech ? [tech.cardId] : []), ...(lmd ? [lmd] : [])];
+  const grantFaces = [
+    ...(tech?.enhanced && techCard && "flipSide" in techCard && techCard.flipSide
       ? [{ cardId: tech.cardId, face: techCard.flipSide.name }]
-      : [];
+      : []),
+    ...(lmdAccess === "advanced" ? [{ cardId: ENDEAVOR_LMD_CARD_ID, face: ENDEAVOR_LMD_ADVANCED_FACE }] : []),
+  ];
   return {
     seatNumber: agent.id === "A1" ? 1 : 2,
     identityCardId: agent.identityCardId,
-    deck: expandedDeckOf(agent),
+    deck: [...expandedDeckOf(agent), ...(lmd ? [lmd] : [])],
     // Exactly the chosen Aspect, never the unlocked list: the engine allows one chosen Aspect and every other
     // unlocked Aspect's cards arrive as grants above.
     aspects: [agent.startingAspect as CoreAspect],
@@ -269,23 +308,41 @@ export function seatOf(agent: EndeavorAgent, pool: CardPool = PLAYABLE_CARDS): E
   };
 }
 
+/** The seat's flat deck aggregated back to the `DeckContents` the engine's validator judges: the seat, grants
+ * included, is what the game will be built from, so it — not the stored run deck a launch-only grant (the
+ * Life Model Decoy, ticket 26) never enters — is the deck this second opinion must judge. */
+function deckContentsOfSeat(seat: EndeavorSeat): DeckContents {
+  const lines = new Map<string, DeckContents["cards"][number]>();
+  for (const cardId of seat.deck) {
+    const key = String(cardId);
+    const existing = lines.get(key);
+    lines.set(key, { cardId, quantity: (existing?.quantity ?? 0) + 1 });
+  }
+  return {
+    identityCardId: seat.identityCardId,
+    aspects: [...seat.aspects],
+    cards: [...lines.values()],
+  };
+}
+
 /** Re-judge a seat with the engine's own validator, grants included: the run module's verdict is the authority, this is
  * the second opinion ticket 02 asked ticket 05 to run. The campaign's own set ids are read off the granted cards exactly
  * as setup does (`campaignDeckContextOf`), so a held SHIELD Tech card's set counts as the campaign's. Exported for Swap
  * Aspects (ticket 24), which judges its hypothetical Agents with this same second opinion. */
 export function engineDeckProblems(agent: EndeavorAgent, seat: EndeavorSeat, pool: CardPool): readonly string[] {
-  const cards = cardIndex(pool);
+  const judgedPool = poolWithLmd(pool);
+  const cards = cardIndex(judgedPool);
   const campaignSetIds = new Set<string>();
   for (const cardId of seat.grantedCardIds) {
     const card = cards.get(String(cardId));
     const specificTo = card && "specificTo" in card ? card.specificTo : undefined;
     if (specificTo?.kind === "campaign") campaignSetIds.add(String(specificTo.encounterSetId));
   }
-  const verdict = validateDeck(agent.deck as DeckContents, pool, {
+  const verdict = validateDeck(deckContentsOfSeat(seat), judgedPool, {
     campaign: {
       campaignId: ENDEAVOR_CAMPAIGN_ID,
       campaignSetIds: [...campaignSetIds],
-      identityCardId: String(agent.identityCardId),
+      identityCardId: String(seat.identityCardId ?? agent.identityCardId),
       grantedCardIds: seat.grantedCardIds,
       ...(seat.grantDeckSizes ? { grantDeckSizes: seat.grantDeckSizes } : {}),
     },
@@ -429,7 +486,7 @@ export function launchCheck(
         })),
       };
     }
-    const atSeatLevel = engineDeckProblems(deployed, seatOf(deployed, pool), pool);
+    const atSeatLevel = engineDeckProblems(deployed, seatOf(deployed, pool, lmdAccessOf(run, agent.id)), pool);
     if (atSeatLevel.length > 0) {
       return {
         ok: false,
@@ -512,7 +569,12 @@ export function launchEncounter(
     deployedAgentOf(run.agents[1], heroes[1], pool),
   ] as const;
   const [seed, rng] = nextUint32(run.shared.rng);
-  const seats = [seatOf(deployedAgents[0], pool), seatOf(deployedAgents[1], pool)] as const;
+  // Each seat carries its Agent's Life Model Decoy copy when Clearance rank 05 was reached (advanced on a
+  // second arrival): a launch-only grant off the derived access, never a stored deck line (ticket 26).
+  const seats = [
+    seatOf(deployedAgents[0], pool, lmdAccessOf(run, "A1")),
+    seatOf(deployedAgents[1], pool, lmdAccessOf(run, "A2")),
+  ] as const;
   const game = gameDifficultyOf(row.difficulty);
   const modes: PlayModes = { ...game.modes, campaign: { campaignId: ENDEAVOR_CAMPAIGN_ID } };
 
