@@ -89,7 +89,7 @@ describe("buying an offer", () => {
     }
   });
 
-  test("takes one copy of the card, adds the Asset, reads Sold and appends one purchase event", () => {
+  test("takes one copy of the card, adds the Asset, reads Sold and appends the purchase event", () => {
     const run = withXp(offering(RUN, offerOf("B", BASIC)), 1000);
     const key = bucketOf(BASIC);
     const before = bucketSupply(run.shared.assetPool, key);
@@ -105,7 +105,9 @@ describe("buying an offer", () => {
       { cardId: BASIC.cardId, cardTier: BASIC.cardTier, source: "pool" },
     ]);
     expect(agentOf(outcome.run, "A2")).toEqual(hulkBefore);
-    expect(outcome.run.history).toHaveLength(1);
+    // The first purchase also completes its Solo Operations line (ticket 21): its L-3 Drop queues for the next
+    // Aftermath, recorded right after the purchase event.
+    expect(outcome.run.history.map((event) => event.kind)).toEqual(["purchase", "achievement"]);
     expect(outcome.run.history[0]).toMatchObject({
       n: 1,
       at: NOW,

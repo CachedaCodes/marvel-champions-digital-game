@@ -27,8 +27,8 @@ const isSettle = (
   event: RunEvent,
 ): event is RunEvent & { readonly kind: "settle"; readonly detail: SettlementDetail } => event.kind === "settle";
 
-/** The `n` of every settlement an undo event names. */
-function undoneSettlementNumbers(history: readonly RunEvent[]): ReadonlySet<number> {
+/** The `n` of every settlement an undo event names. Achievement derivation reads the same set (ticket 21). */
+export function undoneSettlementNumbersOf(history: readonly RunEvent[]): ReadonlySet<number> {
   const undone = new Set<number>();
   for (const event of history) {
     if (event.kind === "undo" && "settlement" in event.detail) undone.add(event.detail.settlement);
@@ -42,16 +42,25 @@ function undoneSettlementNumbers(history: readonly RunEvent[]): ReadonlySet<numb
  * never count twice.
  */
 export function settledEvents(run: EndeavorRun): readonly (RunEvent & { readonly detail: SettlementDetail })[] {
-  const undone = undoneSettlementNumbers(run.history);
+  const undone = undoneSettlementNumbersOf(run.history);
   return run.history.filter(isSettle).filter((event) => !undone.has(event.n));
 }
 
-/** The last settlement that still stands, or null: what the hub offers to undo. */
+/**
+ * The last settlement that still stands, or null: what the hub offers to undo. It is the latest decision when
+ * nothing but its own achievement payments follows it (ticket 21): a settlement's commit records what its victory
+ * completed right after the settle event, and those payments are part of that settlement — undoing it unpays them
+ * — where any later decision of the Agents' own still blocks the undo exactly as before.
+ */
 export function latestSettlement(
   run: EndeavorRun,
 ): { readonly event: RunEvent & { readonly detail: SettlementDetail }; readonly latest: boolean } | null {
   const settled = settledEvents(run);
   const last = settled.at(-1);
   if (!last) return null;
-  return { event: last, latest: run.history.at(-1)?.n === last.n };
+  const after = run.history.slice(run.history.findIndex((event) => event.n === last.n) + 1);
+  const latest = after.every(
+    (event) => event.kind === "achievement" && "settlement" in event.detail && event.detail.settlement === last.n,
+  );
+  return { event: last, latest };
 }

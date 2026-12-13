@@ -412,7 +412,12 @@ describe("recruiting", () => {
     const agent = recruited.value.agents[0];
     expect(agent.heroDocument[1].B.recruit).toBe(cardId("01001a"));
     expect(recruited.value.shared.candidates).toHaveLength(0);
-    expect(recruited.value.history.at(-1)?.kind).toBe("recruit");
+    // The recruit event, then its first-recruit achievement payment (ticket 21).
+    expect(recruited.value.history.at(-2)?.kind).toBe("recruit");
+    expect(recruited.value.history.at(-1)).toMatchObject({
+      kind: "achievement",
+      detail: { lineId: "first-recruit", agents: ["A1"] },
+    });
     expect(lockedRealityOf(recruited.value, cardId("01001a"))).toBe(1);
     expect(playableHeroesOf(recruited.value, "A1", 1)).toEqual([cardId("08001a"), cardId("01001a")]);
   });

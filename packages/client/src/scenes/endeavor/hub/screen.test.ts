@@ -329,7 +329,7 @@ describe("the Helicarrier screen", () => {
     expect(saved.agents[0].generalAssets).toEqual([{ cardId: SPARE.cardId, cardTier: SPARE.cardTier, source: "pool" }]);
     expect(saved.shared.shop.spaces.B).toEqual({ tier: "B", state: "sold" });
     expect(bucketSupply(saved.shared.assetPool, key)).toBe(copies - 1);
-    expect(saved.history.map((event) => event.kind)).toEqual(["purchase"]);
+    expect(saved.history.map((event) => event.kind)).toEqual(["purchase", "achievement"]);
     expect(model().confirmBuy).toBeNull();
     expect(model().shop!.spaces[0]!.label).toBe("Sold");
     // A purchase is a decision: the run's dice and roll log stand still.
@@ -371,7 +371,7 @@ describe("the Helicarrier screen", () => {
     expect(saved.agents[0].xp).toBe(2500);
     expect(saved.agents[0].unlockedAspects).toContain("justice");
     expect(saved.agents[0].generalAssets).toHaveLength(15);
-    expect(saved.history.map((event) => event.kind)).toEqual(["learn-aspect"]);
+    expect(saved.history.map((event) => event.kind)).toEqual(["learn-aspect", "achievement"]);
     expect(model().learn?.confirm).toBeNull();
   });
 
@@ -413,7 +413,7 @@ describe("the Helicarrier screen", () => {
       "research-and-development:B",
     ]);
     expect(saved.shared.rolls[0]?.value).toBe(1);
-    expect(saved.history.map((event) => event.kind)).toEqual(["research-and-development"]);
+    expect(saved.history.map((event) => event.kind)).toEqual(["research-and-development", "achievement"]);
     expect(model().research?.confirm).toBeNull();
     // The run the screen loaded was never written into.
     expect((h.loaded as EndeavorRun).shared.rolls).toEqual([]);

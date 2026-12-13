@@ -50,11 +50,12 @@ const KIND_LABEL: Readonly<Record<RunEvent["kind"], MessageKey>> = {
   settle: "endeavor.log.kind.settle",
   undo: "endeavor.log.kind.undo",
   recruit: "endeavor.log.kind.recruit",
+  achievement: "endeavor.log.kind.achievement",
   "influence-return": "endeavor.log.kind.influenceReturn",
 };
 
 /** The two decisions a player looks for at a glance when asking why the state is what it is. */
-const PROMINENT_KINDS: readonly RunEvent["kind"][] = ["settle", "undo"];
+const PROMINENT_KINDS: readonly RunEvent["kind"][] = ["settle", "undo", "achievement"];
 
 /** "10 Dec, 2:32 PM": the moment an event was recorded, in the card language's own form. */
 export function loggedAtLabelOf(at: string, lang: CardLanguage = artLanguageNow()): string {

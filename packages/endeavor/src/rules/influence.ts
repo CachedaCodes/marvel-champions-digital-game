@@ -40,6 +40,7 @@ import type {
 } from "../run/types.js";
 import type { RngState } from "@mc/engine";
 import type { Roll } from "../run/types.js";
+import { withAchievementPayments } from "./achievements.js";
 import { settledEvents, withEvent } from "./events.js";
 import type { EndeavorProblem, InfluenceProblemCode } from "./problems.js";
 import { drawPosition, withRoll } from "./rolls.js";
@@ -440,30 +441,29 @@ export function recruitHero(
     agent,
     withRecruit(seated.heroDocument, target.reality, target.tier, identityCardId),
   );
-  return {
-    ok: true,
-    value: {
-      ...next,
-      shared: {
-        ...next.shared,
-        candidates: next.shared.candidates.filter(
-          (candidate_) => String(candidate_.identityCardId) !== String(identityCardId),
-        ),
-      },
-      history: withEvent(run.history, {
-        at,
-        kind: "recruit",
-        agent,
-        result: `Recruited ${heroNameOf(identityCardId)} into Reality ${target.reality} Tier ${target.tier}.`,
-        detail: {
-          reality: target.reality,
-          completedTier,
-          targetTier: target.tier,
-          identityCardId,
-        },
-      }),
+  const recruited: EndeavorRun = {
+    ...next,
+    shared: {
+      ...next.shared,
+      candidates: next.shared.candidates.filter(
+        (candidate_) => String(candidate_.identityCardId) !== String(identityCardId),
+      ),
     },
+    history: withEvent(run.history, {
+      at,
+      kind: "recruit",
+      agent,
+      result: `Recruited ${heroNameOf(identityCardId)} into Reality ${target.reality} Tier ${target.tier}.`,
+      detail: {
+        reality: target.reality,
+        completedTier,
+        targetTier: target.tier,
+        identityCardId,
+      },
+    }),
   };
+  // A first recruit pays that Agent's Solo Operations Drop at this cause (ticket 21).
+  return { ok: true, value: withAchievementPayments(recruited, at) };
 }
 
 /**
