@@ -113,10 +113,12 @@ Buys one **Agent** a second Aspect (Justice or Leadership) for 2,500 XP and pull
 Tier-S pack from the **Supply** into their **Inventory**.
 
 **R&D**:
-A 750 XP blind bundle of one Aspect: a D6 gives 3 Tier-B, or 1 Tier-B and 1 Tier-A, or 1 Tier-S.
+A 750 XP bundle of one **unlocked** Aspect drawn from the **Supply**: a D6 gives 3 Tier-B, or 1 Tier-B and 1 Tier-A, or
+1 Tier-S, falling back a tier (then 100 XP) per card the Supply cannot pay.
 
 **Trade**:
-Freely moves **Owned Assets** and XP between the two **Agents**, unevenly if they like.
+Freely moves **Inventory** Assets and XP between the two **Agents**, unevenly if they like, and may swap their learned
+Aspects; a swap that would leave a deck illegal is refused.
 
 **Shawarma**:
 The reward card with a finite run-wide supply of ten; an exhausted supply pays compensation instead.
@@ -135,22 +137,54 @@ The heroes not yet revealed, one deck per Hero Tier.
 **Candidate**:
 A hero revealed from the **Influence Deck**, waiting to be recruited or returned.
 
+**Influence Deck Reset**:
+The rebuild of one tier's **Influence Deck** when a reveal needs it and it is empty: every hero of that tier not
+recruited and not a starting hero — **Candidates** included — returns and is shuffled back in.
+_Avoid_: reshuffle (that reads as all tiers together)
+
 **Recruit**:
 Writes a **Candidate** into the next Hero Tier of the same **Reality**.
 
 **Hero Lock**:
 A recruited hero belongs to the **Reality** that recruited them.
 
+**On Leave**:
+Sending one **Agent**'s recruited hero (never a starting hero) out of its **H.E.R.O. document** cell and back into its
+tier's **Influence Deck**, chosen instead of an **Achievement**'s Loot Drop. The emptied cell is recruited into again in
+the normal way.
+_Avoid_: retired, benched
+
+**Achievement**:
+One printed goal — encounters, collections, modular sets, firsts, realities — paying XP or a Loot Drop on completion;
+most pay both **Agents** at once, Solo Operations pay each separately.
+_Avoid_: trophy, badge
+
+**Decoration**:
+The named medal a completed block of **Achievements** earns; gaining it grants a **Mastery Unit**.
+
 **Mastery Unit**:
-Capacity, not currency: the total cost of an **Agent**'s equipped Mastery cards may not exceed their units.
+Capacity, not currency: the total cost of an **Agent**'s equipped Mastery cards may not exceed their units. Earned one
+per completed **Reality** and per **Decoration**, and at Clearance ranks 09 and 10.
+_Avoid_: money, XP
+
+**Mastery Card**:
+A Galaxy's Most Wanted Market card (never Milano-specific) an **Agent** possesses; equipped Mastery Cards join the
+deck, their total cost bounded by the **Agent**'s **Mastery Units**.
+_Avoid_: mastery unit (that is the capacity, not the card)
 
 **Clearance track**:
-One of four columns of the shared 10-rank Clearance document; ranks are claimed one at a time with XP, and the
-two **Agents** must claim different columns.
+One of four columns of the shared 10-rank Clearance document, claimed downward one rank at a time with XP; each rank is
+claimed once between both **Agents**, and the two Agents follow different **Specializations** at any moment.
 _Avoid_: clearance level (there is no single level)
+
+**Specialization**:
+The **Clearance track** an **Agent** currently follows: Commander, Cavalry, Infiltrator or Tactician. An Agent may
+switch to one the other does not hold, keeping what was already claimed.
+_Avoid_: class, clearance level
 
 **Life Model Decoy (LMD)**:
 The Clearance rank-5 reward: once per **Encounter**, +5 HP to a hero or −5 threat on a scheme, +7/−7 when advanced.
+Advanced replaces the standard access when rank 5 is reached through a second **Specialization**.
 
 **SHIELD Tech**:
 A temporary card an **Agent** takes after a loss and returns after a win, on its Enhanced face after a second
