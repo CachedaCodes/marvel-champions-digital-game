@@ -12,10 +12,12 @@
  *   Advanced face over at setup). The card record lives here only for the spike; ticket 26 should own the data
  *   in `@mc/endeavor` (the content role) and the abilities here (the scripting role), assembled by the client
  *   into a synthesized `PackRuntime` — see ticket 25's Answer.
- * - One generic `action` per face: `discardThis` is the cost, which is the once-per-Encounter enforcement (a
- *   Setup permanent discarded mid-game cannot re-enter: Setup resolves only at setup, and a dash cost cannot be
- *   paid to replay it). `AbilityLimit.period` has no "game" value (`packages/engine/src/abilities.ts`), so a
- *   printed limit cannot say this; the discard is the machinery that can.
+ * - One generic `action` per face: `discardThis` is the cost, which is the once-per-Encounter enforcement.
+ *   `AbilityLimit.period` has no "game" value (`packages/engine/src/abilities.ts`), so a printed limit cannot
+ *   say this; the discard is the machinery that can — and because the card is double-sided (`flipSide`), the
+ *   discard from play removes it from the game instead of the discard pile (RRG 1.8 "Double-Sided Card", p. 17;
+ *   `removedAsDoubleSided` in `packages/engine/src/effects.ts`), so it cannot be searched back, reshuffled or
+ *   replayed, and the `discardSelf` in-play guard refuses a second use outright.
  * - `chooseOne` between healing your own identity and removing threat from any scheme (the Iliad's shape,
  *   `wave9/aos/maria-hill/support-upgrades-allies.ts`), each branch recording the call in the campaign log
  *   (`recordInCampaignLog`, per seat) so settlement detects it from the finished game's own `campaignWrites`

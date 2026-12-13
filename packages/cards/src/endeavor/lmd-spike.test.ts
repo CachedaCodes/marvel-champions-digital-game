@@ -12,6 +12,7 @@
 import { campaignId, cardId, SM_STARTER_DECKS, type CardId, type CoreAspect, type DeckContents } from "@mc/content";
 import type { CampaignGameInput } from "@mc/engine";
 import {
+  cardsInPlay,
   createGame,
   validateDeck,
   type CampaignDeckContext,
@@ -134,17 +135,27 @@ const lmdWritesOf = (state: GameState) =>
 describe("spike: the Endeavor LMD activation in a real game", () => {
   it("Setup puts the granted copy into play, attached to its owner's identity (the Tech shape)", () => {
     const { state, lmdId } = startSpikeGame();
-    expect(playerOf(state, P1).playArea).toContain(lmdId);
+    // An attached permanent is in play through its host, not the player's playArea list: `cardsInPlay` walks
+    // each identity and its attachments (`packages/engine/src/select.ts`), and the host lists it.
+    expect(cardsInPlay(state)).toContain(lmdId);
+    expect(inst(state, identityOf(state)).attachments).toContain(lmdId);
     expect(inst(state, lmdId).attachedTo).toBe(identityOf(state));
   });
 
-  it("heal branch: +5 HP to your identity, the card discarded, the call in the log and the campaign writes", () => {
+  it("heal branch: +5 HP to your identity, the card removed from the game, the call in the log and the campaign writes", () => {
     const { state, lmdId } = startSpikeGame();
     const identity = identityOf(state);
     const damaged = patchInstance(state, identity, { damage: 6 });
     const used = drive(damaged, use(P1, lmdId, ENDEAVOR_LMD_SPIKE_ACTION_ID), pickFor("Heal"));
     expect(inst(used.state, identity).damage).toBe(1);
-    expect(playerOf(used.state, P1).discard).toContain(lmdId);
+    // The discard lands in removed-from-game, not the discard pile: the card is double-sided (`flipSide`), and
+    // RRG 1.8 "Double-Sided Card" (p. 17) removes such a card from the game when it would enter an out-of-play
+    // area other than the victory display or set-aside (`removedAsDoubleSided`, `packages/engine/src/effects.ts`).
+    expect(used.state.removedFromGame).toContain(lmdId);
+    expect(playerOf(used.state, P1).discard).not.toContain(lmdId);
+    expect(inst(used.state, lmdId).attachedTo).toBeNull();
+    expect(inst(used.state, identity).attachments).not.toContain(lmdId);
+    expect(cardsInPlay(used.state)).not.toContain(lmdId);
     expect(
       used.events.some(
         (e) => e.type === "abilityResolved" && e.abilityId === ENDEAVOR_LMD_SPIKE_ACTION_ID && e.controllerId === P1,
@@ -153,7 +164,9 @@ describe("spike: the Endeavor LMD activation in a real game", () => {
     expect(lmdWritesOf(used.state)).toEqual([
       expect.objectContaining({ seatNumber: 1, value: expect.objectContaining({ kind: "choice", option: "heal-5" }) }),
     ]);
-    // Once per Encounter: the discarded source cannot be used again this game.
+    // Once per Encounter: removed-from-game is stronger than a discard pile (no find searches it, nothing
+    // reshuffles it back), and the `discardSelf` cost's in-play guard refuses the source outright
+    // (`packages/engine/src/actions.ts`, "the card must be in play to pay this cost").
     expect(() => applyOk(used.state, use(P1, lmdId, ENDEAVOR_LMD_SPIKE_ACTION_ID), DEPS)).toThrow();
   });
 
