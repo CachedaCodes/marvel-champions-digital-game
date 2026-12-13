@@ -7,7 +7,7 @@ import { surface } from "../../../tokens.js";
 import { McCampaignRoute, type CampaignRouteConfig } from "../../campaign/mc-campaign-route/McCampaignRoute.js";
 
 /**
- * # Endeavor Clearance levels route
+ * # Endeavor Clearance tracks route
  * The shared document as a routed page: `mc-endeavor-clearance-page` on paper, run by `clearance/screen.ts`
  * over the shared campaign route. It is started with the run's id (`EndeavorClearanceData`), like every other
  * Endeavor screen.

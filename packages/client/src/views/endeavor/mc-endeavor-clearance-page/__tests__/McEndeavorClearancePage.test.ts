@@ -15,8 +15,8 @@ const model = (over: Partial<EndeavorClearancePageModel> = {}): EndeavorClearanc
   phone: false,
   topBar: {
     backLabel: "◂ Endeavor",
-    backName: "Clearance levels",
-    title: "Clearance levels",
+    backName: "Clearance tracks",
+    title: "Clearance tracks",
     right: "13 Dec 2026",
     backGlyph: null,
   },

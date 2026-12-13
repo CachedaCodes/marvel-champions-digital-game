@@ -3501,7 +3501,7 @@ export const en = {
   "endeavor.hero.loadFailed": "Could not read this run.",
   "endeavor.hero.loading": "Reading the H.E.R.O. document.",
   "endeavor.hero.backToHub": "Back to the Helicarrier",
-  "endeavor.clearance.title": "Clearance levels",
+  "endeavor.clearance.title": "Clearance tracks",
   "endeavor.clearance.back": "◂ Endeavor",
   "endeavor.clearance.intro":
     "One shared document: four Specializations, ten ranks. Each rank is claimed once between both Agents for XP, and its card comes from the set-aside Clearance deck into the claimer's General Assets. The two Agents follow different Specializations; switching is free and keeps every claim. Rank 05 grants Life Model Decoy access in each column an Agent crosses it in.",

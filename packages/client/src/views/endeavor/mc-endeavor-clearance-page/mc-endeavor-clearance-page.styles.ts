@@ -113,7 +113,7 @@ export const McEndeavorClearancePageStyles = css`
     flex-direction: column;
     gap: 4px;
     padding: 8px;
-    border: 1px solid rgb(0 0 0 / 0.18);
+    border: 1px solid color-mix(in srgb, var(--mc-line-ink) 30%, transparent);
     border-radius: 6px;
   }
   .rank[data-claimed] {

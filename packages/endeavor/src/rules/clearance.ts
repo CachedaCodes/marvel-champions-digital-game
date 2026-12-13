@@ -8,7 +8,11 @@
  * the two always differ; switching is free, keeps every claim, and continues at the destination column's first
  * unclaimed rank. Rank 05 is the exception that proves the sharing: where the columns converge, each Agent
  * crosses off their own Life Model Decoy checkbox, so crossing it in a second column grants the Advanced LMD,
- * replacing the standard access (printed p. 11). Ranks 09 and 10 grant a Mastery Unit instead of a card.
+ * replacing the standard access (printed p. 11). Only the first two crossings count: once an Agent holds
+ * Advanced access, rank 05 in any further column refuses as already claimed for that Agent (the gate is already
+ * passed twice over, and progression there continues at rank 06 without paying for a redundant crossing), while
+ * an Agent with standard access or none may still cross a column's 05 late — their own checkbox stands even if
+ * the other Agent has since claimed the rest of that column. Ranks 09 and 10 grant a Mastery Unit instead of a card.
  *
  * Nothing here is stored: the whole state — claimed ranks, each Agent's current Specialization (the last track
  * they chose or claimed in), LMD access and the Mastery Units Clearance granted — is derived from the run's
@@ -157,20 +161,32 @@ export const lmdAccessOf = (run: EndeavorRun, agentId: AgentId): LmdAccess => cl
 export const masteryUnitsFromClearanceOf = (run: EndeavorRun, agentId: AgentId): number =>
   clearanceStateOf(run).masteryUnitsByAgent[agentId];
 
+/** The columns in which this Agent has crossed rank 05: none, one (standard access) or two-plus (Advanced). */
+function lmdCrossingsOf(claims: readonly ClearanceClaim[], agentId: AgentId): ReadonlySet<Specialization> {
+  const crossed = new Set<Specialization>();
+  for (const claim of claims) {
+    if (claim.agent === agentId && claim.rank === 5) crossed.add(claim.specialization);
+  }
+  return crossed;
+}
+
 /**
  * The first rank this Agent may claim in a column, walking down from 02: a card or Mastery rank is open until
  * either Agent has claimed it, while rank 05 is open until *this* Agent has crossed it in this column — the
- * convergence is per Agent, so the other Agent's crossing never closes yours. Null when the column is spent.
+ * convergence is per Agent, so the other Agent's crossing (and every rank they claim after it) never closes
+ * yours while you hold no access or only standard. Once Advanced, the gate counts as passed in every further
+ * column: rank 05 itself refuses there, and progression continues at 06. Null when the column is spent.
  */
 function nextRankFromClaims(
   claims: readonly ClearanceClaim[],
   agentId: AgentId,
   specialization: Specialization,
 ): ClearanceRank | null {
+  const crossed = lmdCrossingsOf(claims, agentId);
   for (let rank = 2; rank <= 10; rank += 1) {
     const claimed =
       rank === 5
-        ? claims.some((claim) => claim.agent === agentId && claim.specialization === specialization && claim.rank === 5)
+        ? crossed.has(specialization) || crossed.size >= 2
         : claims.some((claim) => claim.specialization === specialization && claim.rank === rank);
     if (!claimed) return rank as ClearanceRank;
   }
@@ -257,13 +273,15 @@ export function clearanceCheck(
   if (rank === 1) {
     return refuse("rank_already_claimed", "Rank 01 is the start: there is nothing to claim.");
   }
-  const alreadyClaimed =
-    rank === 5
-      ? state.claims.some(
-          (claim) => claim.agent === agentId && claim.specialization === specialization && claim.rank === 5,
-        )
-      : state.claims.some((claim) => claim.specialization === specialization && claim.rank === rank);
-  if (alreadyClaimed) {
+  if (rank === 5) {
+    const crossed = lmdCrossingsOf(state.claims, agentId);
+    if (crossed.has(specialization)) {
+      return refuse("rank_already_claimed", `${label} rank ${rankLabel(rank)} is already claimed.`);
+    }
+    if (crossed.size >= 2) {
+      return refuse("rank_already_claimed", `${agentLabel(agent)} already holds Advanced Life Model Decoy access.`);
+    }
+  } else if (state.claims.some((claim) => claim.specialization === specialization && claim.rank === rank)) {
     return refuse("rank_already_claimed", `${label} rank ${rankLabel(rank)} is already claimed.`);
   }
   const next = nextRankFromClaims(state.claims, agentId, specialization);
@@ -314,17 +332,14 @@ export function claimClearanceRank(
     card = { cardId: reward.cardId, cardTier: entry.cardTier, source: "clearance" };
     result = `${agentLabel(agent)} claimed ${label} rank ${rankLabel(rank)} (${entry.printedName}) for ${xpLabel(cost)} XP.`;
   } else if (reward.kind === "lmd") {
-    const crossedBefore = new Set(
-      clearanceStateOf(run)
-        .claims.filter((claim) => claim.agent === agentId && claim.rank === 5)
-        .map((claim) => claim.specialization),
-    ).size;
+    const crossedBefore = lmdCrossingsOf(clearanceStateOf(run).claims, agentId).size;
+    if (crossedBefore >= 2) {
+      throw new Error("unreachable: an Agent holding Advanced access cannot cross rank 05 again");
+    }
     result =
       crossedBefore === 0
         ? `${agentLabel(agent)} claimed ${label} rank ${rankLabel(rank)} for ${xpLabel(cost)} XP and gained Life Model Decoy access.`
-        : crossedBefore === 1
-          ? `${agentLabel(agent)} claimed ${label} rank ${rankLabel(rank)} for ${xpLabel(cost)} XP and gained Advanced Life Model Decoy access.`
-          : `${agentLabel(agent)} claimed ${label} rank ${rankLabel(rank)} for ${xpLabel(cost)} XP and kept Advanced Life Model Decoy access.`;
+        : `${agentLabel(agent)} claimed ${label} rank ${rankLabel(rank)} for ${xpLabel(cost)} XP and gained Advanced Life Model Decoy access.`;
   } else if (reward.kind === "mastery-unit") {
     result = `${agentLabel(agent)} claimed ${label} rank ${rankLabel(rank)} (+1 Mastery Unit) for ${xpLabel(cost)} XP.`;
   } else {

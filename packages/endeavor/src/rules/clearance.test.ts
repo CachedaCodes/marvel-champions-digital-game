@@ -361,11 +361,27 @@ describe("rank 05 and the Life Model Decoy", () => {
     expect(lastEvent(run).result).toBe(
       "Agent 1 claimed Cavalry rank 05 for 1,000 XP and gained Advanced Life Model Decoy access.",
     );
-    // A third arrival changes nothing: Advanced already strictly replaced the standard access.
+    // A third crossing is redundant once Advanced: rank 05 in a further column refuses as already claimed
+    // for this Agent, writes nothing, and the column's gate counts as passed — progression continues at 06
+    // without paying 1,000 XP for a crossing that would change no access.
     run = choose(run, "A2", "tactician");
-    run = upTo(run, "A1", "infiltrator", 5);
-    expect(lmdAccessOf(run, "A1")).toBe("advanced");
-    expect(lastEvent(run).result).toContain("Advanced Life Model Decoy access");
+    run = upTo(run, "A1", "infiltrator", 4);
+    const eventsBefore = run.history.length;
+    const third = claimClearanceRank(funded(run, "A1"), "A1", "infiltrator", 5, NOW);
+    expect(third.ok).toBe(false);
+    if (!third.ok) {
+      expect(third.problems[0]?.code).toBe("rank_already_claimed");
+      expect(third.problems[0]?.message).toBe("Agent 1 already holds Advanced Life Model Decoy access.");
+    }
+    expect(run.history).toHaveLength(eventsBefore);
+    expect(nextClearanceRankOf(run, "A1", "infiltrator")).toBe(6);
+    const sixth = claim(run, "A1", "infiltrator", 6);
+    expect(agentOf(sixth).generalAssets.at(-1)).toEqual({
+      cardId: cardId("27041"),
+      cardTier: "S",
+      source: "clearance",
+    });
+    expect(lmdAccessOf(sixth, "A1")).toBe("advanced");
   });
 
   test("rank 05 is crossed per Agent: the other Agent still crosses it in the same column, paying their own 1,000 XP", () => {
@@ -392,6 +408,31 @@ describe("rank 05 and the Life Model Decoy", () => {
       source: "clearance",
     });
     expect(nextClearanceRankOf(sixth, "A2", "commander")).toBe(7);
+  });
+
+  test("an Agent who claimed 02–04 before switching away may still cross that column's 05 late, even after the other Agent claimed 05–10 there", () => {
+    let run = upTo(RUN, "A1", "commander", 4); // Agent 1's own claims, then away to another column
+    run = choose(run, "A1", "infiltrator");
+    run = choose(run, "A2", "commander");
+    for (let rank = 5; rank <= 10; rank += 1) {
+      run = claim(run, "A2", "commander", rank as ClearanceRank);
+    }
+    expect(lmdAccessOf(run, "A2")).toBe("standard");
+    expect(masteryUnitsFromClearanceOf(run, "A2")).toBe(2);
+
+    run = choose(run, "A2", "tactician"); // the Commander column is free again
+    run = choose(run, "A1", "commander");
+    // Their own checkbox stands: the other Agent's 05–10 claims never closed Agent 1's crossing.
+    expect(nextClearanceRankOf(run, "A1", "commander")).toBe(5);
+    const before = agentOf(run).generalAssets.length;
+    run = claim(run, "A1", "commander", 5);
+    expect(lmdAccessOf(run, "A1")).toBe("standard");
+    expect(agentOf(run).generalAssets).toHaveLength(before);
+    expect(lastEvent(run).result).toBe(
+      "Agent 1 claimed Commander rank 05 for 1,000 XP and gained Life Model Decoy access.",
+    );
+    // Every other rank of the column is spent between them now.
+    expect(nextClearanceRankOf(run, "A1", "commander")).toBeNull();
   });
 });
 

@@ -18,7 +18,7 @@ import {
 type ClearanceAction = { readonly kind: "agent"; readonly agent: "A1" | "A2" };
 
 /**
- * # Clearance levels (page)
+ * # Clearance tracks (page)
  * The shared Clearance document: both Agents' toggle, the selected Agent's standing and Life Model Decoy
  * access, then the four Specialization columns with their ten ranks in printed order — each rank's fixed grant,
  * who claimed it, the free Follow that switches columns, and the Claim on the selected Agent's next rank.

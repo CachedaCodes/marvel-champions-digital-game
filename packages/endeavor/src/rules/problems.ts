@@ -77,7 +77,8 @@ export type ClearanceProblemCode =
   | "specialization_held_by_other_agent"
   /** Choosing the Specialization this Agent already follows changes nothing. */
   | "specialization_already_current"
-  /** This (column, rank) — or this Agent's crossing of rank 05 in this column — is already claimed. */
+  /** This (column, rank) is already claimed, this Agent already crossed rank 05 in this column, or this Agent
+   * already holds Advanced Life Model Decoy access, so a further rank-05 crossing would be redundant. */
   | "rank_already_claimed"
   /** Ranks are claimed downward in order: this rank is ahead of the column's first rank this Agent may claim. */
   | "rank_not_next"
