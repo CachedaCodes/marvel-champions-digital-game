@@ -1274,16 +1274,30 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     if (!committed.ok) throw new Error(committed.problems.map((problem) => problem.message).join(" "));
     expect(committed.run.agents.map((agent) => agent.xp)).toEqual([1200, 1200]); // DZ row 200 + collection 1,000
     const detail = committed.run.history.find((event) => event.kind === "settle")!.detail as SettlementDetail;
-    expect(detail).toMatchObject({ xp: { A1: 1200, A2: 1200 }, achievementLines: ["collect-all-basic-assets"] });
-    expect(achievementPaymentsOf(committed.run)).toMatchObject([
-      {
-        detail: {
-          lineId: "collect-all-basic-assets",
-          xp: 1000,
-          settlement: committed.run.history.find((event) => event.kind === "settle")!.n,
-        },
-      },
+    expect(detail).toMatchObject({
+      xp: { A1: 1200, A2: 1200 },
+      achievementLines: [
+        "first-purchase",
+        "first-purchase",
+        "first-s-tier-purchase",
+        "first-s-tier-purchase",
+        "collect-all-basic-assets",
+      ],
+    });
+    expect(achievementPaymentsOf(committed.run).map((payment) => payment.detail.lineId)).toEqual([
+      "first-purchase",
+      "first-purchase",
+      "first-s-tier-purchase",
+      "first-s-tier-purchase",
+      "collect-all-basic-assets",
     ]);
+    expect(achievementPaymentsOf(committed.run).at(-1)).toMatchObject({
+      detail: {
+        lineId: "collect-all-basic-assets",
+        xp: 1000,
+        settlement: committed.run.history.find((event) => event.kind === "settle")!.n,
+      },
+    });
 
     // Undoing that settlement unpays the catch-all collection (its pick leaves the standing grants, and the
     // payment's settlement link reverts it wherever it sits); re-settling the same picks pays it once at the
@@ -1308,12 +1322,18 @@ describe("achievement lines in the Aftermath (ticket 21)", () => {
     const settleAgain = recommitted.run.history.filter((event) => event.kind === "settle").at(-1)!;
     expect(settleAgain.detail).toMatchObject({
       xp: { A1: 1200, A2: 1200 },
-      achievementLines: ["collect-all-basic-assets"],
+      achievementLines: [
+        "first-purchase",
+        "first-purchase",
+        "first-s-tier-purchase",
+        "first-s-tier-purchase",
+        "collect-all-basic-assets",
+      ],
     });
-    expect(achievementPaymentsOf(recommitted.run)).toHaveLength(1);
-    expect(achievementPaymentsOf(recommitted.run)).toMatchObject([
-      { detail: { lineId: "collect-all-basic-assets", xp: 1000, settlement: settleAgain.n } },
-    ]);
+    expect(achievementPaymentsOf(recommitted.run)).toHaveLength(5);
+    expect(achievementPaymentsOf(recommitted.run).at(-1)).toMatchObject({
+      detail: { lineId: "collect-all-basic-assets", xp: 1000, settlement: settleAgain.n },
+    });
   });
 
   it("back-pays a pre-feature completion with its Decoration at a settlement commit, exactly once", () => {
