@@ -74,7 +74,7 @@ const model = (over: Partial<EndeavorHubPageModel> = {}): EndeavorHubPageModel =
       resources: [
         { id: "xp", text: "XP 0" },
         { id: "assets", text: "Assets 30" },
-        { id: "clearance", text: "No specialization" },
+        { id: "clearance", text: "Unranked" },
       ],
     },
   ],
@@ -236,7 +236,7 @@ describe("mc-endeavor-hub-page", () => {
       "Commander 02",
       "XP 0",
       "Assets 30",
-      "No specialization",
+      "Unranked",
     ]);
     // The plate is one button: its accessible name carries the strip's words, or a screen reader hears only the deck.
     expect(findAll(el, ".agent")[0]?.getAttribute("aria-label")).toBe(

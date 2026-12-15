@@ -3495,7 +3495,7 @@ export const en = {
   "endeavor.helicarrier.failed": "Could not save the shop. Try again.",
   "endeavor.hub.decks": "Decks",
   "endeavor.hub.clearance": "{specialization} {rank}",
-  "endeavor.hub.clearanceNone": "No specialization",
+  "endeavor.hub.clearanceNone": "Unranked",
   "endeavor.hub.clearanceAction": "Clearance",
   "endeavor.hub.heroAction": "H.E.R.O. document",
   "endeavor.hub.log": "Run log",

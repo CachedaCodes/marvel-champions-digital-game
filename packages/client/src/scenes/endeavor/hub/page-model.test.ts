@@ -125,17 +125,17 @@ describe("the Helicarrier page model", () => {
     ]);
     // The resource strip (ticket 17): XP balance and every Asset owned, decked or General, as boxed counts.
     // A fresh Suit-Up is 25 Assets: the package in the deck, nothing General yet. Ticket 20's third tile reads
-    // "No specialization" until an Agent chooses a track: nobody has claimed toward a rank yet.
+    // "Unranked" until an Agent chooses a track: nobody has claimed toward a rank yet.
     expect(model.agents.map((agent) => agent.resources)).toEqual([
       [
         { id: "xp", text: "XP 0" },
         { id: "assets", text: "Assets 25" },
-        { id: "clearance", text: "No specialization" },
+        { id: "clearance", text: "Unranked" },
       ],
       [
         { id: "xp", text: "XP 0" },
         { id: "assets", text: "Assets 25" },
-        { id: "clearance", text: "No specialization" },
+        { id: "clearance", text: "Unranked" },
       ],
     ]);
     expect(model.clearance).toEqual({ label: "Clearance" });

@@ -531,9 +531,8 @@ export class McEndeavorHubPage extends LitElement {
           : nothing
       }
       ${m.learn ? this.#learn(m.learn) : nothing} ${m.research ? this.#research(m.research) : nothing}
-      ${m.learn ? this.#learn(m.learn) : nothing} ${m.trade ? this.#trade(m.trade) : nothing}
-      ${m.settlement ? this.#settlement(m.settlement) : nothing} ${m.debrief ? this.#debrief(m.debrief) : nothing}
-      ${m.shop ? this.#shop(m.shop) : nothing}`;
+      ${m.trade ? this.#trade(m.trade) : nothing} ${m.settlement ? this.#settlement(m.settlement) : nothing}
+      ${m.debrief ? this.#debrief(m.debrief) : nothing} ${m.shop ? this.#shop(m.shop) : nothing}`;
   }
 
   #bar(m: EndeavorHubPageModel): TemplateResult | typeof nothing {
